@@ -1,6 +1,7 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { execSync, spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { closeSync, constants, openSync, writeSync } from "node:fs";
 import {
 	access,
@@ -2446,207 +2447,260 @@ async function recordStartedServer(stateFile: string, child: ChildProcess): Prom
 	await writeJsonAtomic(stateFile, state);
 }
 
-// Flint plans its memory as if it ran alone, so pi-kami refuses to start it
-// next to ds4-server where both would not fit.
-async function makeRoomForRec(): Promise<void> {
+async function makeRoomForKapitsa(): Promise<void> {
 	if (soldMemoryGb() < 192 && (await findListeningDs4ServerPid())) {
 		throw new Error(
-			"ds4-server is running, and DeepSeek V4.1 keeps about 107 GiB resident, so Flint would not fit beside it. Quit the pi windows using ds4/deepseek-v4-flash, then try again.",
+			"ds4-server is running, and DeepSeek V4.1 keeps about 107 GiB resident, so Arete-27B-pi would not fit beside it. Quit the pi windows using ds4/deepseek-v4-flash, then try again.",
 		);
 	}
 }
 
-// Flint tier: Recursive's rec engine runs Flint (40B MoE, 2.5B active, about
-// 23 GB) on the 48-96 GB Macs that ds4's V4.1 Maya-XS refuses. Picking the
-// rec/flint model picks this engine, so a 128 GB Mac can opt in the same way.
-// rec owns its server (rec serve on :11500); pi-kami installs the tested
-// release, starts the server when none is running, and stops it after the
-// last pi-kami client quits only if pi-kami started it. A server someone else
-// started (another harness, rec launch) is reused and left running.
-const REC_PROVIDER_ID = "rec";
-const REC_MODEL_ID = "flint";
-const REC_VERSION = "0.1.0";
-const REC_RUNTIME_SHA256 = "09063110dfe90c36bc40a518a64c3e9110387d449adf000be85023cfc8d46de1";
-const REC_INSTALL_URL = `https://raw.githubusercontent.com/recursive-oss/rec/v${REC_VERSION}/install.sh`;
-const REC_BIN = join(homedir(), ".local", "bin", "rec");
-const REC_BASE_URL = "http://127.0.0.1:11500/v1";
-const REC_CONTEXT = 262_144;
-// pi runs a "!command" apiKey on every request, after before_agent_start has
-// installed rec, and counts it as configured without running it. pi 0.73 and
-// 1.x both read this form; 1.x reads a bare name as a literal, not a variable.
-const REC_API_KEY = `!${shellQuote(REC_BIN)} auth token`;
-const REC_UNPINNED = envFlagEnabled(process.env.PI_KAMI_REC_UNPINNED, false);
-const REC_DIR = join(KAMI_DIR, "rec");
-const REC_CLIENT_DIR = join(REC_DIR, "clients");
-const REC_STATE_FILE = join(REC_DIR, "server.json");
-const REC_LOG_FILE = join(REC_DIR, "server.log");
-const REC_LEASE_FILE = join(REC_CLIENT_DIR, `${process.pid}.json`);
-// rec 0.1.0 supports these chips with at least 48 GB of unified memory.
-const REC_CHIPS = /^Apple M(?:4 Pro|5 Pro|5 Max)$/;
-const REC_MIN_RAM_GB = 48;
+const KAPITSA_PROVIDER_ID = "kapitsa";
+const KAPITSA_MODEL_ID = "arete-27b-pi";
+const KAPITSA_VERSION = "0.2.37";
+const KAPITSA_TARBALL_NAME = `kapitsa-${KAPITSA_VERSION}-darwin-arm64.tar.gz`;
+const KAPITSA_TARBALL_URL = `https://github.com/nace-ai/kapitsa/releases/download/v${KAPITSA_VERSION}/${KAPITSA_TARBALL_NAME}`;
+const KAPITSA_TARBALL_SHA256 = "a8fc2f85c98fe04276e9f80d4a356420054da4ab38fe7f393ed50bc4e5a98431";
+const KAPITSA_MODEL_REPO = "audreyt/Arete-27B-pi-MLX-4bit";
+const KAPITSA_MODEL_REV = "1e17dd1312614dbc21234fa19b5e6cc4bcc30b3c";
+const KAPITSA_PORT = 11505;
+const KAPITSA_HOST = "127.0.0.1";
+const KAPITSA_BASE_URL = `http://${KAPITSA_HOST}:${KAPITSA_PORT}/v1`;
+const KAPITSA_HEALTH_URL = `http://${KAPITSA_HOST}:${KAPITSA_PORT}/health`;
+const KAPITSA_CONTEXT = 262_144;
+const KAPITSA_MAX_TOKENS = 8_192;
+const KAPITSA_MIN_RAM_GB = 24;
+const KAPITSA_UNPINNED = envFlagEnabled(process.env.PI_KAMI_KAPITSA_UNPINNED, false);
+const KAPITSA_DIR = join(KAMI_DIR, "kapitsa");
+const KAPITSA_HOME = join(KAPITSA_DIR, "home");
+const KAPITSA_UNPACK_DIR = join(KAPITSA_DIR, `kapitsa-${KAPITSA_VERSION}-darwin-arm64`);
+const KAPITSA_BIN = join(KAPITSA_UNPACK_DIR, "kapitsa");
+const KAPITSA_CLIENT_DIR = join(KAPITSA_DIR, "clients");
+const KAPITSA_STATE_FILE = join(KAPITSA_DIR, "server.json");
+const KAPITSA_LOG_FILE = join(KAPITSA_DIR, "server.log");
+const KAPITSA_LEASE_FILE = join(KAPITSA_CLIENT_DIR, `${process.pid}.json`);
 
-type RecStatus = { ready?: boolean; version?: string; revision?: string; runtime_sha256?: string };
+let kapitsaLeaseHeld = false;
 
-let recLeaseHeld = false;
-
-function isRecModel(model: { provider?: string; id?: string } | undefined): boolean {
-	return model?.provider === REC_PROVIDER_ID && model?.id === REC_MODEL_ID;
+function isKapitsaModel(model: { provider?: string; id?: string } | undefined): boolean {
+	return model?.provider === KAPITSA_PROVIDER_ID && model?.id === KAPITSA_MODEL_ID;
 }
 
-function recHardwareProblem(): string | undefined {
+function kapitsaModelSpec(): string {
+	return KAPITSA_MODEL_REV ? `${KAPITSA_MODEL_REPO}@${KAPITSA_MODEL_REV}` : KAPITSA_MODEL_REPO;
+}
+
+function kapitsaHardwareProblem(): string | undefined {
 	if (process.platform !== "darwin" || process.arch !== "arm64") {
-		return "Flint through rec runs only on Apple Silicon Macs.";
-	}
-	const chip = macChip();
-	if (!REC_CHIPS.test(chip)) {
-		return `rec ${REC_VERSION} supports the M4 Pro, M5 Pro and M5 Max; this Mac reports ${chip || "an unknown chip"}.`;
+		return "Arete-27B-pi through Kapitsa runs only on Apple Silicon Macs.";
 	}
 	const soldGb = soldMemoryGb();
-	if (soldGb < REC_MIN_RAM_GB) {
-		return `rec needs at least ${REC_MIN_RAM_GB} GB of unified memory; this Mac has ${soldGb} GB.`;
+	if (soldGb < KAPITSA_MIN_RAM_GB) {
+		return `Arete-27B-pi (4-bit) needs at least ${KAPITSA_MIN_RAM_GB} GB of unified memory; this Mac has ${soldGb} GB.`;
 	}
 	return undefined;
 }
 
-async function recStatus(): Promise<RecStatus | undefined> {
-	const out = await execCapture(REC_BIN, ["status"], 5_000);
-	if (!out) return undefined;
+async function kapitsaHealthOk(): Promise<boolean> {
 	try {
-		return JSON.parse(out) as RecStatus;
+		const res = await fetch(KAPITSA_HEALTH_URL, { signal: AbortSignal.timeout(2_000) });
+		return res.ok;
 	} catch {
-		return undefined;
+		return false;
 	}
 }
 
-async function ensureRecInstalled(onStatus?: StatusCallback): Promise<void> {
-	const reported = (await execCapture(REC_BIN, ["--version"], 5_000))?.trim();
-	if (reported === `rec ${REC_VERSION}`) return;
-	if (reported) {
-		if (REC_UNPINNED) return;
-		throw new Error(
-			`pi-kami is tested with rec ${REC_VERSION}, but ${REC_BIN} reports "${reported}". Reinstall the tested release:\n\n  curl -fsSL ${REC_INSTALL_URL} | REC_VERSION=${REC_VERSION} bash\n\nor set PI_KAMI_REC_UNPINNED=1 to use the installed rec anyway.`,
-		);
+async function sha256OfFile(filePath: string): Promise<string> {
+	const data = await readFile(filePath);
+	return createHash("sha256").update(data).digest("hex");
+}
+
+async function resolveKapitsaBinary(onStatus?: StatusCallback): Promise<string> {
+	if (KAPITSA_UNPINNED) {
+		const onPath = (await execCapture("kapitsa", ["--version"], 5_000))?.trim();
+		if (onPath) return "kapitsa";
 	}
-	onStatus?.(`installing rec ${REC_VERSION}`);
+	const reported = (await execCapture(KAPITSA_BIN, ["--version"], 5_000))?.trim();
+	if (reported?.startsWith(`kapitsa ${KAPITSA_VERSION}`)) return KAPITSA_BIN;
+
+	await mkdir(KAPITSA_DIR, { recursive: true });
+	const tarball = join(KAPITSA_DIR, `${KAPITSA_TARBALL_NAME}.partial`);
+	onStatus?.(`downloading Kapitsa ${KAPITSA_VERSION}`);
 	await runLogged(
-		"/bin/sh",
-		["-c", `curl -fsSL ${shellQuote(REC_INSTALL_URL)} | REC_VERSION=${REC_VERSION} bash`],
-		homedir(),
-		`install rec ${REC_VERSION}`,
+		"/usr/bin/curl",
+		["-fsSL", "--retry", "3", "-o", tarball, KAPITSA_TARBALL_URL],
+		KAPITSA_DIR,
+		`download Kapitsa ${KAPITSA_VERSION}`,
 		{ onStatus },
 	);
-	const installed = (await execCapture(REC_BIN, ["--version"], 5_000))?.trim();
-	if (installed !== `rec ${REC_VERSION}`) {
-		throw new Error(`rec install finished, but ${REC_BIN} reports "${installed ?? "nothing"}"; see ${LOG_FILE}`);
+	const digest = await sha256OfFile(tarball);
+	if (digest !== KAPITSA_TARBALL_SHA256) {
+		await removeFile(tarball);
+		throw new Error(
+			`Kapitsa ${KAPITSA_VERSION} tarball SHA-256 mismatch: expected ${KAPITSA_TARBALL_SHA256}, got ${digest}`,
+		);
 	}
+	await rm(KAPITSA_UNPACK_DIR, { recursive: true, force: true });
+	await mkdir(KAPITSA_UNPACK_DIR, { recursive: true });
+	onStatus?.(`unpacking Kapitsa ${KAPITSA_VERSION}`);
+	await runLogged("/usr/bin/tar", ["-xzf", tarball, "-C", KAPITSA_UNPACK_DIR, "--strip-components=1"], KAPITSA_DIR, "unpack Kapitsa", {
+		onStatus,
+	});
+	await removeFile(tarball);
+	const installed = (await execCapture(KAPITSA_BIN, ["--version"], 5_000))?.trim();
+	if (!installed?.startsWith(`kapitsa ${KAPITSA_VERSION}`)) {
+		throw new Error(`Kapitsa install finished, but ${KAPITSA_BIN} reports "${installed ?? "nothing"}"; see ${LOG_FILE}`);
+	}
+	return KAPITSA_BIN;
 }
 
-async function waitForRecReady(child: ChildProcess): Promise<RecStatus> {
+async function waitForKapitsaReady(child: ChildProcess): Promise<void> {
 	const deadline = Date.now() + READY_TIMEOUT_MS;
 	while (Date.now() < deadline) {
-		const status = await recStatus();
-		if (status?.ready) return status;
+		if (await kapitsaHealthOk()) return;
 		if (child.exitCode !== null || child.signalCode !== null) {
-			throw new Error(`rec serve exited before it was ready; see ${REC_LOG_FILE}`);
+			throw new Error(`kapitsa serve exited before it was ready; see ${KAPITSA_LOG_FILE}`);
 		}
-		if (runtimeDisposed || shuttingDown) throw new Error("rec startup cancelled");
+		if (runtimeDisposed || shuttingDown) throw new Error("kapitsa startup cancelled");
 		await sleep(LOG_POLL_MS);
 	}
-	throw new Error(`rec serve was not ready after ${Math.round(READY_TIMEOUT_MS / 1000)}s; see ${REC_LOG_FILE}`);
+	throw new Error(`kapitsa serve was not ready after ${Math.round(READY_TIMEOUT_MS / 1000)}s; see ${KAPITSA_LOG_FILE}`);
 }
 
-async function startRecServer(onStatus?: StatusCallback): Promise<RecStatus> {
-	onStatus?.("downloading Flint if needed");
-	await runLogged(REC_BIN, ["pull"], homedir(), "rec pull", { onStatus });
-	onStatus?.("starting rec");
-	await mkdir(REC_DIR, { recursive: true });
-	const logFd = openSync(REC_LOG_FILE, "a");
+async function startKapitsaServer(bin: string, onStatus?: StatusCallback): Promise<void> {
+	await mkdir(KAPITSA_HOME, { recursive: true });
+	const env: NodeJS.ProcessEnv = {
+		...process.env,
+		KAPITSA_HOME,
+		KAPITSA_NO_PROMPT: "1",
+		NO_COLOR: "1",
+	};
+	const modelSpec = kapitsaModelSpec();
+	onStatus?.(`starting Kapitsa (${KAPITSA_MODEL_ID})`);
+	const logFd = openSync(KAPITSA_LOG_FILE, "a");
 	let child: ChildProcess;
 	try {
-		child = spawn(REC_BIN, ["serve"], { cwd: homedir(), detached: true, stdio: ["ignore", logFd, logFd], env: process.env });
+		child = spawn(
+			bin,
+			[
+				"serve",
+				"--model",
+				modelSpec,
+				"--model-id",
+				KAPITSA_MODEL_ID,
+				"--private",
+				"--local",
+				"--host",
+				KAPITSA_HOST,
+				"--port",
+				String(KAPITSA_PORT),
+				"--context",
+				String(KAPITSA_CONTEXT),
+				"--slots",
+				"1",
+				"--dflash",
+				"auto",
+				"--profile",
+				"fast",
+				"--disk-cache",
+				"0",
+				"--idle-unload",
+				"auto",
+			],
+			{ cwd: KAPITSA_DIR, detached: true, stdio: ["ignore", logFd, logFd], env },
+		);
 	} finally {
 		closeSync(logFd);
 	}
 	child.unref();
-	await recordStartedServer(REC_STATE_FILE, child);
-	return waitForRecReady(child);
+	await recordStartedServer(KAPITSA_STATE_FILE, child);
+	await waitForKapitsaReady(child);
 }
 
-async function stopOwnedRec(): Promise<void> {
-	if (await ownedServer(REC_STATE_FILE)) await execCapture(REC_BIN, ["stop"], 30_000);
-	await removeFile(REC_STATE_FILE);
+async function stopOwnedKapitsa(): Promise<void> {
+	const state = await ownedServer(KAPITSA_STATE_FILE);
+	if (state) {
+		try {
+			process.kill(state.pid, "SIGTERM");
+		} catch {}
+		const deadline = Date.now() + 10_000;
+		while (Date.now() < deadline && isPidAlive(state.pid)) {
+			await sleep(200);
+		}
+	}
+	await removeFile(KAPITSA_STATE_FILE);
 }
 
-async function ensureRecReady(onStatus?: StatusCallback): Promise<void> {
-	const problem = REC_UNPINNED ? undefined : recHardwareProblem();
+async function ensureKapitsaReady(onStatus?: StatusCallback): Promise<void> {
+	const problem = KAPITSA_UNPINNED ? undefined : kapitsaHardwareProblem();
 	if (problem) throw new Error(problem);
 	await withKamiLock(async () => {
-		await ensureRecInstalled(onStatus);
-		let status = await recStatus();
-		if (!status?.ready) {
-			await makeRoomForRec();
-			status = await startRecServer(onStatus);
+		const bin = await resolveKapitsaBinary(onStatus);
+		if (!(await kapitsaHealthOk())) {
+			await makeRoomForKapitsa();
+			await startKapitsaServer(bin, onStatus);
 		}
-		if (!REC_UNPINNED && status.runtime_sha256 !== REC_RUNTIME_SHA256) {
-			throw new Error(
-				`The running rec server is not the tested ${REC_VERSION} runtime (runtime_sha256 ${status.runtime_sha256 ?? "unknown"}). Stop it with rec stop, or set PI_KAMI_REC_UNPINNED=1.`,
-			);
-		}
-		await writeEngineLease(REC_LEASE_FILE);
-		recLeaseHeld = true;
+		await writeEngineLease(KAPITSA_LEASE_FILE);
+		kapitsaLeaseHeld = true;
 	});
 }
 
-// Mirrors rec's own pi transport: rec applies Flint's tuned sampling, so drop
-// pi's sampling fields and let generation run to the end of the context.
-function recPayload(payload: unknown): unknown | undefined {
+function kapitsaPayload(payload: unknown): unknown | undefined {
 	if (!isProviderPayload(payload)) return undefined;
-	const seeded = withReproducibleSeed(payload);
-	const result: Record<string, unknown> = { ...((seeded as Record<string, unknown> | undefined) ?? payload), max_tokens: REC_CONTEXT };
-	for (const field of ["max_completion_tokens", "temperature", "top_p", "top_k"]) delete result[field];
-	return result;
+	return withReproducibleSeed(payload);
 }
 
-async function releaseRec(): Promise<void> {
-	if (!recLeaseHeld) return;
-	recLeaseHeld = false;
+async function releaseKapitsa(): Promise<void> {
+	if (!kapitsaLeaseHeld) return;
+	kapitsaLeaseHeld = false;
 	await withKamiLock(async () => {
-		await removeFile(REC_LEASE_FILE);
-		if ((await otherLiveLeases(REC_CLIENT_DIR)) > 0) return;
-		await stopOwnedRec();
+		await removeFile(KAPITSA_LEASE_FILE);
+		if ((await otherLiveLeases(KAPITSA_CLIENT_DIR)) > 0) return;
+		await stopOwnedKapitsa();
 	}, false);
 }
 
-// The engine a smaller Mac can use instead of ds4, for ds4's refusal message.
+// Suggest the default 24 GB+ Arete-27B-pi tier when a smaller Mac tries the 128 GB ds4 tier.
 function smallMacAlternative(): string {
-	if (!recHardwareProblem()) return "Choose the rec/flint model to run Flint through rec instead, or use";
+	if (!kapitsaHardwareProblem()) return "Use the default kapitsa/arete-27b-pi model to run Arete-27B-pi through Kapitsa instead, or use";
 	return "";
 }
 
-function registerRecProvider(pi: ExtensionAPI): void {
-	// Offer rec/flint only where rec 0.1.0 runs. PI_KAMI_REC_UNPINNED leaves the
-	// chip check to a newer rec's own installer.
-	if (process.platform !== "darwin" || (!REC_UNPINNED && recHardwareProblem())) return;
-	pi.registerProvider(REC_PROVIDER_ID, {
-		name: "Flint (rec local, experimental)",
-		baseUrl: REC_BASE_URL,
+function registerKapitsaProvider(pi: ExtensionAPI): void {
+	if (process.platform !== "darwin" || (!KAPITSA_UNPINNED && kapitsaHardwareProblem())) return;
+	pi.registerProvider(KAPITSA_PROVIDER_ID, {
+		name: "Arete-27B-pi (Kapitsa local)",
+		baseUrl: KAPITSA_BASE_URL,
 		api: "openai-completions",
-		apiKey: REC_API_KEY,
+		apiKey: "local",
 		models: [
 			{
-				id: REC_MODEL_ID,
-				name: "Flint (rec local, experimental)",
-				reasoning: false,
+				id: KAPITSA_MODEL_ID,
+				name: "Arete-27B-pi (Kapitsa local)",
+				reasoning: true,
+				thinkingLevelMap: {
+					minimal: "low",
+					low: "low",
+					medium: "medium",
+					high: "xhigh",
+					xhigh: "xhigh",
+					max: null,
+				},
 				input: ["text"],
-				contextWindow: REC_CONTEXT,
-				maxTokens: REC_CONTEXT,
+				contextWindow: KAPITSA_CONTEXT,
+				maxTokens: KAPITSA_MAX_TOKENS,
 				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 				compat: {
 					supportsStore: false,
-					supportsDeveloperRole: false,
-					supportsReasoningEffort: false,
-					supportsStrictMode: false,
+					supportsReasoningEffort: true,
+					supportsForcedToolChoice: false,
 					maxTokensField: "max_tokens",
+					thinkingFormat: "chat-template",
+					chatTemplateKwargs: {
+						enable_thinking: { $var: "thinking.enabled" },
+						reasoning_effort: { $var: "thinking.effort", omitWhenOff: true },
+						preserve_thinking: true,
+					},
 				},
 			},
 		],
@@ -2681,8 +2735,10 @@ export default function (pi: ExtensionAPI) {
 	activeSetupChild = undefined;
 	resolvedRuntimeDir = undefined;
 
+	// Register Arete-27B-pi (Kapitsa, 24 GB+ Apple Silicon) first as the default tier,
+	// keeping DeepSeek V4.1 Flash (ds4, 128 GB Apple Silicon) intact as the heavy tier.
+	registerKapitsaProvider(pi);
 	registerDs4Provider(pi);
-	registerRecProvider(pi);
 	registerDs4Command(pi);
 	registerDs4AgentCommand(pi);
 
@@ -2690,21 +2746,20 @@ export default function (pi: ExtensionAPI) {
 		const notify = (message: string | undefined) => {
 			if (message) ctx.ui.notify(message, "info");
 		};
-		if (isRecModel(ctx.model)) {
-			// After the first turn, one status call confirms the server is still up.
-			if (recLeaseHeld && (await recStatus())?.ready === true) return;
+		if (isKapitsaModel(ctx.model)) {
+			if (kapitsaLeaseHeld && (await kapitsaHealthOk())) return;
 			try {
-				await ensureRecReady(notify);
-				ctx.ui.notify("Flint ready", "info");
+				await ensureKapitsaReady(notify);
+				ctx.ui.notify("Arete-27B-pi ready", "info");
 			} catch (error) {
-				ctx.ui.notify(`Flint startup failed: ${describeError(error)}`, "error");
+				ctx.ui.notify(`Arete-27B-pi startup failed: ${describeError(error)}`, "error");
 				throw error;
 			}
 		}
 	});
 
 	pi.on("before_provider_request", (event, ctx) => {
-		if (isRecModel(ctx.model)) return recPayload(event.payload);
+		if (isKapitsaModel(ctx.model)) return kapitsaPayload(event.payload);
 	});
 
 	pi.on("before_provider_request", async (event, ctx) => {
@@ -2754,9 +2809,9 @@ export default function (pi: ExtensionAPI) {
 			if (!isLockTimeout(error)) ctx.ui.notify(`ds4-server shutdown failed: ${describeError(error)}`, "error");
 		}
 		try {
-			await releaseRec();
+			await releaseKapitsa();
 		} catch (error) {
-			ctx.ui.notify(`rec shutdown failed: ${describeError(error)}`, "error");
+			ctx.ui.notify(`kapitsa shutdown failed: ${describeError(error)}`, "error");
 		}
 	});
 }

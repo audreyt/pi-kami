@@ -1,7 +1,7 @@
 {
   "name": "pi-kami",
-  "version": "0.8.1",
-  "description": "Pi provider for deterministic local inference on Apple Silicon: DeepSeek V4.1 Flash Maya-XS through ds4 on 128 GB Macs and Recursive's Flint through rec on M4 Pro, M5 Pro and M5 Max Macs with 48 GB or more. Formerly pi-ds4.",
+  "version": "0.8.2",
+  "description": "Pi provider for deterministic local inference on Apple Silicon: Arete-27B-pi through Kapitsa on 24 GB+ Macs, and DeepSeek V4.1 Flash Maya-XS with vision and steering through ds4 on 128 GB Macs. Formerly pi-ds4.",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -14,14 +14,14 @@
   "keywords": [
     "pi-package",
     "pi-extension",
+    "arete",
+    "kapitsa",
     "ds4",
     "deepseek",
     "deepseek-v4-flash",
     "deepseek-v4.1-flash",
     "vision",
     "abliterated",
-    "flint",
-    "rec",
     "m5"
   ],
   "pi": {

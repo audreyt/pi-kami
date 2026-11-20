@@ -79,50 +79,49 @@ assert.ok(
   `100k override must still admit (maxTokens=${overridden.maxTokens})`,
 );
 
-// The Flint tier registers next to ds4 on macOS and mirrors rec's own pi transport.
 const { providers, handlers } = await registeredExtension();
-const recSupported = (() => {
+assert.equal(providers.has("rec"), false, "rec/flint must be removed in favor of kapitsa/arete-27b-pi");
+const kapitsaSupported = (() => {
   if (process.platform !== "darwin" || process.arch !== "arm64") return false;
-  const chip = spawnSync("sysctl", ["-n", "machdep.cpu.brand_string"], { encoding: "utf8" }).stdout.trim();
   const memoryGb = Math.round(Number(spawnSync("sysctl", ["-n", "hw.memsize"], { encoding: "utf8" }).stdout) / 2 ** 30);
-  return /^Apple M(?:4 Pro|5 Pro|5 Max)$/.test(chip) && memoryGb >= 48;
+  return memoryGb >= 24;
 })();
-if (!recSupported && !process.env.PI_KAMI_REC_UNPINNED) {
-  assert.equal(providers.has("rec"), false, "rec/flint must not be offered where rec 0.1.0 does not run");
+if (!kapitsaSupported && !process.env.PI_KAMI_KAPITSA_UNPINNED) {
+  assert.equal(providers.has("kapitsa"), false, "kapitsa/arete-27b-pi must not be offered below 24 GB");
 } else if (process.platform === "darwin") {
-  const rec = providers.get("rec");
-  assert.ok(rec, "rec provider was not registered on macOS");
-  assert.equal(rec.api, "openai-completions");
-  assert.equal(rec.baseUrl, "http://127.0.0.1:11500/v1");
-  assert.match(rec.apiKey, /^!.+\/\.local\/bin\/rec'? auth token$/, "pi must fetch the key from rec on each request");
-  const flint = rec.models.find(({ id }) => id === "flint");
-  assert.ok(flint, "rec/flint was not registered");
-  assert.deepEqual(flint.input, ["text"]);
-  assert.equal(flint.contextWindow, 262_144);
-  const ctx = { model: { provider: "rec", id: "flint" } };
+  const providerOrder = [...providers.keys()];
+  assert.ok(
+    providerOrder.indexOf("kapitsa") >= 0 &&
+      providerOrder.indexOf("kapitsa") < providerOrder.indexOf("ds4"),
+    `kapitsa must be registered before ds4 as the default tier (got: ${providerOrder.join(", ")})`,
+  );
+  const kapitsa = providers.get("kapitsa");
+  assert.ok(kapitsa, "kapitsa provider was not registered on macOS");
+  assert.equal(kapitsa.api, "openai-completions");
+  assert.equal(kapitsa.baseUrl, "http://127.0.0.1:11505/v1");
+  const arete = kapitsa.models.find(({ id }) => id === "arete-27b-pi");
+  assert.ok(arete, "kapitsa/arete-27b-pi was not registered");
+  assert.deepEqual(arete.input, ["text"]);
+  assert.equal(arete.contextWindow, 262_144);
+  assert.equal(arete.maxTokens, 8_192);
+  const ctx = { model: { provider: "kapitsa", id: "arete-27b-pi" } };
   const payload = {
-    model: "flint",
+    model: "arete-27b-pi",
     messages: [{ role: "user", content: "hi" }],
     stream: true,
-    temperature: 0.7,
-    top_p: 1,
-    top_k: 40,
-    max_completion_tokens: 100,
   };
   const rewritten = [];
   for (const handler of handlers.get("before_provider_request") ?? []) {
     const result = await handler({ payload }, ctx);
     if (result !== undefined) rewritten.push(result);
   }
-  assert.equal(rewritten.length, 1, "exactly one handler must rewrite rec/flint requests");
+  assert.equal(rewritten.length, 1, "exactly one handler must rewrite kapitsa/arete-27b-pi requests");
   const [sent] = rewritten;
-  for (const field of ["temperature", "top_p", "top_k", "max_completion_tokens"]) {
-    assert.equal(field in sent, false, `${field} must be left to rec's defaults`);
-  }
-  assert.equal(sent.max_tokens, 262_144);
-  assert.equal(sent.seed, 42, "reproducible mode must send seed 42 to rec");
+  assert.equal(sent.seed, 42, "reproducible mode must send seed 42 to kapitsa");
   assert.deepEqual(sent.messages, payload.messages);
 }
 
-const recResult = providers.has("rec") ? "rec/flint seeded with rec's sampling" : "rec/flint not offered on this machine";
-console.log(`Provider verified: off=none, high=high, max=max; default context=128000; maxTokens=64000; input=text+image; ${recResult}`);
+const kapitsaResult = providers.has("kapitsa")
+  ? "kapitsa/arete-27b-pi registered at 256k context with seed 42"
+  : "kapitsa/arete-27b-pi not offered on this machine";
+console.log(`Provider verified: off=none, high=high, max=max; default context=128000; maxTokens=64000; input=text+image; ${kapitsaResult}`);
