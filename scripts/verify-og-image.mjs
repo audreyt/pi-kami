@@ -104,10 +104,10 @@ if (!existsSync(ogHtmlPath)) fail("og-image.html source page is missing");
 
 const ogHtml = readUtf8(ogHtmlPath);
 const ogText = textContent(ogHtml);
-for (const required of ["pi-kami Guide", `v ${packageJson.version}`, "pi install https://github.com/audreyt/pi-kami", "24 GB+", "14.1", "Arete-27B-pi", "256", "271", "0.2.37", "DeepSeek V4.1 Flash", "128 GB"]) {
+for (const required of ["pi-kami Guide", `v ${packageJson.version}`, "pi install https://github.com/audreyt/pi-kami", "32 GB+", "~20", "Arete-27B-pi", "vision + tools", "64–256", "271", "0.2.37", "macOS 14+", "DeepSeek V4.1 Flash", "128 GB"]) {
   if (!ogText.includes(required)) fail(`og-image.html is missing current fact: ${required}`);
 }
-for (const stale of ["Q2_K", "~99 GB", "87/91", "87/98", "1M", "360 tok/s", "33 tok/s", "xhigh", "99 commits", "152 commits", "239 commits", "265 commits", "275 commits", "545 t/s", "35 t/s", "638 t/s", "37 t/s", "622 t/s", "v 0.5.1", "v 0.5.2", "v 0.5.3", "v 0.5.4", "v 0.7.0", "v 0.7.1", "v 0.7.2", "v 0.7.3", "v 0.8.1", "107.35", "37.2 t/s", "0dff39f", "pi-ds4 Guide", "audreyt/pi-ds4", "d6d6320", "37.9 t/s", "~106", "abliterated Q1", "d3f4cd6", "2026-07", "Headroom128", "Jun–Aug 2026", "v 0.6.1", "96+ GB", "~81", "Vision-Exp", "286 t/s", "45 t/s", "d0c2b43", "⟦"]) {
+for (const stale of ["24 GB+", "14.1", "Apache 2.0", "Q2_K", "~99 GB", "87/91", "87/98", "1M", "360 tok/s", "33 tok/s", "xhigh", "99 commits", "152 commits", "239 commits", "265 commits", "275 commits", "545 t/s", "35 t/s", "638 t/s", "37 t/s", "622 t/s", "v 0.5.1", "v 0.5.2", "v 0.5.3", "v 0.5.4", "v 0.7.0", "v 0.7.1", "v 0.7.2", "v 0.7.3", "v 0.8.1", "107.35", "37.2 t/s", "0dff39f", "pi-ds4 Guide", "audreyt/pi-ds4", "d6d6320", "37.9 t/s", "~106", "abliterated Q1", "d3f4cd6", "2026-07", "Headroom128", "Jun–Aug 2026", "v 0.6.1", "96+ GB", "~81", "Vision-Exp", "286 t/s", "45 t/s", "d0c2b43", "⟦"]) {
   if (ogText.includes(stale)) fail(`og-image.html still contains stale OG text: ${stale}`);
 }
 
@@ -124,10 +124,10 @@ if (!indexHtml.includes('property="og:image:height" content="630"')) fail("index
 const alt = indexHtml.match(/<meta property="og:image:alt" content="([^"]+)"/);
 if (!alt) fail("index.html is missing og:image:alt");
 const decodedAlt = decodeEntities(alt[1]);
-for (const required of ["Arete-27B-pi", "14.1 GB", "256k", "271 t/s", "24 GB+", "DeepSeek V4.1 Flash"]) {
+for (const required of ["Arete-27B-pi", "~20 GB", "64–256k", "271 t/s", "32 GB+", "macOS 14", "vision", "DeepSeek V4.1 Flash"]) {
   if (!decodedAlt.includes(required)) fail(`og:image:alt is missing current fact: ${required}`);
 }
-for (const stale of ["Q2_K", "~99 GB", "87/91", "87/98", "1M", "360 tok/s", "33 tok/s", "xhigh", "545 t/s", "35 t/s", "638 t/s", "37 t/s", "622 t/s", "Headroom128", "~81 GiB", "Vision-Exp", "286 t/s", "45 t/s", "37.9 t/s", "~106 GiB", "107.35 GiB", "37.2 t/s", "abliterated Q1", "⟦"]) {
+for (const stale of ["24 GB+", "14.1 GB", "Q2_K", "~99 GB", "87/91", "87/98", "1M", "360 tok/s", "33 tok/s", "xhigh", "545 t/s", "35 t/s", "638 t/s", "37 t/s", "622 t/s", "Headroom128", "~81 GiB", "Vision-Exp", "286 t/s", "45 t/s", "37.9 t/s", "~106 GiB", "107.35 GiB", "37.2 t/s", "abliterated Q1", "⟦"]) {
   if (decodedAlt.includes(stale)) fail(`og:image:alt still contains stale OG text: ${stale}`);
 }
 

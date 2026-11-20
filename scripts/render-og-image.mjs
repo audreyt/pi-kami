@@ -74,11 +74,9 @@ function renderTo(jpegPath, tmpRoot) {
   const chrome = findChrome();
   if (!chrome) die("Chrome/Chromium not found. Set CHROME_BIN to a headless-capable browser.");
   const pngPath = join(tmpRoot, "og-pi-ds4.png");
-  run(chrome, [
+  const chromeArgs = [
     "--headless=new",
-    "--no-sandbox",
-    "--disable-setuid-sandbox",
-    "--disable-dev-shm-usage",
+    ...(process.platform === "linux" ? ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"] : []),
     "--disable-gpu",
     "--hide-scrollbars",
     "--force-device-scale-factor=1",
@@ -87,7 +85,8 @@ function renderTo(jpegPath, tmpRoot) {
     `--window-size=${width},${height}`,
     `--screenshot=${pngPath}`,
     pathToFileURL(sourceHtml).href,
-  ]);
+  ];
+  run(chrome, chromeArgs);
   if (process.platform === "darwin") {
     run("sips", ["-s", "format", "jpeg", "-s", "formatOptions", "92", pngPath, "--out", jpegPath]);
   } else if (findOnPath("magick")) {

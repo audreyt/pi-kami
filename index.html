@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pi-kami — Arete-27B-pi and DeepSeek V4.1 Flash on your own Mac, with traces you can contest</title>
-<meta name="description" content="Audrey Tang's guide to pi-kami (formerly pi-ds4): run Arete-27B-pi by default on any 24 GB+ Apple Silicon Mac through Kapitsa, or DeepSeek V4.1 Flash on a 128 GB Mac with vision and steering through ds4. Reproducible decision traces and a repair path in your hands.">
+<meta name="description" content="Audrey Tang's guide to pi-kami (formerly pi-ds4): run Arete-27B-pi by default on any 32 GB+ Apple Silicon Mac (macOS 14.0+) with pinned DFlash2 and vision through Kapitsa, or DeepSeek V4.1 Flash on a 128 GB Mac with steering through ds4. Reproducible decision traces and a repair path in your hands.">
 <meta property="og:title" content="pi-kami · Audrey Tang">
-<meta property="og:description" content="Run Arete-27B-pi on any 24 GB+ Mac or DeepSeek V4.1 Flash on a 128 GB Mac and keep both the decision trace and the steering wheel. Install, reproducibility, steering, tuning and four AI shells, in English and 華文.">
+<meta property="og:description" content="Run Arete-27B-pi on any 32 GB+ Mac (macOS 14.0+) or DeepSeek V4.1 Flash on a 128 GB Mac and keep both the decision trace and the steering wheel. Install, reproducibility, steering, tuning and four AI shells, in English and 華文.">
 <meta property="og:type" content="article">
 <meta property="og:locale" content="en_GB">
 <meta property="og:locale:alternate" content="zh_TW">
-<meta property="og:image" content="https://pi.audreyt.org/og-pi-ds4.jpg?v=abf022644cea">
+<meta property="og:image" content="https://pi.audreyt.org/og-pi-ds4.jpg?v=e28a2c921261">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="pi-kami guide card: ocean horizon, local inference readout. Arete-27B-pi (14.1 GB, 4-bit MLX, 256k context, 271 t/s DFlash2 on M5 Max) as the default tier on any 24 GB+ Apple Silicon Mac through Kapitsa, with DeepSeek V4.1 Flash on 128 GB Macs.">
+<meta property="og:image:alt" content="pi-kami guide card: ocean horizon, local inference readout. Arete-27B-pi (~20 GB total with pinned DFlash2 and Qwen3.5 ViT vision, 64–256k context, 271 t/s DFlash2 on M5 Max) as the default tier on any 32 GB+ Apple Silicon Mac (macOS 14+) through Kapitsa, with DeepSeek V4.1 Flash on 128 GB Macs.">
 <meta property="og:url" content="https://pi.audreyt.org/">
 <link rel="canonical" href="https://pi.audreyt.org/">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://pi.audreyt.org/og-pi-ds4.jpg?v=abf022644cea">
+<meta name="twitter:image" content="https://pi.audreyt.org/og-pi-ds4.jpg?v=e28a2c921261">
 <meta name="theme-color" content="#ebe7e4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#161d27" media="(prefers-color-scheme: dark)">
 <link rel="preload" href="fonts/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
@@ -1107,20 +1107,20 @@ a.gl:hover, a.gl.hot { text-decoration-style: solid; }
   </div>
   <div class="hero-below">
     <p class="hero-stand">
-      <span lang="en-GB">pi-kami defaults to Arete-27B-pi on any 24 GB+ Apple Silicon Mac, and adds DeepSeek V4.1 Flash with vision on 128 GB Macs. No cloud, no meter and no rate limit. Every decision leaves a trace you can replay and contest.</span>
-      <span lang="zh-TW">pi-kami 預設在 24&nbsp;GB 以上 Apple Silicon Mac 跑 Arete-27B-pi，並在 128&nbsp;GB Mac 上提供帶視覺的 DeepSeek V4.1 Flash。不用雲端、不計費、沒有限速。每一次決策都留下軌跡，可以重跑、比對、質疑。</span>
+      <span lang="en-GB">pi-kami defaults to Arete-27B-pi (with vision and pinned DFlash2) on any 32 GB+ Apple Silicon Mac running macOS 14.0+, and adds DeepSeek V4.1 Flash on 128 GB Macs. No cloud, no meter and no rate limit. Every decision leaves a trace you can replay and contest.</span>
+      <span lang="zh-TW">pi-kami 預設在 32&nbsp;GB 以上、macOS 14.0+ 的 Apple Silicon Mac 跑帶視覺與釘版 DFlash2 的 Arete-27B-pi，並在 128&nbsp;GB Mac 上提供 DeepSeek V4.1 Flash。不用雲端、不計費、沒有限速。每一次決策都留下軌跡，可以重跑、比對、質疑。</span>
     </p>
     <div class="install" role="group" aria-label="Install command">
-      <code><span class="prompt">$</span>pi install https://github.com/audreyt/pi-kami</code>
-      <button class="copy" data-copy="pi install https://github.com/audreyt/pi-kami" aria-label="Copy the install command"><span lang="en-GB">Copy</span><span lang="zh-TW">複製</span></button>
+      <code><span class="prompt">$</span>pi install https://github.com/audreyt/pi-kami@v0.8.2</code>
+      <button class="copy" data-copy="pi install https://github.com/audreyt/pi-kami@v0.8.2" aria-label="Copy the install command"><span lang="en-GB">Copy</span><span lang="zh-TW">複製</span></button>
     </div>
     <p class="hero-note">
-      <span lang="en-GB">This used to be pi-ds4. The old URL still works through GitHub’s redirect, but install from only one of them. pi treats the two URLs as separate packages, and the second copy stays inactive and shows a warning.</span>
-      <span lang="zh-TW">前身是 pi-ds4。舊網址透過 GitHub 轉址仍然可用，但請只用其中一個安裝。pi 會把兩個網址當成兩個套件，第二份不會啟用，還會跳出警告。</span>
+      <span lang="en-GB">This pins exact release tag <code>v0.8.2</code> (or drop <code>@v0.8.2</code> to follow <code>main</code>). Used pi-ds4 before? The old URL still works through GitHub’s redirect, but keep only one copy installed—pi treats two URLs as separate packages.</span>
+      <span lang="zh-TW">這行指令固定安裝 <code>v0.8.2</code> 標籤版（去掉 <code>@v0.8.2</code> 則追蹤 <code>main</code> 分支）。之前裝過 pi-ds4？舊網址透過 GitHub 轉址仍可用，但請只留一份——pi 會把兩個網址當成兩個套件。</span>
     </p>
     <p class="hero-note">
-      <span lang="en-GB">Install <a href="https://github.com/earendil-works/pi">pi</a> first. Default <code>kapitsa/arete-27b-pi</code> runs on any 24 GB+ Mac (~14.1 GB, no sysctl, <a href="#arete">§1.1a</a>). On 128 GB Macs, <code>ds4/deepseek-v4-flash</code> adds vision (~367 GB + one-time wired-memory raise).</span>
-      <span lang="zh-TW">先裝 <a href="https://github.com/earendil-works/pi">pi</a>。預設的 <code>kapitsa/arete-27b-pi</code> 只要 24 GB 以上 Mac（約 14.1 GB，免調 sysctl，<a href="#arete">§1.1a</a>）。128 GB Mac 可改選帶視覺的 <code>ds4/deepseek-v4-flash</code>（約 367 GB，須調一次可鎖定記憶體上限）。</span>
+      <span lang="en-GB">Install <a href="https://github.com/earendil-works/pi">pi</a> first. Default <code>kapitsa/arete-27b-pi</code> runs on any 32 GB+ Mac (macOS 14.0+, ~19 GB weights + draft / ~20 GB with vision, 64k–256k context, no sysctl, <a href="#arete">§1.1a</a>). On 128 GB Macs, <code>ds4/deepseek-v4-flash</code> adds steering and Engram (~367 GB + one-time wired-memory raise).</span>
+      <span lang="zh-TW">先裝 <a href="https://github.com/earendil-works/pi">pi</a>。預設的 <code>kapitsa/arete-27b-pi</code> 適用 32 GB 以上、macOS 14.0+ Mac（權重加草稿約 19 GB、含視覺約 20 GB，64k–256k context，免調 sysctl，<a href="#arete">§1.1a</a>）。128 GB Mac 可改選帶引導與 Engram 的 <code>ds4/deepseek-v4-flash</code>（約 367 GB，須調一次可鎖定記憶體上限）。</span>
     </p>
     <a class="cue" href="#letter"><span lang="en-GB">$ scroll to continue</span><span lang="zh-TW">$ 往下捲動</span><span class="caret">▌</span></a>
   </div>
@@ -1155,10 +1155,10 @@ a.gl:hover, a.gl.hot { text-decoration-style: solid; }
     <h2 class="runin"><span lang="en-GB">What this is</span><span lang="zh-TW">這是什麼</span></h2>
 
     <p lang="en-GB">
-      pi-kami runs two local inference servers (programs that run a model and answer requests) on demand on your Mac. By default on any Apple Silicon Mac with 24 GB or more, pinned <a href="https://github.com/nace-ai/kapitsa">Kapitsa</a> runs <code>Arete-27B-pi</code> at <code>127.0.0.1:11505</code> with DFlash2 speculative decoding for fast local coding. On 128 GB Macs, the heavy <code>ds4-server</code> tier loads DeepSeek V4.1 Flash with vision (<code>/read</code>), runtime directional steering (<code>candor-v41.f32</code>), 189 GiB Engram world-knowledge tables and seeded tool-call IDs at <code>127.0.0.1:8000</code>, speaking the OpenAI API <em>and</em> the Anthropic API at once. Nothing you type leaves the machine. There is no account, no meter and none of the “sorry, I can’t help with that” gates hosted services put in on your behalf.
+      pi-kami runs two local inference servers (programs that run a model and answer requests) on demand on your Mac. By default on any Apple Silicon Mac with 32 GB or more and macOS 14.0+, pinned <a href="https://github.com/nace-ai/kapitsa">Kapitsa</a> runs <code>Arete-27B-pi</code> at <code>127.0.0.1:11505</code> with pinned DFlash2 speculative decoding and Qwen3.5 ViT vision for fast local coding. On 128 GB Macs, the heavy <code>ds4-server</code> tier loads DeepSeek V4.1 Flash with vision (<code>/read</code>), runtime directional steering (<code>candor-v41.f32</code>), 189 GiB Engram world-knowledge tables and seeded tool-call IDs at <code>127.0.0.1:8000</code>, speaking the OpenAI API <em>and</em> the Anthropic API at once. Nothing you type leaves the machine. There is no account, no meter and none of the “sorry, I can’t help with that” gates hosted services put in on your behalf.
     </p>
     <p lang="zh-TW">
-      pi-kami 會在你的 Mac 上按需要啟動兩套本機推論伺服器（負責跑模型、回應請求的程式）。在任何 24 GB 以上的 Apple Silicon Mac 上，預設由釘選版本的 <a href="https://github.com/nace-ai/kapitsa">Kapitsa</a> 在 <code>127.0.0.1:11505</code> 以 DFlash2 推測解碼執行 <code>Arete-27B-pi</code>，專注於快速的本機程式開發。在 128 GB 的 Mac 上，較重的 <code>ds4-server</code> 層載入 DeepSeek V4.1 Flash，帶來視覺（<code>/read</code>）、執行期方向性引導（<code>candor-v41.f32</code>）、189 GiB Engram 查找表與帶種子的工具呼叫 ID，在 <code>127.0.0.1:8000</code> <em>同時</em>支援 OpenAI 和 Anthropic 兩種 API。你打的每個字都不會離開這台機器。不用帳號，不計費，也沒有託管服務替你設下的那句「抱歉，我無法協助」。
+      pi-kami 會在你的 Mac 上按需要啟動兩套本機推論伺服器（負責跑模型、回應請求的程式）。在任何 32 GB 以上、macOS 14.0+ 的 Apple Silicon Mac 上，預設由釘選版本的 <a href="https://github.com/nace-ai/kapitsa">Kapitsa</a> 在 <code>127.0.0.1:11505</code> 以釘選 DFlash2 推測解碼與 Qwen3.5 ViT 視覺執行 <code>Arete-27B-pi</code>，專注於快速的本機程式開發。在 128 GB 的 Mac 上，較重的 <code>ds4-server</code> 層載入 DeepSeek V4.1 Flash，帶來視覺（<code>/read</code>）、執行期方向性引導（<code>candor-v41.f32</code>）、189 GiB Engram 查找表與帶種子的工具呼叫 ID，在 <code>127.0.0.1:8000</code> <em>同時</em>支援 OpenAI 和 Anthropic 兩種 API。你打的每個字都不會離開這台機器。不用帳號，不計費，也沒有託管服務替你設下的那句「抱歉，我無法協助」。
     </p>
     <p lang="en-GB">
       pi is the easiest way in, though it is only one door. Codex CLI, Claude Code, OpenClaw and Hermes Agent can all point at the same local server, either Kapitsa on port <code>11505</code> or <code>ds4-server</code> on port <code>8000</code>. <a href="#shells">Chapter 8</a> shows how. Each one needs just an environment variable (a setting a program reads when it starts) or a short config block. On the 128 GB ds4 tier, if you would rather use pi only as a package manager (a tool that installs software) and talk through ds4’s own native agent, <code>/ds4-agent</code> hands your terminal to that agent and hands it back when you leave.
@@ -1185,16 +1185,16 @@ a.gl:hover, a.gl.hot { text-decoration-style: solid; }
     <h2 class="runin"><span lang="en-GB">What it will cost you</span><span lang="zh-TW">你要付出什麼</span></h2>
 
     <ul lang="en-GB">
-      <li><strong>A machine.</strong> For the default Arete-27B-pi tier (<code>kapitsa/arete-27b-pi</code>), any Apple Silicon Mac with 24 GB or more of unified memory (the memory the CPU and GPU share), including 128 GB Macs (<a href="#arete">§1.1a</a>). For the heavy DeepSeek V4.1 Flash tier (<code>ds4/deepseek-v4-flash</code>), an Apple Silicon Mac with 128 GB running on Metal only, where about 107.35 GiB of weights stay resident in memory. Linux CUDA and ROCm hosts, such as a DGX Spark or a Strix Halo, are refused by ds4 before anything downloads, as ds4 runs its IQ1_S experts (the many small expert networks) only on Metal. NVIDIA RTX 3090/4090/5090 users can run <code>Arete-27B-pi</code> through Yasakani, while CUDA/ROCm DeepSeek hosts and 96 GB Macs wanting DeepSeek V4 should stay on v 0.6.1 (<a href="#otherhw">§8.7</a>).</li>
-      <li><strong>Disk.</strong> For default Arete-27B-pi, about 14.1 GB for the 4-bit weights plus the DFlash2 drafter and Kapitsa binary (~19.3 GB resident when loaded with 2 slots at 256k context, while pi-kami uses 1 slot). For DeepSeek V4.1 Flash, about 367 GB for the model pair, plus the KV disk cache (64 GB by default on a 128 GB Mac) and the build. An internal SSD matters there: the two Engram tables (about 189 GiB of lookup tables, of which V4.1 reads only a few rows per token) stay on disk. Upgrading from v 0.6.x keeps the old 81.63 GiB pair until the new one passes its size checks, peaking near 455 GB.</li>
-      <li><strong>Time.</strong> On the default Kapitsa tier, the first turn fetches a verified prebuilt binary and about 14.1 GB plus its drafter, with no compile step. On the 128 GB ds4 tier, the first launch downloads about 341.5 GiB (a language file plus a vision sidecar, resumable if interrupted) and compiles the engine, taking many hours on a home line.</li>
+      <li><strong>A machine.</strong> For the default Arete-27B-pi tier (<code>kapitsa/arete-27b-pi</code>), any Apple Silicon Mac with 32 GB or more of unified memory (the memory the CPU and GPU share) running macOS 14.0+, including 128 GB Macs (<a href="#arete">§1.1a</a>). For the heavy DeepSeek V4.1 Flash tier (<code>ds4/deepseek-v4-flash</code>), an Apple Silicon Mac with 128 GB running on Metal only, where about 107.35 GiB of weights stay resident in memory. Linux CUDA and ROCm hosts, such as a DGX Spark or a Strix Halo, are refused by ds4 before anything downloads, as ds4 runs its IQ1_S experts (the many small expert networks) only on Metal. NVIDIA RTX 3090/4090/5090 users can run <code>Arete-27B-pi</code> through Yasakani, while CUDA/ROCm DeepSeek hosts and 96 GB Macs wanting DeepSeek V4 should stay on v 0.6.1 (<a href="#otherhw">§8.7</a>).</li>
+      <li><strong>Disk.</strong> For default Arete-27B-pi, about 15.15 GB for the 4-bit weights plus 3.85 GB for the pinned DFlash2 drafter (<strong>~19.0 GB</strong> weights + draft) and 0.92 GB for the pinned Qwen3.5 ViT vision encoder (<strong>~20.0 GB</strong> total including the Kapitsa binary). For DeepSeek V4.1 Flash, about 367 GB for the model pair, plus the KV disk cache (64 GB by default on a 128 GB Mac) and the build. An internal SSD matters there: the two Engram tables (about 189 GiB of lookup tables, of which V4.1 reads only a few rows per token) stay on disk. Upgrading from v 0.6.x keeps the old 81.63 GiB pair until the new one passes its size checks, peaking near 455 GB.</li>
+      <li><strong>Time.</strong> On the default Kapitsa tier, the first turn fetches a verified prebuilt binary and about 20.0 GB across the weights, DFlash2 drafter and vision encoder, with no compile step. On the 128 GB ds4 tier, the first launch downloads about 341.5 GiB (a language file plus a vision sidecar, resumable if interrupted) and compiles the engine, taking many hours on a home line.</li>
       <li><strong>Settings.</strong> Kapitsa needs no wired-memory change. On the 128 GB ds4 tier only, raise Metal’s wired-memory ceiling (the cap on how much memory the GPU may lock down) once with <code>sudo sysctl iogpu.wired_limit_mb=114688</code>, because macOS leaves a 128 GB Mac at about 107.5 GiB (<a href="#install">Chapter 1</a>), and set Energy Mode to High Power (37.2 t/s in High Power on the M5 Max behind this letter, vs less than half on earlier builds in Low Power).</li>
       <li><strong>Not needed.</strong> A separate graphics card on Mac, a paid API, an account or sending a single byte to the cloud.</li>
     </ul>
     <ul lang="zh-TW">
-      <li><strong>一台機器。</strong>預設的 Arete-27B-pi 層（<code>kapitsa/arete-27b-pi</code>）只要任何 24 GB 以上統一記憶體（CPU 與 GPU 共用的那塊記憶體）的 Apple Silicon Mac，128 GB 的 Mac 同樣適用（<a href="#arete">§1.1a</a>）。較重的 DeepSeek V4.1 Flash 層（<code>ds4/deepseek-v4-flash</code>）需要 128 GB 的 Apple Silicon Mac 且只走 Metal，約 107.35 GiB 的權重常駐記憶體。Linux 的 CUDA 或 ROCm 主機，例如 DGX Spark 或 Strix Halo，會在下載之前就被 ds4 拒絕，因為 ds4 只在 Metal 上執行那些 IQ1_S 專家（許多小型的專家網路）。NVIDIA RTX 3090／4090／5090 使用者可改透過 Yasakani 跑 <code>Arete-27B-pi</code>，而 CUDA／ROCm 的 DeepSeek 主機與想跑 DeepSeek V4 的 96 GB Mac，請留在 v 0.6.1（<a href="#otherhw">§8.7</a>）。</li>
-      <li><strong>硬碟。</strong>預設的 Arete-27B-pi 4-bit 權重約 14.1 GB，加上 DFlash2 草稿模型與 Kapitsa 執行檔（以 256k context 與 2 個 slot 載入時常駐約 19.3 GB，pi-kami 使用 1 個 slot）。DeepSeek V4.1 Flash 的模型這一對檔案約 367 GB，外加 KV 磁碟快取（128 GB 的 Mac 預設 64 GB）與編譯空間。在這一層內建 SSD 很重要：兩張 Engram 表（約 189 GiB 的查找表，V4.1 每個 token 只讀其中幾列）留在硬碟上。從 v 0.6.x 升級時，舊的 81.63 GiB 檔案會留到新的一對通過大小檢查才刪，最高約 455 GB。</li>
-      <li><strong>時間。</strong>預設的 Kapitsa 層第一次對話只抓經過雜湊驗證的預編譯執行檔，加上約 14.1 GB 的權重與草稿模型，不必編譯。128 GB 的 ds4 層第一次啟動則會下載約 341.5 GiB（語言檔加視覺附屬檔，斷線可續傳）並編譯引擎，家用網路要好幾個小時。</li>
+      <li><strong>一台機器。</strong>預設的 Arete-27B-pi 層（<code>kapitsa/arete-27b-pi</code>）需要 32 GB 以上統一記憶體（CPU 與 GPU 共用的那塊記憶體）且 macOS 14.0+ 的 Apple Silicon Mac，128 GB 的 Mac 同樣適用（<a href="#arete">§1.1a</a>）。較重的 DeepSeek V4.1 Flash 層（<code>ds4/deepseek-v4-flash</code>）需要 128 GB 的 Apple Silicon Mac 且只走 Metal，約 107.35 GiB 的權重常駐記憶體。Linux 的 CUDA 或 ROCm 主機，例如 DGX Spark 或 Strix Halo，會在下載之前就被 ds4 拒絕，因為 ds4 只在 Metal 上執行那些 IQ1_S 專家（許多小型的專家網路）。NVIDIA RTX 3090／4090／5090 使用者可改透過 Yasakani 跑 <code>Arete-27B-pi</code>，而 CUDA／ROCm 的 DeepSeek 主機與想跑 DeepSeek V4 的 96 GB Mac，請留在 v 0.6.1（<a href="#otherhw">§8.7</a>）。</li>
+      <li><strong>硬碟。</strong>預設的 Arete-27B-pi 4-bit 權重約 15.15 GB，加上釘版 DFlash2 草稿模型 3.85 GB（權重加草稿約 <strong>19.0 GB</strong>），再加釘版 Qwen3.5 ViT 視覺編碼器 0.92 GB 與 Kapitsa 執行檔共約 <strong>20.0 GB</strong>。DeepSeek V4.1 Flash 的模型這一對檔案約 367 GB，外加 KV 磁碟快取（128 GB 的 Mac 預設 64 GB）與編譯空間。在這一層內建 SSD 很重要：兩張 Engram 表（約 189 GiB 的查找表，V4.1 每個 token 只讀其中幾列）留在硬碟上。從 v 0.6.x 升級時，舊的 81.63 GiB 檔案會留到新的一對通過大小檢查才刪，最高約 455 GB。</li>
+      <li><strong>時間。</strong>預設的 Kapitsa 層第一次對話只抓經過雜湊驗證的預編譯執行檔，加上共約 20.0 GB 的權重、草稿模型與視覺編碼器，不必編譯。128 GB 的 ds4 層第一次啟動則會下載約 341.5 GiB（語言檔加視覺附屬檔，斷線可續傳）並編譯引擎，家用網路要好幾個小時。</li>
       <li><strong>設定。</strong>Kapitsa 不必調這個上限。只有 128 GB 的 ds4 層須先執行一次 <code>sudo sysctl iogpu.wired_limit_mb=114688</code>，調高 Metal 可鎖定記憶體的上限（GPU 最多能鎖住多少記憶體），因為 macOS 預設只讓 128 GB 的 Mac 鎖住約 107.5 GiB（<a href="#install">第一章</a>）。執行期間把能源模式設成「高功率」（寫這封信的 M5 Max 在高功率下生成約 37.2 t/s，較早版本在低耗電下不到一半）。</li>
       <li><strong>不需要。</strong>Mac 上不需要獨立顯示卡，不用付費 API、帳號，也不必把任何一個位元組送上雲端。</li>
     </ul>
@@ -1205,41 +1205,41 @@ a.gl:hover, a.gl.hot { text-decoration-style: solid; }
       <li><span class="who">A journalist or researcher</span><span>Read <a href="#motivation">Chapter 0</a> for the reasons, <a href="#3.5">§3.5</a> for Arete-27B-pi’s weight-level provenance, then the side-by-side outputs in <a href="#steering">Chapter 4</a> for runtime steering on the 128 GB tier. That is the whole argument.</span></li>
       <li><span class="who">Already use another AI tool</span><span><a href="#shells">Chapter 8</a> points Codex CLI, Claude Code, OpenClaw or Hermes at either Kapitsa on port <code>11505</code> or <code>ds4-server</code> on port <code>8000</code>. You may never open pi itself.</span></li>
       <li><span class="who">Want to understand every setting</span><span>Read in order from Chapter 0. It takes about twenty minutes, and you’ll know why each default is what it is.</span></li>
-      <li><span class="who">On 24–96 GB, 128 GB or non-Mac hosts</span><span>Any Apple Silicon Mac with 24 GB or more runs the default <code>kapitsa/arete-27b-pi</code> tier (<a href="#arete">§1.1a</a>), and 128 GB unlocks <code>ds4/deepseek-v4-flash</code> for vision and runtime steering. NVIDIA RTX 3090/4090/5090 hosts, 96 GB Macs wanting DeepSeek V4, Macs under 24 GB, DGX Spark (CUDA) and AMD Strix Halo (ROCm) should read <a href="#otherhw">§8.7</a>.</span></li>
+      <li><span class="who">On 32–96 GB, 128 GB or non-Mac hosts</span><span>Any Apple Silicon Mac with 32 GB or more and macOS 14.0+ runs the default <code>kapitsa/arete-27b-pi</code> tier with vision (<a href="#arete">§1.1a</a>), and 128 GB unlocks <code>ds4/deepseek-v4-flash</code> for Engram breadth and runtime steering. NVIDIA RTX 3090/4090/5090 hosts, 96 GB Macs wanting DeepSeek V4, Macs under 32 GB, DGX Spark (CUDA) and AMD Strix Halo (ROCm) should read <a href="#otherhw">§8.7</a>.</span></li>
     </ul>
     <ul class="paths" lang="zh-TW">
       <li><span class="who">記者、研究者</span><span>先讀<a href="#motivation">第零章</a>的理由，接著看 <a href="#3.5">§3.5</a> 的 Arete-27B-pi 權重來源說明，再看<a href="#steering">第四章</a> 128 GB 層的執行期引導並列對照。整個論證就在那裡。</span></li>
       <li><span class="who">已經有慣用的 AI 工具</span><span><a href="#shells">第八章</a>教你把 Codex CLI、Claude Code、OpenClaw 或 Hermes 接到 <code>11505</code> 埠的 Kapitsa 或 <code>8000</code> 埠的 <code>ds4-server</code>。你可能從頭到尾都不用打開 pi。</span></li>
       <li><span class="who">想搞懂每個設定</span><span>從第零章依序讀，大約二十分鐘。讀完你就知道每個預設值為什麼這樣訂。</span></li>
-      <li><span class="who">使用 24–96 GB、128 GB 或非 Mac 主機</span><span>任何 24 GB 以上的 Apple Silicon Mac 都能直接跑預設的 <code>kapitsa/arete-27b-pi</code>（<a href="#arete">§1.1a</a>）；128 GB 則解鎖帶視覺與執行期引導的 <code>ds4/deepseek-v4-flash</code>。NVIDIA RTX 3090／4090／5090 主機、想跑 DeepSeek V4 的 96 GB Mac、不到 24 GB 的 Mac、DGX Spark（CUDA）或 AMD Strix Halo（ROCm），請看 <a href="#otherhw">§8.7</a>。</span></li>
+      <li><span class="who">使用 32–96 GB、128 GB 或非 Mac 主機</span><span>任何 32 GB 以上、macOS 14.0+ 的 Apple Silicon Mac 都能直接跑含視覺的預設 <code>kapitsa/arete-27b-pi</code>（<a href="#arete">§1.1a</a>）；128 GB 則解鎖帶 Engram 與執行期引導的 <code>ds4/deepseek-v4-flash</code>。NVIDIA RTX 3090／4090／5090 主機、想跑 DeepSeek V4 的 96 GB Mac、不到 32 GB 的 Mac、DGX Spark（CUDA）或 AMD Strix Halo（ROCm），請看 <a href="#otherhw">§8.7</a>。</span></li>
     </ul>
   </section>
 
   <section id="guide-entry" aria-labelledby="readout-h">
-    <h2 class="runin" id="readout-h"><span lang="en-GB">Four readings for the default tier (Arete-27B-pi, 24 GB+)</span><span lang="zh-TW">預設層的四個讀數（Arete-27B-pi，24 GB 以上）</span></h2>
-    <p lang="en-GB">Numbers first, so that nothing below has to be taken on trust. The four readings below describe the default <code>kapitsa/arete-27b-pi</code> tier for 24 GB+ Apple Silicon Macs (generation sampled on the 128 GB M5 Max this letter was written on), followed by six readings for the 128 GB vision and steering tier (DeepSeek V4.1 Flash Maya-XS).</p>
-    <p lang="zh-TW">先把數字擺出來，底下的話就不必靠你信任我。下面這四個讀數是 24 GB 以上 Apple Silicon Mac 預設層 <code>kapitsa/arete-27b-pi</code> 的規格（生成速度取樣自寫這封信的 128 GB M5 Max），緊接著是 128 GB 視覺與引導層（DeepSeek V4.1 Flash Maya-XS）的六個讀數。</p>
+    <h2 class="runin" id="readout-h"><span lang="en-GB">Four readings for the default tier (Arete-27B-pi, 32 GB+)</span><span lang="zh-TW">預設層的四個讀數（Arete-27B-pi，32 GB 以上）</span></h2>
+    <p lang="en-GB">Numbers first, so that nothing below has to be taken on trust. The four readings below describe the default <code>kapitsa/arete-27b-pi</code> tier for 32 GB+ Apple Silicon Macs running macOS 14.0+ (generation sampled on the 128 GB M5 Max this letter was written on), followed by six readings for the 128 GB steering tier (DeepSeek V4.1 Flash Maya-XS).</p>
+    <p lang="zh-TW">先把數字擺出來，底下的話就不必靠你信任我。下面這四個讀數是 32 GB 以上、macOS 14.0+ Apple Silicon Mac 預設層 <code>kapitsa/arete-27b-pi</code> 的規格（生成速度取樣自寫這封信的 128 GB M5 Max），緊接著是 128 GB 引導層（DeepSeek V4.1 Flash Maya-XS）的六個讀數。</p>
 
     <dl class="readout" aria-label="Arete-27B-pi system readout">
       <div>
         <dt><span lang="en-GB">architecture</span><span lang="zh-TW">架構</span></dt>
-        <dd><span class="n">27B dense</span> <span lang="en-GB">(<code>Qwen3.8-27B</code>: <code>NousResearch/Arete-27B</code> + <code>harness-hub/Qwen3.8-27B-pi-adapted</code>, Apache 2.0)</span><span lang="zh-TW">（<code>Qwen3.8-27B</code>：<code>NousResearch/Arete-27B</code> 合併 <code>harness-hub/Qwen3.8-27B-pi-adapted</code>，Apache 2.0）</span>
-          <span class="why"><span lang="en-GB">Text-only dense model combining Nous Research’s post-training against state-framed refusals with Hugging Face’s RL-trained LoRA adapter for pi (<a href="#3.5">§3.5</a>).</span><span lang="zh-TW">純文字稠密模型，結合了 Nous Research 針對拒答與國家敘事框架的微調，以及 Hugging Face 為 pi 訓練的強化學習 LoRA 適配器（<a href="#3.5">§3.5</a>）。</span></span></dd>
+        <dd><span class="n">27B dense + ViT</span> <span lang="en-GB">(<code>Qwen3.8-27B</code>: <code>NousResearch/Arete-27B</code> + <code>harness-hub/Qwen3.8-27B-pi-adapted</code>, Apache 2.0)</span><span lang="zh-TW">（<code>Qwen3.8-27B</code>：<code>NousResearch/Arete-27B</code> 合併 <code>harness-hub/Qwen3.8-27B-pi-adapted</code>，Apache 2.0）</span>
+          <span class="why"><span lang="en-GB">Text + image dense model combining Nous Research’s post-training against state-framed refusals with Hugging Face’s RL-trained LoRA adapter for pi and upstream Qwen3.5 ViT vision (<a href="#3.5">§3.5</a>).</span><span lang="zh-TW">支援文字與影像的稠密模型，結合 Nous Research 針對拒答與國家敘事框架的微調、Hugging Face 為 pi 訓練的強化學習 LoRA 適配器，以及上游 Qwen3.5 ViT 視覺編碼器（<a href="#3.5">§3.5</a>）。</span></span></dd>
       </div>
       <div>
         <dt><span lang="en-GB">weights on disk</span><span lang="zh-TW">權重佔用</span></dt>
-        <dd><span class="n">15 132 802 048 B</span> <span lang="en-GB">≈ 14.1 GB (4-bit MLX, group 64, 4.501 bpw)</span><span lang="zh-TW">≈ 14.1 GB（4-bit MLX，group 64，4.501 bpw）</span>
-          <span class="why"><span lang="en-GB">Pinned to <code>audreyt/Arete-27B-pi-MLX-4bit @ 1e17dd1</code> across three safetensors shards, plus the DFlash2 drafter. Runs at 256k context on any Apple Silicon Mac with 24 GB or more.</span><span lang="zh-TW">固定在 <code>audreyt/Arete-27B-pi-MLX-4bit @ 1e17dd1</code>，共三個 safetensors 分片，另加 DFlash2 草稿模型。在任何 24 GB 以上的 Apple Silicon Mac 上都能開到 256k context。</span></span></dd>
+        <dd><span class="n">15 133 043 513 B + draft + ViT</span> <span lang="en-GB">(~19.0 GB weights + DFlash2, ~20.0 GB with Qwen3.5 ViT)</span><span lang="zh-TW">（權重加草稿約 19.0 GB，含 Qwen3.5 ViT 約 20.0 GB）</span>
+          <span class="why"><span lang="en-GB">Base shards pinned at <code>audreyt/Arete-27B-pi-MLX-4bit @ 1e17dd1</code> + DFlash2 at <code>nace-ai/Qwen3.8-27B-DFlash2-Kapitsa @ 4f950469</code> + Qwen3.5 ViT slice from <code>NousResearch/Arete-27B @ 108f0afb</code>. Context scales by RAM: 64k (32–35 GB), 128k (36–47 GB), 256k (48 GB+).</span><span lang="zh-TW">主權重固定在 <code>audreyt/Arete-27B-pi-MLX-4bit @ 1e17dd1</code>，加釘版 DFlash2（<code>4f950469</code>）與 <code>NousResearch/Arete-27B</code>（<code>108f0afb</code>）Qwen3.5 ViT 片段。Context 依記憶體分級：64k（32–35 GB）、128k（36–47 GB）、256k（48 GB+）。</span></span></dd>
       </div>
       <div>
         <dt><span lang="en-GB">engine &amp; seed</span><span lang="zh-TW">引擎與種子</span></dt>
-        <dd><span class="n">nace-ai/kapitsa 0.2.37</span> <span lang="en-GB">(SHA-256 <code>a8fc2f85c98f…</code>), seed 42</span><span lang="zh-TW">（SHA-256 <code>a8fc2f85c98f…</code>），種子 42</span>
-          <span class="why"><span lang="en-GB">Runs locally on <code>127.0.0.1:11505</code> with <code>--slots 1 --private --local --dflash auto --profile fast --idle-unload auto</code>. No deterministic tool-call IDs on Kapitsa.</span><span lang="zh-TW">以 <code>--slots 1 --private --local --dflash auto --profile fast --idle-unload auto</code> 跑在 <code>127.0.0.1:11505</code>。Kapitsa 上不提供確定性的工具呼叫 ID。</span></span></dd>
+        <dd><span class="n">nace-ai/kapitsa 0.2.37</span> <span lang="en-GB">(SHA-256 <code>a8fc2f85c98f…</code>, macOS 14.0+), seed 42</span><span lang="zh-TW">（SHA-256 <code>a8fc2f85c98f…</code>，macOS 14.0+），種子 42</span>
+          <span class="why"><span lang="en-GB">Runs locally on <code>127.0.0.1:11505</code> with <code>--slots 1 --private --local --dflash &lt;pinned-dir&gt; --profile fast --idle-unload auto</code>, refusing unowned listeners unless <code>PI_KAMI_KAPITSA_EXTERNAL=1</code>.</span><span lang="zh-TW">以 <code>--slots 1 --private --local --dflash &lt;釘版草稿&gt; --profile fast --idle-unload auto</code> 跑在 <code>127.0.0.1:11505</code>，除非設 <code>PI_KAMI_KAPITSA_EXTERNAL=1</code> 否則不誤用不明監聽者。</span></span></dd>
       </div>
       <div>
         <dt><span lang="en-GB">generation (M5 Max)</span><span lang="zh-TW">生成（M5 Max）</span></dt>
         <dd><span class="n">271.3 t/s</span> <span lang="en-GB">Python coding · 218.9 t/s thinking + math · 34.7 t/s Traditional Chinese prose</span><span lang="zh-TW">Python 程式 · 218.9 t/s 思考加數學 · 34.7 t/s 華文散文</span>
-          <span class="why"><span lang="en-GB">Single-workload model-card readings on a 128 GB M5 Max with Kapitsa 0.2.37 + DFlash2 (<code>--profile fast</code>): 11.36, 9.29 and 1.45 tokens per cycle respectively. Not a 24 GB Mac benchmark.</span><span lang="zh-TW">見於模型卡在 128 GB M5 Max 搭 Kapitsa 0.2.37 與 DFlash2（<code>--profile fast</code>）的單一工作負載讀數：每輪分別為 11.36、9.29 與 1.45 個 token。並非 24 GB Mac 的實測。</span></span></dd>
+          <span class="why"><span lang="en-GB">Single-workload model-card readings on a 128 GB M5 Max with Kapitsa 0.2.37 + DFlash2 (<code>--profile fast</code>): 11.36, 9.29 and 1.45 tokens per cycle respectively. Not a 32 GB Mac benchmark.</span><span lang="zh-TW">見於模型卡在 128 GB M5 Max 搭 Kapitsa 0.2.37 與 DFlash2（<code>--profile fast</code>）的單一工作負載讀數：每輪分別為 11.36、9.29 與 1.45 個 token。並非 32 GB Mac 的實測。</span></span></dd>
       </div>
     </dl>
 
@@ -1311,25 +1311,25 @@ a.gl:hover, a.gl.hot { text-decoration-style: solid; }
     <h2 class="chapter-title"><span lang="en-GB">v 0.8.2: Arete-27B-pi is the new default (through Kapitsa)</span><span lang="zh-TW">v 0.8.2：改以 Arete-27B-pi 為預設（經由 Kapitsa）</span></h2>
 
     <p class="lead" lang="en-GB">
-      Version 0.8.2 flips pi-kami’s provider registration so <code>kapitsa/arete-27b-pi</code> registers first on any Apple Silicon Mac with 24 GB or more, making it the default tier. Replacing the earlier experimental <code>rec/flint</code> route, it pairs a 4-bit MLX merge of Nous Research’s Arete-27B and Hugging Face’s <code>pi</code> coding adapter with pinned Kapitsa <code>0.2.37</code> and DFlash2 speculative decoding. <code>ds4/deepseek-v4-flash</code> stays registered right behind it as the 128 GB heavy tier when you need vision (<code>/read</code>), runtime directional steering (<code>candor-v41.f32</code>), 189 GiB Engram world-knowledge tables, standalone <code>/ds4-agent</code> or byte-identical seeded tool-call IDs.
+      Version 0.8.2 flips pi-kami’s provider registration so <code>kapitsa/arete-27b-pi</code> registers first on any Apple Silicon Mac with 32 GB or more and macOS 14.0+, making it the default tier. Replacing the earlier experimental <code>rec/flint</code> route, it pairs a 4-bit MLX merge of Nous Research’s Arete-27B and Hugging Face’s <code>pi</code> coding adapter with pinned Kapitsa <code>0.2.37</code>, explicitly pinned DFlash2 speculative decoding and a pinned Qwen3.5 ViT vision overlay. <code>ds4/deepseek-v4-flash</code> stays registered right behind it as the 128 GB heavy tier when you need runtime directional steering (<code>candor-v41.f32</code>), 189 GiB Engram world-knowledge tables, standalone <code>/ds4-agent</code> or byte-identical seeded tool-call IDs.
     </p>
     <p class="lead" lang="zh-TW">
-      v 0.8.2 將 pi-kami 的 provider 註冊順序翻轉，讓 <code>kapitsa/arete-27b-pi</code> 在任何 24 GB 以上的 Apple Silicon Mac 上最先註冊成為預設層。這個版本改以它取代先前實驗性質的 <code>rec/flint</code>：將 Nous Research 的 Arete-27B 與 Hugging Face 專為 <code>pi</code> 訓練的寫程式適配器融合成 4-bit MLX 權重，透過釘版的 Kapitsa <code>0.2.37</code> 以 DFlash2 推測解碼按需啟動。<code>ds4/deepseek-v4-flash</code> 仍緊跟在後作為 128 GB 的進階層，供你在需要視覺（<code>/read</code>）、執行期方向性引導（<code>candor-v41.f32</code>）、189 GiB Engram 查找表、獨立 <code>/ds4-agent</code> 或逐位元組固定工具呼叫 ID 時切換使用。
+      v 0.8.2 將 pi-kami 的 provider 註冊順序翻轉，讓 <code>kapitsa/arete-27b-pi</code> 在任何 32 GB 以上、macOS 14.0+ 的 Apple Silicon Mac 上最先註冊成為預設層。這個版本改以它取代先前實驗性質的 <code>rec/flint</code>：將 Nous Research 的 Arete-27B 與 Hugging Face 專為 <code>pi</code> 訓練的寫程式適配器融合成 4-bit MLX 權重，加上釘選的 Qwen3.5 ViT 視覺編碼器，透過釘版的 Kapitsa <code>0.2.37</code> 與明確釘版的 DFlash2 推測解碼按需啟動。<code>ds4/deepseek-v4-flash</code> 仍緊跟在後作為 128 GB 的進階層，供你在需要執行期方向性引導（<code>candor-v41.f32</code>）、189 GiB Engram 查找表、獨立 <code>/ds4-agent</code> 或逐位元組固定工具呼叫 ID 時切換使用。
     </p>
 
     <ul lang="en-GB">
-      <li><strong>Default tier on 24 GB+ Macs.</strong> Works on any Apple Silicon Mac from 24 GB up (including 128 GB Macs) with no <code>sysctl</code> change. The weights are about 14.1 GB on disk plus the DFlash2 drafter, opening at 256k context (<a href="#arete">§1.1a</a>).</li>
-      <li><strong>Pinned engine and weights.</strong> First use downloads and SHA-256 checks the Kapitsa <code>0.2.37</code> macOS arm64 binary (<code>a8fc2f85c98f…</code>) under <code>~/.pi/kami/kapitsa/</code>, fetches <code>audreyt/Arete-27B-pi-MLX-4bit@1e17dd1</code> and starts <code>kapitsa serve</code> on <code>127.0.0.1:11505</code> with <code>--private --local --slots 1 --dflash auto --profile fast --disk-cache 0 --idle-unload auto</code>. Override with <code>PI_KAMI_KAPITSA_UNPINNED=1</code> (<a href="#5.7">§5.7</a>).</li>
+      <li><strong>Default tier on 32 GB+ Macs (macOS 14.0+).</strong> Works on any Apple Silicon Mac from 32 GB up (including 128 GB Macs) with no <code>sysctl</code> change. Base weights (~15.15 GB) + pinned DFlash2 (~3.85 GB) take <strong>~19.0 GB</strong>, or <strong>~20.0 GB</strong> with the pinned Qwen3.5 ViT encoder (~0.92 GB). Context scales by RAM: 64k (32–35 GB), 128k (36–47 GB), 256k (48 GB+) (<a href="#arete">§1.1a</a>).</li>
+      <li><strong>Pinned engine, drafter and vision overlay.</strong> First use downloads and SHA-256 checks the Kapitsa <code>0.2.37</code> macOS arm64 binary (<code>a8fc2f85c98f…</code>) under <code>~/.pi/kami/kapitsa/</code>, fetches <code>audreyt/Arete-27B-pi-MLX-4bit@1e17dd1</code>, <code>nace-ai/Qwen3.8-27B-DFlash2-Kapitsa@4f950469</code> and the Qwen3.5 ViT slice from <code>NousResearch/Arete-27B@108f0afb</code>, and verifies <code>127.0.0.1:11505</code> before reusing it (refusing unowned listeners unless <code>PI_KAMI_KAPITSA_EXTERNAL=1</code>). Managed launches check <code>server.log</code> to confirm DFlash2 and <code>images on</code>. Override binary check with <code>PI_KAMI_KAPITSA_UNPINNED=1</code> (<a href="#5.7">§5.7</a>).</li>
       <li><strong>Single slot and seed 42.</strong> <code>DS4_REPRODUCIBLE</code> and <code>DS4_REPRODUCIBLE_SEED</code> apply here too, and <code>--slots 1</code> keeps requests out of batches. Unlike <code>audreyt/ds4</code>, Kapitsa does not derive deterministic tool-call IDs.</li>
-      <li><strong>Honest boundaries and CUDA pointer.</strong> Text-only, with no runtime directional steering and no <code>/ds4-agent</code>. Single-workload M5 Max readings (<code>271.3</code>, <code>218.9</code> and <code>34.7 t/s</code>) are not a 24 GB Mac benchmark. Managed Kapitsa does not auto-pass <code>--suppress-tokens mask_zh-TW_t1.json</code> for Traditional Chinese, and parent benchmarks on stock Qwen3.8-27B and BF16 Arete-27B do not guarantee scores on this merged 4-bit quant (<a href="#3.5">§3.5</a>). Under 192 GB of unified memory, pi-kami refuses to start it if <code>ds4-server</code> is already listening. NVIDIA RTX 3090/4090/5090 users on Windows or Linux get a pointer to <code>audreyt/Arete-27B-pi-YASAKANI-quality</code> via <code>yasakani serve</code> in <a href="#otherhw">§8.7</a>.</li>
-      <li><strong>128 GB DeepSeek tier preserved intact.</strong> <code>ds4/deepseek-v4-flash</code> keeps the <code>0dff39f</code> engine pin, Maya-XS weights, 128k vision context, 189 GiB Engram tables, <code>0.5</code> default opt-in steering strength, <code>/ds4-agent</code> and seeded tool-call IDs.</li>
+      <li><strong>Honest boundaries and CUDA pointer.</strong> Supports text, tools and vision, with no runtime directional steering and no <code>/ds4-agent</code>. Single-workload M5 Max readings (<code>271.3</code>, <code>218.9</code> and <code>34.7 t/s</code>) are not a 32 GB Mac benchmark (32–47 GB fit was checked with <code>kapitsa doctor</code>; live turns ran on 128 GB). Managed Kapitsa does not auto-pass <code>--suppress-tokens mask_zh-TW_t1.json</code> for Traditional Chinese, and parent benchmarks on stock Qwen3.8-27B and BF16 Arete-27B do not guarantee scores on this merged 4-bit quant (<a href="#3.5">§3.5</a>). Under 192 GB of unified memory, switching between Arete and DeepSeek stops an idle owned server from the other tier automatically and refuses if another session holds a lease or an external server is running. NVIDIA RTX 3090/4090/5090 users on Windows or Linux get a pointer to <code>audreyt/Arete-27B-pi-YASAKANI-quality</code> via <code>yasakani serve</code> in <a href="#otherhw">§8.7</a>.</li>
+      <li><strong>128 GB DeepSeek tier preserved intact.</strong> <code>ds4/deepseek-v4-flash</code> keeps the <code>0dff39f</code> engine pin, Maya-XS weights, 128k vision context, 189 GiB Engram tables, <code>0.5</code> default opt-in steering strength, <code>/ds4-agent</code> (with watchdog respawn fix) and seeded tool-call IDs.</li>
     </ul>
     <ul lang="zh-TW">
-      <li><strong>24 GB 以上 Mac 的預設層。</strong>任何 24 GB 以上的 Apple Silicon Mac（包括 128 GB）都直接適用，不必修改 <code>sysctl</code>。權重約 14.1 GB，加上 DFlash2 草稿模型，預設開啟 256k context（<a href="#arete">§1.1a</a>）。</li>
-      <li><strong>引擎與權重皆釘版。</strong>首次使用時會在 <code>~/.pi/kami/kapitsa/</code> 下載並驗證 Kapitsa <code>0.2.37</code> macOS arm64 執行檔的 SHA-256（<code>a8fc2f85c98f…</code>），抓下 <code>audreyt/Arete-27B-pi-MLX-4bit@1e17dd1</code>，並以 <code>--private --local --slots 1 --dflash auto --profile fast --disk-cache 0 --idle-unload auto</code> 在 <code>127.0.0.1:11505</code> 啟動 <code>kapitsa serve</code>。可用 <code>PI_KAMI_KAPITSA_UNPINNED=1</code> 覆寫（<a href="#5.7">§5.7</a>）。</li>
+      <li><strong>32 GB 以上、macOS 14.0+ Mac 的預設層。</strong>任何 32 GB 以上（含 128 GB）的 Apple Silicon Mac 都直接適用，不必修改 <code>sysctl</code>。主權重約 15.15 GB、釘版 DFlash2 約 3.85 GB（權重加草稿約 <strong>19.0 GB</strong>），加上釘版 Qwen3.5 ViT 約 0.92 GB 共約 <strong>20.0 GB</strong>。Context 依記憶體分級：64k（32–35 GB）、128k（36–47 GB）、256k（48 GB+）（<a href="#arete">§1.1a</a>）。</li>
+      <li><strong>引擎、草稿與視覺皆釘版與驗證。</strong>首次使用會在 <code>~/.pi/kami/kapitsa/</code> 下載並驗證 Kapitsa <code>0.2.37</code> macOS arm64 執行檔 SHA-256（<code>a8fc2f85c98f…</code>）、<code>audreyt/Arete-27B-pi-MLX-4bit@1e17dd1</code>、<code>nace-ai/Qwen3.8-27B-DFlash2-Kapitsa@4f950469</code> 以及 <code>NousResearch/Arete-27B@108f0afb</code> 的 Qwen3.5 ViT 視覺片段；沿用 <code>127.0.0.1:11505</code> 前也會驗明身分，除非明確設 <code>PI_KAMI_KAPITSA_EXTERNAL=1</code> 否則拒絕不明監聽者。代管啟動亦會檢查 <code>server.log</code> 確認 DFlash2 與 <code>images on</code> 就緒（<a href="#5.7">§5.7</a>）。</li>
       <li><strong>單一 slot 與種子 42。</strong><code>DS4_REPRODUCIBLE</code> 與 <code>DS4_REPRODUCIBLE_SEED</code> 同樣生效，<code>--slots 1</code> 也不讓請求進批次。與 <code>audreyt/ds4</code> 不同的是，Kapitsa 不會依種子產生固定不變的工具呼叫 ID。</li>
-      <li><strong>清楚的邊界與 CUDA 指標。</strong>僅支援純文字，沒有執行期方向性引導，也沒有 <code>/ds4-agent</code>。M5 Max 的單一工作負載讀數（<code>271.3</code>、<code>218.9</code> 與 <code>34.7 t/s</code>）並非 24 GB Mac 的實測，代管的 Kapitsa 不會自動帶入繁體中文的 <code>--suppress-tokens mask_zh-TW_t1.json</code>，而原版 Qwen3.8-27B 與 BF16 Arete-27B 的評測成績也不代表這份融合 4-bit 量化檔的分數（<a href="#3.5">§3.5</a>）。記憶體未滿 192 GB 時，若 <code>ds4-server</code> 已在執行便會拒絕並存。Windows 或 Linux 的 NVIDIA RTX 3090／4090／5090 使用者，可看 <a href="#otherhw">§8.7</a> 改透過 <code>yasakani serve</code> 執行 <code>audreyt/Arete-27B-pi-YASAKANI-quality</code>。</li>
-      <li><strong>完整保留 128 GB DeepSeek 層。</strong><code>ds4/deepseek-v4-flash</code> 仍固定在引擎 <code>0dff39f</code>、Maya-XS 權重、128k 視覺 context、189 GiB Engram 查找表、開啟方向檔時預設 <code>0.5</code> 的引導強度、<code>/ds4-agent</code> 與帶種子的工具呼叫 ID。</li>
+      <li><strong>清楚的邊界與 CUDA 指標。</strong>支援文字、工具與視覺，沒有執行期方向性引導，也沒有 <code>/ds4-agent</code>。M5 Max 的單一工作負載讀數（<code>271.3</code>、<code>218.9</code> 與 <code>34.7 t/s</code>）並非 32 GB Mac 的實測（32–47 GB 以 <code>kapitsa doctor</code> 驗證容量，實機跑完 128 GB），代管的 Kapitsa 不會自動帶入繁體中文的 <code>--suppress-tokens mask_zh-TW_t1.json</code>，而原版 Qwen3.8-27B 與 BF16 Arete-27B 的評測成績也不代表這份融合 4-bit 量化檔的分數（<a href="#3.5">§3.5</a>）。記憶體未滿 192 GB 時，切換 Arete 與 DeepSeek 會自動停止對方的閒置自管伺服器，若另一視窗仍持有租約或外部伺服器在跑則會拒絕。Windows 或 Linux 的 NVIDIA RTX 3090／4090／5090 使用者，可看 <a href="#otherhw">§8.7</a> 改透過 <code>yasakani serve</code> 執行 <code>audreyt/Arete-27B-pi-YASAKANI-quality</code>。</li>
+      <li><strong>完整保留 128 GB DeepSeek 層。</strong><code>ds4/deepseek-v4-flash</code> 仍固定在引擎 <code>0dff39f</code>、Maya-XS 權重、128k 視覺 context、189 GiB Engram 查找表、開啟方向檔時預設 <code>0.5</code> 的引導強度、修正看門狗重啟的 <code>/ds4-agent</code> 與帶種子的工具呼叫 ID。</li>
     </ul>
 
     <h3><span class="no">0.8.1</span><span lang="en-GB">Candor at 0.5</span><span lang="zh-TW">candor 強度 0.5</span></h3>
@@ -1359,12 +1359,12 @@ a.gl:hover, a.gl.hot { text-decoration-style: solid; }
 
     <ul lang="en-GB">
       <li><strong>A new name.</strong> pi-ds4 is now pi-kami: <code>pi install https://github.com/audreyt/pi-kami</code>. The old URL still works through GitHub’s redirect. Install from one of them only. pi sees two packages, and the second copy stays inactive and shows a warning.</li>
-      <li><strong>From Flint to Arete-27B-pi.</strong> The 0.8.0 launch proved out a second managed engine in pi-kami alongside ds4, before moving to Kapitsa + Arete-27B-pi to reach 24 GB+ Macs and stronger coding behaviour.</li>
+      <li><strong>From Flint to Arete-27B-pi.</strong> The 0.8.0 launch proved out a second managed engine in pi-kami alongside ds4, before moving to Kapitsa + Arete-27B-pi to reach 32 GB+ Macs and stronger coding behaviour.</li>
       <li><strong>Unchanged.</strong> Linux CUDA and ROCm hosts and 96 GB Macs wanting DeepSeek V4 still have no managed V4.1 model. The v 0.6.1 advice for them stands.</li>
     </ul>
     <ul lang="zh-TW">
       <li><strong>新名字。</strong>pi-ds4 改名為 pi-kami：<code>pi install https://github.com/audreyt/pi-kami</code>。舊網址透過 GitHub 轉址仍然可用。兩個網址只能擇一安裝，否則 pi 會把它們當成兩個套件，第二份不會啟用，還會跳出警告。</li>
-      <li><strong>從 Flint 到 Arete-27B-pi。</strong>0.8.0 驗證了 pi-kami 能在 ds4 旁代管第二套引擎，隨後改用 Kapitsa 搭 Arete-27B-pi，以支援 24 GB 以上的 Mac 並改善程式操作表現。</li>
+      <li><strong>從 Flint 到 Arete-27B-pi。</strong>0.8.0 驗證了 pi-kami 能在 ds4 旁代管第二套引擎，隨後改用 Kapitsa 搭 Arete-27B-pi，以支援 32 GB 以上的 Mac 並改善程式操作表現。</li>
       <li><strong>沒變的。</strong>Linux CUDA、ROCm 主機，以及想跑 DeepSeek V4 的 96 GB Mac，仍然沒有代管的 V4.1 模型，照舊參考 v 0.6.1 的建議。</li>
     </ul>
 
@@ -1462,8 +1462,8 @@ a.gl:hover, a.gl.hot { text-decoration-style: solid; }
 
     <h3><span class="no">0.6</span><span lang="en-GB">The 0.6 series, for the record</span><span lang="zh-TW">0.6 系列，存檔備查</span></h3>
 
-    <p lang="en-GB">Linux CUDA and ROCm hosts and Macs under 24 GB (or 96 GB Macs wanting DeepSeek V4) should stay on v 0.6.1. Any Apple Silicon Mac with 24 GB or more can choose <code>kapitsa/arete-27b-pi</code> instead (<a href="#arete">§1.1a</a>). The release notes below are kept as history.</p>
-    <p lang="zh-TW">Linux 的 CUDA、ROCm 主機，以及不到 24 GB 的 Mac（或想跑 DeepSeek V4 的 96 GB Mac），請繼續用 v 0.6.1。24 GB 以上的 Apple Silicon Mac，可以改選 <code>kapitsa/arete-27b-pi</code>（<a href="#arete">§1.1a</a>）。下面的說明留作歷史紀錄。</p>
+    <p lang="en-GB">Linux CUDA and ROCm hosts and Macs under 32 GB (or 96 GB Macs wanting DeepSeek V4) should stay on v 0.6.1. Any Apple Silicon Mac with 32 GB or more can choose <code>kapitsa/arete-27b-pi</code> instead (<a href="#arete">§1.1a</a>). The release notes below are kept as history.</p>
+    <p lang="zh-TW">Linux 的 CUDA、ROCm 主機，以及不到 32 GB 的 Mac（或想跑 DeepSeek V4 的 96 GB Mac），請繼續用 v 0.6.1。32 GB 以上的 Apple Silicon Mac，可以改選 <code>kapitsa/arete-27b-pi</code>（<a href="#arete">§1.1a</a>）。下面的說明留作歷史紀錄。</p>
 
     <p lang="en-GB">
       Version 0.6.0 changed what the managed download fetched. It had fetched the Headroom128 0731 Flash weights. From 0.6.0 it fetched the <a href="https://huggingface.co/audreyt/DeepSeek-V4-Flash-Vision-Exp-Abliterated-GGUF">Vision-Exp abliterated IQ2</a> pair: a language file of 86 720 111 776 bytes plus a vision encoder (the part that lets the model look at pictures) of 932 857 760 bytes. That was 87 652 969 536 bytes in all (about 81.63 GiB, or 87.653 GB as your disk counts it). The engine pin, which fixes the engine to one exact version, moved to <code>d0c2b43</code>. <code>ds4-server</code> and <code>ds4-agent</code> started with <code>--vision</code> and advertised <code>input: text+image</code>. The reason was simple. A model that can read the screenshot, the chart or the scanned page in front of you can be repaired in more situations than one that can’t.
@@ -1632,10 +1632,10 @@ a.gl:hover, a.gl.hot { text-decoration-style: solid; }
     </p>
 
     <p lang="en-GB">
-      Together, pi-kami’s two tiers show the two complementary halves of software freedom in local AI. On any 24 GB+ Mac, the default <a href="https://github.com/nace-ai/kapitsa">Kapitsa</a> tier runs <code>Arete-27B-pi</code>, where repair lives openly inside the weights before quantisation: Nous Research’s supervised fine-tuning against state-framed refusals merged with Hugging Face’s RL-trained LoRA adapter for pi under Apache 2.0. On 128 GB Macs, the heavy <code>ds4</code> tier adds a frontier MoE with vision (<code>/read</code>) and opt-in runtime activation steering, leaving the GGUF weights on disk untouched once abliterated.
+      Together, pi-kami’s two tiers show the two complementary halves of software freedom in local AI. On any 32 GB+ Mac running macOS 14.0+, the default <a href="https://github.com/nace-ai/kapitsa">Kapitsa</a> tier runs <code>Arete-27B-pi</code> with vision and pinned DFlash2, where alignment repair lives openly inside the weights before quantisation: Nous Research’s supervised fine-tuning against state-framed refusals merged with Hugging Face’s RL-trained LoRA adapter for pi under Apache 2.0. On 128 GB Macs, the heavy <code>ds4</code> tier adds a frontier MoE with Engram world knowledge and opt-in runtime activation steering, leaving the GGUF weights on disk untouched once abliterated.
     </p>
     <p lang="zh-TW">
-      pi-kami 的兩層設計，正好展現本地 AI 軟體自由相輔相成的兩半。在任何 24 GB 以上的 Mac 上，預設的 <a href="https://github.com/nace-ai/kapitsa">Kapitsa</a> 層執行 <code>Arete-27B-pi</code>，把修復直接、公開地做在量化前的 27B 權重裡：將 Nous Research 對抗拒答與單一官方框架的監督式微調，與 Hugging Face 專為 pi 訓練的強化學習 LoRA 適配器以 Apache 2.0 授權融為一體。在 128 GB 的 Mac 上，較重的 <code>ds4</code> 層則在前沿 MoE 模型中提供視覺（<code>/read</code>）與可自行開啟的執行期激勵值引導，abliteration 後磁碟上的 GGUF 權重便不再於執行期改動。
+      pi-kami 的兩層設計，正好展現本地 AI 軟體自由相輔相成的兩半。在任何 32 GB 以上、macOS 14.0+ 的 Mac 上，預設的 <a href="https://github.com/nace-ai/kapitsa">Kapitsa</a> 層執行帶視覺與釘版 DFlash2 的 <code>Arete-27B-pi</code>，把修復直接、公開地做在量化前的 27B 權重裡：將 Nous Research 對抗拒答與單一官方框架的監督式微調，與 Hugging Face 專為 pi 訓練的強化學習 LoRA 適配器以 Apache 2.0 授權融為一體。在 128 GB 的 Mac 上，較重的 <code>ds4</code> 層則在前沿 MoE 模型中帶來 Engram 查找表與可自行開啟的執行期激勵值引導，abliteration 後磁碟上的 GGUF 權重便不再於執行期改動。
     </p>
 
     <p lang="en-GB">
@@ -1666,8 +1666,8 @@ a.gl:hover, a.gl.hot { text-decoration-style: solid; }
 
     <ul lang="en-GB">
       <li><strong>Chapter 0</strong>: why this exists, in the language of civic care.</li>
-      <li><strong>Chapters 1 and 2</strong>: the 24 GB+ default and 128 GB heavy hardware bars, the one-line install and what happens on first launch.</li>
-      <li><strong>Chapters 3 and 4</strong>: the models—Arete-27B-pi (the default coding tier) and DeepSeek V4.1 Flash (Maya-XS, abliteration and vision)—then Chapter 4’s opt-in runtime directional steering for the 128 GB tier.</li>
+      <li><strong>Chapters 1 and 2</strong>: the 32 GB+ / macOS 14.0+ default and 128 GB heavy hardware bars, tag-pinned vs tracking install and what happens on first launch.</li>
+      <li><strong>Chapters 3 and 4</strong>: the models—Arete-27B-pi (the default coding + vision tier) and DeepSeek V4.1 Flash (Maya-XS, abliteration and vision)—then Chapter 4’s opt-in runtime directional steering for the 128 GB tier.</li>
       <li><strong>Chapters 5 and 6</strong>: every environment variable, then tuning the context window (how much text the model can hold in view at once) and the KV cache (its short-term memory).</li>
       <li><strong>Chapter 7</strong>: day-to-day use, from both local HTTP servers and logs to leases and the native agent.</li>
       <li><strong>Chapter 8</strong>: pi-kami as a backend for Codex CLI, Claude Code, OpenClaw and Hermes Agent, including the paths for NVIDIA RTX and other non-Mac hardware.</li>
@@ -1675,8 +1675,8 @@ a.gl:hover, a.gl.hot { text-decoration-style: solid; }
     </ul>
     <ul lang="zh-TW">
       <li><strong>第零章</strong>：它為什麼存在，從公民關懷的角度說。</li>
-      <li><strong>第一、二章</strong>：24 GB 以上預設層與 128 GB 進階層的硬體門檻、一行安裝，以及第一次啟動時到底發生什麼事。</li>
-      <li><strong>第三、四章</strong>：這兩顆模型——Arete-27B-pi（預設寫程式層）與 DeepSeek V4.1 Flash（Maya-XS 版本、abliteration 與視覺）——還有第四章專屬於 128 GB 層的執行期方向性引導。</li>
+      <li><strong>第一、二章</strong>：32 GB 以上／macOS 14.0+ 預設層與 128 GB 進階層的硬體門檻、釘版與追蹤安裝，以及第一次啟動時到底發生什麼事。</li>
+      <li><strong>第三、四章</strong>：這兩顆模型——Arete-27B-pi（預設寫程式與視覺層）與 DeepSeek V4.1 Flash（Maya-XS 版本、abliteration 與視覺）——還有第四章專屬於 128 GB 層的執行期方向性引導。</li>
       <li><strong>第五、六章</strong>：每一個環境變數，然後是 context（模型一次能讀的文字長度）與 KV cache（模型的短期記憶）的調校。</li>
       <li><strong>第七章</strong>：日常使用，包括兩套本機 HTTP 伺服器、log、租約和原生智慧體。</li>
       <li><strong>第八章</strong>：把 pi-kami 當成 Codex CLI、Claude Code、OpenClaw、Hermes Agent 的後端，也包括 NVIDIA RTX 與其他非 Mac 硬體的做法。</li>
@@ -1688,8 +1688,8 @@ a.gl:hover, a.gl.hot { text-decoration-style: solid; }
 
     <div class="aside">
       <span class="label"><span lang="en-GB">Two premises</span><span lang="zh-TW">兩個前提</span></span>
-      <p lang="en-GB">First, disk space matches the tier you use: about 14.1 GB plus the DFlash2 drafter for default Arete-27B-pi, or about 367 GB for DeepSeek V4.1 Flash Maya-XS plus vision.</p>
-      <p lang="zh-TW">第一，硬碟空間看你選哪一層：預設的 Arete-27B-pi 約 14.1 GB 外加 DFlash2 草稿模型；DeepSeek V4.1 Flash Maya-XS 加視覺附屬檔則約 367 GB。</p>
+      <p lang="en-GB">First, disk space matches the tier you use: ~19.0 GB for default Arete-27B-pi weights plus pinned DFlash2 (~20.0 GB total with Qwen3.5 ViT vision), or about 367 GB for DeepSeek V4.1 Flash Maya-XS plus vision.</p>
+      <p lang="zh-TW">第一，硬碟空間看你選哪一層：預設的 Arete-27B-pi 權重加釘版 DFlash2 草稿模型約 19.0 GB（含 Qwen3.5 ViT 視覺共約 20.0 GB）；DeepSeek V4.1 Flash Maya-XS 加視覺附屬檔則約 367 GB。</p>
       <p lang="en-GB">Second, the one-line path in Chapters 1 and 2 needs <a href="https://github.com/earendil-works/pi">pi</a>, Earendil’s coding-agent CLI. If you only want a local HTTP backend for a shell you already use, you can skip pi: run <code>kapitsa serve</code> on its own or run <code>ds4-server</code> directly (<a href="#shells">§8.6, path C</a>).</p>
       <p lang="zh-TW">第二，第一、二章那條一行安裝的路，需要 <a href="https://github.com/earendil-works/pi">pi</a>。它是 Earendil 做的、幫你寫程式的智慧體 CLI。如果你只想開一個本機 HTTP 後端給現有的 shell 用，可以完全不裝 pi：單獨執行 <code>kapitsa serve</code>，或是直接跑 <code>ds4-server</code>（<a href="#shells">§8.6 的 C 路線</a>）。</p>
     </div>
@@ -1702,77 +1702,79 @@ a.gl:hover, a.gl.hot { text-decoration-style: solid; }
     <h2 class="chapter-title"><span lang="en-GB">The hardware bar and the one-line install</span><span lang="zh-TW">硬體門檻與一行安裝</span></h2>
 
     <p class="lead" lang="en-GB">
-      Check your machine before you type the command. That isn’t gatekeeping. A model that <em>almost</em> fits is the worst case. pi-kami sets <strong>24 GB on any Apple Silicon Mac</strong> as the primary hardware bar for the default <code>kapitsa/arete-27b-pi</code> tier (~14.1 GB weights plus the DFlash2 drafter, no <code>sysctl</code> change). Only the heavy <code>ds4/deepseek-v4-flash</code> tier requires <strong>128 GB</strong>: DeepSeek V4.1 Flash is a Mixture-of-Experts model with 40 layers and 384 routed experts whose Maya-XS weights plus vision sidecar take about 341.5 GiB on disk (~107.35 GiB resident in unified memory, with ~189 GiB of Engram tables staying on disk), and macOS will freeze before it complains if you try to squeeze it onto less.
+      Check your machine before you type the command. That isn’t gatekeeping. A model that <em>almost</em> fits is the worst case. pi-kami sets <strong>32 GB on Apple Silicon running macOS 14.0+</strong> as the primary hardware bar for the default <code>kapitsa/arete-27b-pi</code> tier (~19.0 GB weights + pinned DFlash2, ~20.0 GB total with Qwen3.5 ViT vision, RAM-tiered 64k/128k/256k context, no <code>sysctl</code> change). Only the heavy <code>ds4/deepseek-v4-flash</code> tier requires <strong>128 GB</strong>: DeepSeek V4.1 Flash is a Mixture-of-Experts model with 40 layers and 384 routed experts whose Maya-XS weights plus vision sidecar take about 341.5 GiB on disk (~107.35 GiB resident in unified memory, with ~189 GiB of Engram tables staying on disk), and macOS will freeze before it complains if you try to squeeze it onto less.
     </p>
     <p class="lead" lang="zh-TW">
-      輸入指令之前，先看看你的機器。這不是在設門檻，而是因為「差一點就裝得下」的模型，是最糟的情況。pi-kami 把<strong>任何 24 GB 以上的 Apple Silicon Mac</strong> 設為預設層 <code>kapitsa/arete-27b-pi</code> 的主要硬體門檻（權重約 14.1 GB 加 DFlash2 草稿模型，免調 <code>sysctl</code>）。只有較重的 <code>ds4/deepseek-v4-flash</code> 層需要 <strong>128 GB</strong>：DeepSeek V4.1 Flash 是 40 層、384 個路由專家的 Mixture-of-Experts（專家混合）模型，Maya-XS 加視覺附屬檔在硬碟上約 341.5 GiB（約 107.35 GiB 權重常駐統一記憶體，兩張共約 189 GiB 的 Engram 表留在硬碟），如果硬塞進更小的記憶體，macOS 不會先抱怨，而是直接卡死。
+      輸入指令之前，先看看你的機器。這不是在設門檻，而是因為「差一點就裝得下」的模型，是最糟的情況。pi-kami 把<strong>32 GB 以上統一記憶體、macOS 14.0+ 的 Apple Silicon Mac</strong> 設為預設層 <code>kapitsa/arete-27b-pi</code> 的硬體門檻（權重加釘版 DFlash2 約 19.0 GB、含 Qwen3.5 ViT 視覺約 20.0 GB，64k／128k／256k 分級 context，免調 <code>sysctl</code>）。只有較重的 <code>ds4/deepseek-v4-flash</code> 層需要 <strong>128 GB</strong>：DeepSeek V4.1 Flash 是 40 層、384 個路由專家的 Mixture-of-Experts（專家混合）模型，Maya-XS 加視覺附屬檔在硬碟上約 341.5 GiB（約 107.35 GiB 權重常駐統一記憶體，兩張共約 189 GiB 的 Engram 表留在硬碟），如果硬塞進更小的記憶體，macOS 不會先抱怨，而是直接卡死。
     </p>
 
     <h3 id="1.1"><span class="no">1.1</span><span lang="en-GB">Minimum hardware</span><span lang="zh-TW">最低硬體需求</span></h3>
 
     <ul lang="en-GB">
-      <li><strong>Memory: 24 GB+ for the default Arete-27B-pi tier (Kapitsa), or 128 GB for the DeepSeek heavy tier (ds4).</strong> Any Apple Silicon Mac with 24 GB or more runs <code>kapitsa/arete-27b-pi</code> by default (<a href="#arete">§1.1a</a>). The <code>ds4</code> tier keeps a 112 GiB memory budget for V4.1 (~107.35 GiB resident) and refuses any Mac under 128 GB. A 96 GB Mac wanting DeepSeek V4 Vision-Exp IQ2 stays on v 0.6.1.</li>
+      <li><strong>Memory &amp; OS: 32 GB+ and macOS 14.0+ for the default Arete-27B-pi tier (Kapitsa), or 128 GB for the DeepSeek heavy tier (ds4).</strong> Any Apple Silicon Mac with 32 GB or more and macOS 14.0+ runs <code>kapitsa/arete-27b-pi</code> by default (the pinned Kapitsa <code>0.2.37</code> binary requires macOS 14.0+, <a href="#arete">§1.1a</a>). Default context scales with RAM: 64k (32–35 GB), 128k (36–47 GB), 256k (48 GB+). The <code>ds4</code> tier keeps a 112 GiB memory budget for V4.1 (~107.35 GiB resident) and refuses any Mac under 128 GB. A 96 GB Mac wanting DeepSeek V4 Vision-Exp IQ2 stays on v 0.6.1.</li>
       <li><strong>Wired-memory ceiling (128 GB ds4 tier only).</strong> Kapitsa needs no wired-memory change. On the 128 GB <code>ds4</code> tier, macOS lets Metal lock down only about 107.5 GiB by default, less than Maya-XS plus vision need under ds4’s 112 GiB budget. Raise it once with <code>sudo sysctl iogpu.wired_limit_mb=114688</code>, and add <code>iogpu.wired_limit_mb=114688</code> to <code>/etc/sysctl.conf</code> to keep it across reboots. The extension checks this before downloading DeepSeek and prints the command if missing.</li>
-      <li><strong>Disk.</strong> On the default Kapitsa tier, <code>Arete-27B-pi-MLX-4bit</code> takes about 14.1 GB plus the DFlash2 drafter and Kapitsa binary. On the 128 GB <code>ds4</code> tier, the language file and vision sidecar take 366 684 242 080 bytes (about 341.5 GiB, or 366.7 GB), plus the 64 GB KV disk cache by default when <code>DS4_KV_DISK_SPACE_MB</code> is unset, the ds4 source tree, build and logs (plan on about 367 GB plus KV cache fresh, or near 455 GB peak upgrading from v 0.6.x). An internal SSD matters for <code>ds4</code>, as the two Engram tables (~189 GiB) stay on disk.</li>
-      <li><strong>Chip.</strong> Apple Silicon for both managed tiers: Kapitsa runs on macOS arm64, and ds4 runs Maya-XS IQ1_S experts only on Metal. Linux CUDA/ROCm hosts and Windows or Linux PCs with NVIDIA RTX 3090/4090/5090 cards see <a href="#otherhw">§8.7</a> (run <code>audreyt/Arete-27B-pi-YASAKANI-quality</code> via <code>yasakani serve</code>, stay on v 0.6.1 for DeepSeek V4 or bring your own binary via <code>DS4_RUNTIME_DIR</code>).</li>
+      <li><strong>Disk.</strong> On the default Kapitsa tier, <code>Arete-27B-pi-MLX-4bit</code> (~15.15 GB) + pinned DFlash2 (~3.85 GB) take <strong>~19.0 GB</strong>, or <strong>~20.0 GB</strong> total with the pinned Qwen3.5 ViT vision encoder (~0.92 GB) and Kapitsa binary. On the 128 GB <code>ds4</code> tier, the language file and vision sidecar take 366 684 242 080 bytes (about 341.5 GiB, or 366.7 GB), plus the 64 GB KV disk cache by default when <code>DS4_KV_DISK_SPACE_MB</code> is unset, the ds4 source tree, build and logs (plan on about 367 GB plus KV cache fresh, or near 455 GB peak upgrading from v 0.6.x). An internal SSD matters for <code>ds4</code>, as the two Engram tables (~189 GiB) stay on disk.</li>
+      <li><strong>Chip.</strong> Apple Silicon for both managed tiers: Kapitsa runs on macOS 14.0+ arm64, and ds4 runs Maya-XS IQ1_S experts only on Metal. Linux CUDA/ROCm hosts and Windows or Linux PCs with NVIDIA RTX 3090/4090/5090 cards see <a href="#otherhw">§8.7</a> (run <code>audreyt/Arete-27B-pi-YASAKANI-quality</code> via <code>yasakani serve</code>, stay on v 0.6.1 for DeepSeek V4 or bring your own binary via <code>DS4_RUNTIME_DIR</code>).</li>
       <li><strong>Energy Mode.</strong> Set Energy Mode to High Power during heavy runs (System Settings › Battery › Energy Mode on a MacBook). On the 128 GB ds4 tier, High Power generates about 37.2 t/s whereas Low Power on earlier builds decoded at less than half that rate.</li>
-      <li><strong>Network.</strong> The default Kapitsa download is about 14.1 GB plus its drafter and tarball. The 128 GB ds4 download is 341.5 GiB and takes many hours on a home line (resumable with <code>curl -C -</code>). Set <code>HF_TOKEN</code> if your Hugging Face account speeds up downloads.</li>
+      <li><strong>Network.</strong> The default Kapitsa download is about 20.0 GB (weights + DFlash2 + ViT + binary). The 128 GB ds4 download is 341.5 GiB and takes many hours on a home line (resumable with <code>curl -C -</code>). Set <code>HF_TOKEN</code> if your Hugging Face account speeds up downloads.</li>
     </ul>
     <ul lang="zh-TW">
-      <li><strong>記憶體：預設的 Arete-27B-pi（Kapitsa）只要 24 GB 以上，DeepSeek 進階層（ds4）要 128 GB。</strong>任何 24 GB 以上的 Apple Silicon Mac 都能預設執行 <code>kapitsa/arete-27b-pi</code>（<a href="#arete">§1.1a</a>）。<code>ds4</code> 層對 V4.1 的記憶體預算是 112 GiB（約 107.35 GiB 常駐記憶體），不到 128 GB 的 Mac 會在啟動時拒絕。想跑 DeepSeek V4 Vision-Exp IQ2 的 96 GB Mac，請留在 v 0.6.1。</li>
+      <li><strong>記憶體與作業系統：預設的 Arete-27B-pi（Kapitsa）要 32 GB 以上與 macOS 14.0+，DeepSeek 進階層（ds4）要 128 GB。</strong>任何 32 GB 以上且 macOS 14.0+ 的 Apple Silicon Mac 都能預設執行 <code>kapitsa/arete-27b-pi</code>（釘版 Kapitsa <code>0.2.37</code> 執行檔最低要求 macOS 14.0+，<a href="#arete">§1.1a</a>），預設 context 依記憶體分級為 64k（32–35 GB）、128k（36–47 GB）與 256k（48 GB+）。<code>ds4</code> 層對 V4.1 的記憶體預算是 112 GiB（約 107.35 GiB 常駐記憶體），不到 128 GB 的 Mac 會在啟動時拒絕。想跑 DeepSeek V4 Vision-Exp IQ2 的 96 GB Mac，請留在 v 0.6.1。</li>
       <li><strong>可鎖定記憶體上限（只限 128 GB ds4 層）。</strong>Kapitsa 不需要這個步驟。只在 128 GB 的 <code>ds4</code> 層上，macOS 預設只讓 Metal 鎖住約 107.5 GiB 的記憶體，比 Maya-XS 加視覺附屬檔在 ds4 的 112 GiB 預算下需要的少。請先執行一次 <code>sudo sysctl iogpu.wired_limit_mb=114688</code> 調高上限，並把 <code>iogpu.wired_limit_mb=114688</code> 加進 <code>/etc/sysctl.conf</code> 讓重開機後仍然有效。擴充套件在下載 DeepSeek 模型前會先檢查，沒設定時會印出這行指令。</li>
-      <li><strong>硬碟。</strong>預設的 Kapitsa 層中，<code>Arete-27B-pi-MLX-4bit</code> 約 14.1 GB，外加 DFlash2 草稿模型與 Kapitsa 執行檔。128 GB 的 <code>ds4</code> 層則包含語言檔加視覺附屬檔共 366 684 242 080 位元組（約 341.5 GiB，即 366.7 GB），加上預設 64 GB 的 KV 磁碟快取（未設 <code>DS4_KV_DISK_SPACE_MB</code> 時）、ds4 原始碼、編譯產物和 log（全新安裝預留約 367 GB 外加 KV 快取，從 v 0.6.x 升級最高約 455 GB）。對 <code>ds4</code> 來說內建 SSD 很重要，因為兩張 Engram 表（約 189 GiB）留在硬碟上。</li>
-      <li><strong>晶片。</strong>兩套代管引擎都需要 Apple Silicon：Kapitsa 跑在 macOS arm64 上，ds4 只在 Metal 上執行 Maya-XS 的 IQ1_S 專家。Linux 的 CUDA／ROCm 主機與裝有 NVIDIA RTX 3090／4090／5090 的 Windows／Linux PC，請看 <a href="#otherhw">§8.7</a>（用 <code>yasakani serve</code> 跑 <code>audreyt/Arete-27B-pi-YASAKANI-quality</code>、DeepSeek V4 留在 v 0.6.1，或用 <code>DS4_RUNTIME_DIR</code> 自備執行檔）。</li>
+      <li><strong>硬碟。</strong>預設的 Kapitsa 層中，<code>Arete-27B-pi-MLX-4bit</code>（約 15.15 GB）加釘版 DFlash2 草稿模型（約 3.85 GB）合計約 <strong>19.0 GB</strong>，加上釘版 Qwen3.5 ViT 視覺編碼器（約 0.92 GB）與 Kapitsa 執行檔共約 <strong>20.0 GB</strong>。128 GB 的 <code>ds4</code> 層則包含語言檔加視覺附屬檔共 366 684 242 080 位元組（約 341.5 GiB，即 366.7 GB），加上預設 64 GB 的 KV 磁碟快取（未設 <code>DS4_KV_DISK_SPACE_MB</code> 時）、ds4 原始碼、編譯產物和 log（全新安裝預留約 367 GB 外加 KV 快取，從 v 0.6.x 升級最高約 455 GB）。對 <code>ds4</code> 來說內建 SSD 很重要，因為兩張 Engram 表（約 189 GiB）留在硬碟上。</li>
+      <li><strong>晶片。</strong>兩套代管引擎都需要 Apple Silicon：Kapitsa 跑在 macOS 14.0+ arm64 上，ds4 只在 Metal 上執行 Maya-XS 的 IQ1_S 專家。Linux 的 CUDA／ROCm 主機與裝有 NVIDIA RTX 3090／4090／5090 的 Windows／Linux PC，請看 <a href="#otherhw">§8.7</a>（用 <code>yasakani serve</code> 跑 <code>audreyt/Arete-27B-pi-YASAKANI-quality</code>、DeepSeek V4 留在 v 0.6.1，或用 <code>DS4_RUNTIME_DIR</code> 自備執行檔）。</li>
       <li><strong>能源模式。</strong>長時間重負載時請把能源模式設成「高功率」（MacBook 在「系統設定 › 電池 › 能源模式」）。在 128 GB ds4 層下，高功率生成約 37.2 t/s，早期版本在低耗電下的 decode 不到高功率時的一半。</li>
-      <li><strong>網路。</strong>預設 Kapitsa 下載約 14.1 GB 外加草稿模型與壓縮檔。128 GB ds4 首次下載則是 341.5 GiB，一般家用網路要好幾個小時（可用 <code>curl -C -</code> 續傳）。若你的 Hugging Face 帳號能加速下載，就設定 <code>HF_TOKEN</code>。</li>
+      <li><strong>網路。</strong>預設 Kapitsa 下載約 20.0 GB（含權重、DFlash2 草稿、視覺編碼器與壓縮檔）。128 GB ds4 首次下載則是 341.5 GiB，一般家用網路要好幾個小時（可用 <code>curl -C -</code> 續傳）。若你的 Hugging Face 帳號能加速下載，就設定 <code>HF_TOKEN</code>。</li>
     </ul>
 
     <div class="aside" id="v061">
       <span class="label"><span lang="en-GB">Under 128 GB, or on CUDA / ROCm?</span><span lang="zh-TW">不到 128 GB，或用 CUDA／ROCm？</span></span>
-      <p lang="en-GB">On any Apple Silicon Mac with 24 GB or more, the default <code>kapitsa/arete-27b-pi</code> tier works out of the box (<a href="#arete">§1.1a</a>). On NVIDIA RTX 3090/4090/5090 PCs or Linux boxes, run <code>audreyt/Arete-27B-pi-YASAKANI-quality</code> via <code>yasakani serve</code> (<a href="#otherhw">§8.7</a>). If you specifically want DeepSeek V4 on a 96 GB Mac or a Linux CUDA/ROCm host, stay on v 0.6.1: that release runs the V4 Vision-Exp IQ2 build (81.63 GiB) once wired memory is raised on Mac.</p>
-      <p lang="zh-TW">只要是 24 GB 以上的 Apple Silicon Mac，預設的 <code>kapitsa/arete-27b-pi</code> 開箱即用（<a href="#arete">§1.1a</a>）。裝有 NVIDIA RTX 3090／4090／5090 的 Windows 或 Linux 主機，可用 <code>yasakani serve</code> 跑 <code>audreyt/Arete-27B-pi-YASAKANI-quality</code>（<a href="#otherhw">§8.7</a>）。若你的 96 GB Mac 或 Linux CUDA／ROCm 主機特別想跑 DeepSeek V4，請留在 v 0.6.1：在 Mac 上調高可鎖定記憶體上限後，那一版能跑 V4 Vision-Exp IQ2（81.63 GiB）。</p>
+      <p lang="en-GB">On any Apple Silicon Mac with 32 GB or more and macOS 14.0+, the default <code>kapitsa/arete-27b-pi</code> tier works out of the box (<a href="#arete">§1.1a</a>). On NVIDIA RTX 3090/4090/5090 PCs or Linux boxes, run <code>audreyt/Arete-27B-pi-YASAKANI-quality</code> via <code>yasakani serve</code> (<a href="#otherhw">§8.7</a>). If you specifically want DeepSeek V4 on a 96 GB Mac or a Linux CUDA/ROCm host, stay on v 0.6.1: that release runs the V4 Vision-Exp IQ2 build (81.63 GiB) once wired memory is raised on Mac.</p>
+      <p lang="zh-TW">只要是 32 GB 以上、macOS 14.0+ 的 Apple Silicon Mac，預設的 <code>kapitsa/arete-27b-pi</code> 開箱即用（<a href="#arete">§1.1a</a>）。裝有 NVIDIA RTX 3090／4090／5090 的 Windows 或 Linux 主機，可用 <code>yasakani serve</code> 跑 <code>audreyt/Arete-27B-pi-YASAKANI-quality</code>（<a href="#otherhw">§8.7</a>）。若你的 96 GB Mac 或 Linux CUDA／ROCm 主機特別想跑 DeepSeek V4，請留在 v 0.6.1：在 Mac 上調高可鎖定記憶體上限後，那一版能跑 V4 Vision-Exp IQ2（81.63 GiB）。</p>
     </div>
 
-    <h3 id="arete"><span class="no">1.1a</span><span lang="en-GB">Arete-27B-pi through Kapitsa: the default 24 GB+ route</span><span lang="zh-TW">Arete-27B-pi 搭 Kapitsa：24 GB 以上的預設路線</span><a id="flint"></a></h3>
+    <h3 id="arete"><span class="no">1.1a</span><span lang="en-GB">Arete-27B-pi through Kapitsa: the default 32 GB+ route</span><span lang="zh-TW">Arete-27B-pi 搭 Kapitsa：32 GB 以上的預設路線</span><a id="flint"></a></h3>
 
     <p lang="en-GB">
-      On any Apple Silicon Mac with 24 GB or more (including 128 GB Macs), <code>kapitsa/arete-27b-pi</code> is pi-kami’s default provider, registered first ahead of <code>ds4</code>. Replacing the earlier experimental <code>rec/flint</code> route, it runs <a href="https://huggingface.co/audreyt/Arete-27B-pi-MLX-4bit"><code>audreyt/Arete-27B-pi-MLX-4bit</code></a> (pinned at <code>1e17dd1</code>) through <a href="https://github.com/nace-ai/kapitsa">Kapitsa</a> <code>0.2.37</code>. It is a dense 27B text-only model (~14.1 GB, Apache 2.0) that merges Nous Research’s <code>Arete-27B</code> with Hugging Face’s <code>Qwen3.8-27B-pi-adapted</code> coding LoRA before quantisation (<a href="#3.5">§3.5</a>). On 128 GB Macs, switch to <code>ds4/deepseek-v4-flash</code> (<code>/model</code> or <code>pi --model ds4/deepseek-v4-flash</code>) whenever you want vision (<code>/read</code>), runtime directional steering, 189 GiB Engram world knowledge, standalone <code>/ds4-agent</code> or seeded tool-call IDs.
+      On any Apple Silicon Mac with 32 GB or more and macOS 14.0+ (including 128 GB Macs), <code>kapitsa/arete-27b-pi</code> is pi-kami’s default provider, registered first ahead of <code>ds4</code>. Replacing the earlier experimental <code>rec/flint</code> route, it runs <a href="https://huggingface.co/audreyt/Arete-27B-pi-MLX-4bit"><code>audreyt/Arete-27B-pi-MLX-4bit</code></a> (pinned at <code>1e17dd1</code>) overlaid with the pinned Qwen3.5 ViT vision encoder from <a href="https://huggingface.co/NousResearch/Arete-27B"><code>NousResearch/Arete-27B</code></a> (<code>108f0afb</code>) and the explicitly pinned DFlash2 drafter from <a href="https://huggingface.co/nace-ai/Qwen3.8-27B-DFlash2-Kapitsa"><code>nace-ai/Qwen3.8-27B-DFlash2-Kapitsa</code></a> (<code>4f950469</code>) through <a href="https://github.com/nace-ai/kapitsa">Kapitsa</a> <code>0.2.37</code>. It is a dense 27B vision-capable model (~19.0 GB weights + draft, ~20.0 GB with vision, Apache 2.0) that merges Nous Research’s <code>Arete-27B</code> with Hugging Face’s <code>Qwen3.8-27B-pi-adapted</code> coding LoRA before quantisation (<a href="#3.5">§3.5</a>). On 128 GB Macs, switch to <code>ds4/deepseek-v4-flash</code> (<code>/model</code> or <code>pi --model ds4/deepseek-v4-flash</code>) whenever you want runtime directional steering, 189 GiB Engram world knowledge, standalone <code>/ds4-agent</code> or seeded tool-call IDs.
     </p>
     <p lang="zh-TW">
-      在任何 24 GB 以上的 Apple Silicon Mac（包括 128 GB）上，<code>kapitsa/arete-27b-pi</code> 是 pi-kami 最先註冊的預設 provider，取代原本實驗性質的 <code>rec/flint</code>。它透過 <a href="https://github.com/nace-ai/kapitsa">Kapitsa</a> <code>0.2.37</code> 執行 <a href="https://huggingface.co/audreyt/Arete-27B-pi-MLX-4bit"><code>audreyt/Arete-27B-pi-MLX-4bit</code></a>（固定在 <code>1e17dd1</code>）。這是一顆 27B 的純文字稠密模型（約 14.1 GB，Apache 2.0），在量化前把 Nous Research 的 <code>Arete-27B</code> 和 Hugging Face 為 pi 訓練的 <code>Qwen3.8-27B-pi-adapted</code> 寫程式 LoRA 融進同一組權重（<a href="#3.5">§3.5</a>）。在 128 GB 的 Mac 上，若你需要視覺（<code>/read</code>）、執行期方向性引導、189 GiB Engram 查找表、獨立 <code>/ds4-agent</code> 或帶種子的工具呼叫 ID，隨時可切回 <code>ds4/deepseek-v4-flash</code>（用 <code>/model</code> 或 <code>pi --model ds4/deepseek-v4-flash</code>）。
+      在任何 32 GB 以上、macOS 14.0+ 的 Apple Silicon Mac（包括 128 GB）上，<code>kapitsa/arete-27b-pi</code> 是 pi-kami 最先註冊的預設 provider，取代原本實驗性質的 <code>rec/flint</code>。它將 <a href="https://huggingface.co/audreyt/Arete-27B-pi-MLX-4bit"><code>audreyt/Arete-27B-pi-MLX-4bit</code></a>（固定在 <code>1e17dd1</code>）與來自 <a href="https://huggingface.co/NousResearch/Arete-27B"><code>NousResearch/Arete-27B</code></a>（<code>108f0afb</code>）的 Qwen3.5 ViT 視覺編碼器疊合，搭配明確釘版的 DFlash2 草稿模型 <a href="https://huggingface.co/nace-ai/Qwen3.8-27B-DFlash2-Kapitsa"><code>nace-ai/Qwen3.8-27B-DFlash2-Kapitsa</code></a>（<code>4f950469</code>），透過 <a href="https://github.com/nace-ai/kapitsa">Kapitsa</a> <code>0.2.37</code> 執行。這是一顆支援視覺的 27B 稠密模型（權重加草稿約 19.0 GB、含視覺約 20.0 GB，Apache 2.0），在量化前就把 Nous Research 的 <code>Arete-27B</code> 和 Hugging Face 為 pi 訓練的 <code>Qwen3.8-27B-pi-adapted</code> 寫程式 LoRA 融進同一組權重（<a href="#3.5">§3.5</a>）。在 128 GB 的 Mac 上，若你需要執行期方向性引導、189 GiB Engram 查找表、獨立 <code>/ds4-agent</code> 或帶種子的工具呼叫 ID，隨時可切回 <code>ds4/deepseek-v4-flash</code>（用 <code>/model</code> 或 <code>pi --model ds4/deepseek-v4-flash</code>）。
     </p>
 
-    <p lang="en-GB">On the first turn on any Apple Silicon Mac with at least 24 GB of unified memory, pi-kami does three things:</p>
-    <p lang="zh-TW">在 24 GB 以上統一記憶體的 Apple Silicon Mac 上，第一次對話時 pi-kami 會做三件事：</p>
+    <p lang="en-GB">On the first turn on an Apple Silicon Mac with at least 32 GB of unified memory and macOS 14.0+, pi-kami does four things:</p>
+    <p lang="zh-TW">在 32 GB 以上統一記憶體、macOS 14.0+ 的 Apple Silicon Mac 上，第一次對話時 pi-kami 會做四件事：</p>
     <ul lang="en-GB">
-      <li>It downloads the pinned Kapitsa <code>0.2.37</code> macOS arm64 tarball, checks its SHA-256 (<code>a8fc2f85c98f…</code>) and unpacks it to <code>~/.pi/kami/kapitsa/kapitsa-0.2.37-darwin-arm64/kapitsa</code> without touching your shell profile or PATH.</li>
-      <li>It checks <code>127.0.0.1:11505/health</code> and reuses an existing server if one is already up. Otherwise it launches <code>kapitsa serve</code> with <code>audreyt/Arete-27B-pi-MLX-4bit@1e17dd1</code> (~14.1 GB + the DFlash2 drafter) at <code>--context 262144 --slots 1 --dflash auto --profile fast --disk-cache 0 --idle-unload auto --private --local</code>, keeping <code>KAPITSA_HOME</code> under <code>~/.pi/kami/kapitsa/home</code>.</li>
-      <li>It records a lease in <code>~/.pi/kami/kapitsa/clients/&lt;pid&gt;.json</code>. When the last pi-kami window quits, pi-kami stops the Kapitsa server only if pi-kami started it, and <code>--idle-unload auto</code> lets Kapitsa free GPU memory under system memory pressure.</li>
+      <li>It downloads the pinned Kapitsa <code>0.2.37</code> macOS 14.0+ arm64 tarball, checks its SHA-256 (<code>a8fc2f85c98f…</code>) and unpacks it to <code>~/.pi/kami/kapitsa/kapitsa-0.2.37-darwin-arm64/kapitsa</code> without touching your shell profile or PATH.</li>
+      <li>It provisions and SHA-256 checks all three pinned model pieces under <code>~/.pi/kami/kapitsa/</code>: <code>audreyt/Arete-27B-pi-MLX-4bit@1e17dd1</code> (~15.15 GB), <code>nace-ai/Qwen3.8-27B-DFlash2-Kapitsa@4f950469</code> (~3.85 GB) and the Qwen3.5 ViT vision slice from <code>NousResearch/Arete-27B@108f0afb</code> (~0.92 GB), combining them cleanly via symlinks in a complete local model overlay.</li>
+      <li>It verifies <code>127.0.0.1:11505</code> before reusing it (refusing any unowned or wrong-model listener unless <code>PI_KAMI_KAPITSA_EXTERNAL=1</code> is set). Otherwise it launches <code>kapitsa serve</code> with the overlay, explicit <code>--dflash &lt;drafter-dir&gt;</code>, and RAM-tiered <code>--context</code> (<code>65536</code> on 32–35 GB, <code>131072</code> on 36–47 GB, <code>262144</code> on 48 GB+), verifying DFlash2 and <code>images on</code> in <code>server.log</code>.</li>
+      <li>It records a lease in <code>~/.pi/kami/kapitsa/clients/&lt;pid&gt;.json</code>. When the last pi-kami window quits, pi-kami stops only a Kapitsa server it started (external servers are left untouched), and <code>--idle-unload auto</code> lets Kapitsa free GPU memory under system memory pressure.</li>
     </ul>
     <ul lang="zh-TW">
-      <li>下載釘選版本的 Kapitsa <code>0.2.37</code> macOS arm64 壓縮檔，驗證 SHA-256（<code>a8fc2f85c98f…</code>）後解壓到 <code>~/.pi/kami/kapitsa/kapitsa-0.2.37-darwin-arm64/kapitsa</code>，不會改動你的 shell 設定檔或 PATH。</li>
-      <li>檢查 <code>127.0.0.1:11505/health</code>，若已有伺服器在跑就直接沿用。否則以 <code>--context 262144 --slots 1 --dflash auto --profile fast --disk-cache 0 --idle-unload auto --private --local</code> 啟動 <code>kapitsa serve</code>，載入 <code>audreyt/Arete-27B-pi-MLX-4bit@1e17dd1</code>（約 14.1 GB 加 DFlash2 草稿模型），並把 <code>KAPITSA_HOME</code> 放在 <code>~/.pi/kami/kapitsa/home</code>。</li>
-      <li>在 <code>~/.pi/kami/kapitsa/clients/&lt;pid&gt;.json</code> 寫入租約。最後一個 pi-kami 視窗關閉時，只有 pi-kami 自己啟動的 Kapitsa 伺服器才會被停掉，而 <code>--idle-unload auto</code> 也會在系統記憶體吃緊時釋放 GPU 記憶體。</li>
+      <li>下載釘選版本的 Kapitsa <code>0.2.37</code> macOS 14.0+ arm64 壓縮檔，驗證 SHA-256（<code>a8fc2f85c98f…</code>）後解壓到 <code>~/.pi/kami/kapitsa/kapitsa-0.2.37-darwin-arm64/kapitsa</code>，不會改動你的 shell 設定檔或 PATH。</li>
+      <li>在 <code>~/.pi/kami/kapitsa/</code> 下準備並比對三份釘版資產的 SHA-256：<code>audreyt/Arete-27B-pi-MLX-4bit@1e17dd1</code>（約 15.15 GB）、<code>nace-ai/Qwen3.8-27B-DFlash2-Kapitsa@4f950469</code>（約 3.85 GB）以及 <code>NousResearch/Arete-27B@108f0afb</code> 的 Qwen3.5 ViT 視覺片段（約 0.92 GB），並以符號連結組合成完整的本機模型目錄。</li>
+      <li>先檢查 <code>127.0.0.1:11505</code> 是否屬於自管的 Kapitsa 實例（除非設定 <code>PI_KAMI_KAPITSA_EXTERNAL=1</code>，否則拒絕不明監聽者或錯的模型）。否則以疊合目錄、明確的 <code>--dflash &lt;草稿目錄&gt;</code> 與依記憶體分級的 <code>--context</code>（32–35 GB 為 <code>65536</code>、36–47 GB 為 <code>131072</code>、48 GB+ 為 <code>262144</code>）啟動 <code>kapitsa serve</code>，並檢查 <code>server.log</code> 確認 DFlash2 與 <code>images on</code> 均已載入。</li>
+      <li>在 <code>~/.pi/kami/kapitsa/clients/&lt;pid&gt;.json</code> 寫入租約。最後一個 pi-kami 視窗關閉時，只有 pi-kami 自己啟動的 Kapitsa 伺服器才會被停掉（外部伺服器絕不觸動），而 <code>--idle-unload auto</code> 也會在系統記憶體吃緊時釋放 GPU 記憶體。</li>
     </ul>
 
     <p lang="en-GB">
-      pi advertises Arete-27B-pi with <code>reasoning: true</code>, a 256k context window, <code>maxTokens: 8192</code> and thinking levels mapped to Kapitsa’s chat template (<code>minimal</code>/<code>low</code> → <code>low</code>, <code>medium</code> → <code>medium</code>, <code>high</code>/<code>xhigh</code> → <code>xhigh</code>, with <code>max</code> omitted). Reproducibility carries over: <code>DS4_REPRODUCIBLE=1</code> sends seed <code>42</code> by default (overridden by <code>DS4_REPRODUCIBLE_SEED</code>), and <code>--slots 1</code> keeps requests out of batches. Unlike <code>audreyt/ds4</code>, Kapitsa does not derive deterministic tool-call IDs from the seed.
+      pi advertises Arete-27B-pi with <code>reasoning: true</code>, <code>input: ["text", "image"]</code> (the Qwen3.5 ViT encoder loads lazily on the first image), a RAM-tiered context window (64k / 128k / 256k), <code>maxTokens: 8192</code> and thinking levels mapped to Kapitsa’s chat template (<code>minimal</code>/<code>low</code> → <code>low</code>, <code>medium</code> → <code>medium</code>, <code>high</code>/<code>xhigh</code> → <code>xhigh</code>, with <code>max</code> omitted). Reproducibility carries over: <code>DS4_REPRODUCIBLE=1</code> sends seed <code>42</code> by default (overridden by <code>DS4_REPRODUCIBLE_SEED</code>), and <code>--slots 1</code> keeps requests out of batches. Unlike <code>audreyt/ds4</code>, Kapitsa does not derive deterministic tool-call IDs from the seed.
     </p>
     <p lang="zh-TW">
-      pi 會將 Arete-27B-pi 登記為支援思考（<code>reasoning: true</code>）、256k context、<code>maxTokens: 8192</code>，思考層級對應 Kapitsa 的對話範本（<code>minimal</code>／<code>low</code> → <code>low</code>、<code>medium</code> → <code>medium</code>、<code>high</code>／<code>xhigh</code> → <code>xhigh</code>，不提供 <code>max</code>）。可重現設定也一併沿用：<code>DS4_REPRODUCIBLE=1</code> 預設送出種子 <code>42</code>（可用 <code>DS4_REPRODUCIBLE_SEED</code> 修改），<code>--slots 1</code> 避免請求混入批次。和 <code>audreyt/ds4</code> 不同的是，Kapitsa 不會用種子產生確定性的工具呼叫 ID。
+      pi 會將 Arete-27B-pi 登記為支援思考（<code>reasoning: true</code>）、文字與影像輸入（<code>["text", "image"]</code>，Qwen3.5 ViT 會在第一張圖片時延遲載入）、依記憶體分級的 context（64k／128k／256k）、<code>maxTokens: 8192</code>，思考層級對應 Kapitsa 的對話範本（<code>minimal</code>／<code>low</code> → <code>low</code>、<code>medium</code> → <code>medium</code>、<code>high</code>／<code>xhigh</code> → <code>xhigh</code>，不提供 <code>max</code>）。可重現設定也一併沿用：<code>DS4_REPRODUCIBLE=1</code> 預設送出種子 <code>42</code>（可用 <code>DS4_REPRODUCIBLE_SEED</code> 修改），<code>--slots 1</code> 避免請求混入批次。和 <code>audreyt/ds4</code> 不同的是，Kapitsa 不會用種子產生確定性的工具呼叫 ID。
     </p>
 
     <p lang="en-GB">
-      On a 128 GB M5 Max with Kapitsa <code>0.2.37</code> and DFlash2 (<code>--profile fast</code>), the model card records <strong>271.3 t/s</strong> on Python coding (160 tokens, <code>T=0</code>, 11.36 tokens per cycle), <strong>218.9 t/s</strong> on thinking plus math (9.29 tokens per cycle) and <strong>34.7 t/s</strong> on Traditional Chinese prose (1.45 tokens per cycle). Treat those as single-workload M5 Max readings, not a 24 GB Mac benchmark. For Traditional Chinese runs started by hand, Kapitsa accepts <code>--suppress-tokens mask_zh-TW_t1.json</code> (from <code>ThakiCloud/Qwen3.8-27B-zhTW-cjk-suppressed</code>) to prevent Simplified-only glyph leakage.
+      On a 128 GB M5 Max with Kapitsa <code>0.2.37</code> and DFlash2 (<code>--profile fast</code>), the model card records <strong>271.3 t/s</strong> on Python coding (160 tokens, <code>T=0</code>, 11.36 tokens per cycle), <strong>218.9 t/s</strong> on thinking plus math (9.29 tokens per cycle) and <strong>34.7 t/s</strong> on Traditional Chinese prose (1.45 tokens per cycle). Treat those as single-workload M5 Max readings, not a 32 GB Mac benchmark (32 GB / 36 GB / 48 GB fit was checked with <code>kapitsa doctor</code>; live end-to-end runs ran on 128 GB). For Traditional Chinese runs started by hand, Kapitsa accepts <code>--suppress-tokens mask_zh-TW_t1.json</code> (from <code>ThakiCloud/Qwen3.8-27B-zhTW-cjk-suppressed</code>) to prevent Simplified-only glyph leakage when passed with <code>PI_KAMI_KAPITSA_EXTERNAL=1</code>.
     </p>
     <p lang="zh-TW">
-      根據模型卡紀錄，在 128 GB M5 Max 上搭配 Kapitsa <code>0.2.37</code> 與 DFlash2（<code>--profile fast</code>），Python 程式生成（160 個 token，<code>T=0</code>）測得 <strong>271.3 t/s</strong>（每輪 11.36 個 token），思考加數學測得 <strong>218.9 t/s</strong>（每輪 9.29 個 token），華文散文則為 <strong>34.7 t/s</strong>（每輪 1.45 個 token）。請把這些視為 M5 Max 單一工作負載的讀數，而非 24 GB Mac 的實測。若是手動啟動伺服器處理繁體中文，可加上 <code>--suppress-tokens mask_zh-TW_t1.json</code>（來自 <code>ThakiCloud/Qwen3.8-27B-zhTW-cjk-suppressed</code>），避免夾雜簡體字形。
+      根據模型卡紀錄，在 128 GB M5 Max 上搭配 Kapitsa <code>0.2.37</code> 與 DFlash2（<code>--profile fast</code>），Python 程式生成（160 個 token，<code>T=0</code>）測得 <strong>271.3 t/s</strong>（每輪 11.36 個 token），思考加數學測得 <strong>218.9 t/s</strong>（每輪 9.29 個 token），華文散文則為 <strong>34.7 t/s</strong>（每輪 1.45 個 token）。請把這些視為 M5 Max 單一工作負載的讀數，而非 32 GB Mac 的實測（32／36／48 GB 已由 <code>kapitsa doctor</code> 驗證容量，實機推論在 128 GB 完成）。若是手動啟動伺服器處理繁體中文，可加上 <code>--suppress-tokens mask_zh-TW_t1.json</code>（來自 <code>ThakiCloud/Qwen3.8-27B-zhTW-cjk-suppressed</code>），並設 <code>PI_KAMI_KAPITSA_EXTERNAL=1</code> 讓 pi-kami 連線。
     </p>
 
     <div class="aside">
       <span class="label"><span lang="en-GB">What Arete-27B-pi leaves out (and what has not been measured)</span><span lang="zh-TW">Arete-27B-pi 沒有的功能（以及尚未測過的事）</span></span>
-      <p lang="en-GB">Arete-27B-pi reads text only, has no runtime directional steering (its bias repair is baked into the weights instead, <a href="#3.5">§3.5</a>) and has no <code>/ds4-agent</code>. The merged 4-bit MLX quant has not yet been re-scored on Terminal-Bench, SWE-bench or Propaganda_Eval, nor stress-tested at full 256k depth on a 24 GB Mac. And under 192 GB of unified memory, pi-kami refuses to start Kapitsa next to a running <code>ds4-server</code>: quit the pi windows using <code>ds4/deepseek-v4-flash</code> first.</p>
-      <p lang="zh-TW">Arete-27B-pi 只讀文字，沒有執行期方向性引導（它的立場與拒答修補直接做在權重裡，<a href="#3.5">§3.5</a>），也沒有 <code>/ds4-agent</code>。這份融合後的 4-bit MLX 量化檔尚未在 Terminal-Bench、SWE-bench 或 Propaganda_Eval 上重跑評測，也還沒在 24 GB 的 Mac 上壓測滿載 256k context。此外，統一記憶體不到 192 GB 時，只要 <code>ds4-server</code> 還在執行，pi-kami 就會拒絕啟動 Kapitsa：請先關掉正在使用 <code>ds4/deepseek-v4-flash</code> 的 pi 視窗。</p>
+      <p lang="en-GB">Arete-27B-pi supports tools and vision, has no runtime directional steering (its bias repair is baked into the weights instead, <a href="#3.5">§3.5</a>) and has no <code>/ds4-agent</code>. The merged 4-bit MLX quant has not yet been re-scored on Terminal-Bench, SWE-bench or Propaganda_Eval, nor live-tested on a 32 GB Mac (32 GB @ 64k, 36 GB @ 128k and 48 GB+ @ 256k were checked with <code>kapitsa doctor</code>). Under 192 GB of unified memory, switching between Arete and DeepSeek stops an idle owned server from the other tier automatically, or refuses if another session still holds a lease.</p>
+      <p lang="zh-TW">Arete-27B-pi 支援工具與視覺，但沒有執行期方向性引導（它的立場與拒答修補直接做在權重裡，<a href="#3.5">§3.5</a>），也沒有 <code>/ds4-agent</code>。這份融合後的 4-bit MLX 量化檔尚未在 Terminal-Bench、SWE-bench 或 Propaganda_Eval 上重跑評測，也尚未在 32 GB 實機上完成端對端壓測（32 GB 開 64k、36 GB 開 128k 與 48 GB+ 開 256k 已通過 <code>kapitsa doctor</code> 檢查）。此外，統一記憶體不到 192 GB 時，在 Arete 與 DeepSeek 之間切換會自動關閉另一層的閒置自管伺服器，若有其他視窗仍在用則會拒絕。</p>
     </div>
 
     <h3 id="1.2"><span class="no">1.2</span><span lang="en-GB">If you installed the upstream extension before</span><span lang="zh-TW">如果你之前裝過上游版本</span></h3>
@@ -1806,18 +1808,18 @@ pi --version</pre>
     </div>
 
     <div class="term">
-      <div class="term-bar"><span><span lang="en-GB">install this fork</span><span lang="zh-TW">安裝這個分叉</span></span><button class="copy" data-copy="pi install https://github.com/audreyt/pi-kami" aria-label="Copy the install command"><span lang="en-GB">Copy</span><span lang="zh-TW">複製</span></button></div>
-      <pre>pi install https://github.com/audreyt/pi-kami</pre>
+      <div class="term-bar"><span><span lang="en-GB">install this release tag (or omit @v0.8.2 to track main)</span><span lang="zh-TW">安裝此發布標籤（拿掉 @v0.8.2 則追蹤 main）</span></span><button class="copy" data-copy="pi install https://github.com/audreyt/pi-kami@v0.8.2" aria-label="Copy the install command"><span lang="en-GB">Copy</span><span lang="zh-TW">複製</span></button></div>
+      <pre>pi install https://github.com/audreyt/pi-kami@v0.8.2</pre>
     </div>
 
     <p lang="en-GB">This used to be pi-ds4. The old URL, <code>https://github.com/audreyt/pi-ds4</code>, works through GitHub’s redirect, but install from only one of them. pi treats the two URLs as separate packages, and the second copy stays inactive and shows a warning.</p>
     <p lang="zh-TW">前身是 pi-ds4。舊網址 <code>https://github.com/audreyt/pi-ds4</code> 透過 GitHub 轉址仍然可用，但請只用其中一個安裝。pi 會把兩個網址當成兩個套件，第二份不會啟用，還會跳出警告。</p>
 
     <p lang="en-GB">
-      That’s the whole command. Both providers register at once on 24 GB+ Macs, with <code>kapitsa/arete-27b-pi</code> registered first as the default and <code>ds4/deepseek-v4-flash</code> right behind it for 128 GB Macs. Whichever tier you pick handles its own engine, verified weights, server and logs in the background.
+      That’s the whole command. Both providers register at once on 32 GB+ / macOS 14.0+ Macs, with <code>kapitsa/arete-27b-pi</code> registered first as the default and <code>ds4/deepseek-v4-flash</code> right behind it for 128 GB Macs. Whichever tier you pick handles its own engine, verified weights, server and logs in the background.
     </p>
     <p lang="zh-TW">
-      指令就這一行。在 24 GB 以上的 Mac 上兩個 provider 會一起註冊，<code>kapitsa/arete-27b-pi</code> 排在第一順位作為預設，<code>ds4/deepseek-v4-flash</code> 則備妥給 128 GB 的 Mac 選用。你先選哪一層，就會在背景自動備妥對應的引擎、驗證過的權重、伺服器與 log。
+      指令就這一行。在 32 GB 以上、macOS 14.0+ 的 Mac 上兩個 provider 會一起註冊，<code>kapitsa/arete-27b-pi</code> 排在第一順位作為預設，<code>ds4/deepseek-v4-flash</code> 則備妥給 128 GB 的 Mac 選用。你先選哪一層，就會在背景自動備妥對應的引擎、驗證過的權重、伺服器與 log。
     </p>
 
     <div class="aside">
@@ -1847,7 +1849,7 @@ pi --version</pre>
 
     <h3 id="2.1"><span class="no">2.1</span><span lang="en-GB">The startup sequence</span><span lang="zh-TW">啟動流程</span></h3>
 
-    <h4><span lang="en-GB">Default tier: <code>kapitsa/arete-27b-pi</code> (24 GB+)</span><span lang="zh-TW">預設層：<code>kapitsa/arete-27b-pi</code>（24 GB 以上）</span></h4>
+    <h4><span lang="en-GB">Default tier: <code>kapitsa/arete-27b-pi</code> (32 GB+, macOS 14.0+)</span><span lang="zh-TW">預設層：<code>kapitsa/arete-27b-pi</code>（32 GB 以上，macOS 14.0+）</span></h4>
 
     <p lang="en-GB">On your first turn with the default provider, pi-kami runs three steps under <code>~/.pi/kami/lock/</code>:</p>
     <p lang="zh-TW">第一次向預設 provider 送出對話時，pi-kami 會在 <code>~/.pi/kami/lock/</code> 鎖定下依序做這三件事：</p>
@@ -1856,29 +1858,29 @@ pi --version</pre>
       <li>
         <span class="n" aria-hidden="true">1</span>
         <div>
-          <h4><span lang="en-GB">Verify the pinned Kapitsa binary</span><span lang="zh-TW">驗證釘版的 Kapitsa 執行檔</span></h4>
-          <p lang="en-GB">Unless <code>PI_KAMI_KAPITSA_UNPINNED=1</code> is set, pi-kami checks <code>~/.pi/kami/kapitsa/kapitsa-0.2.37-darwin-arm64/kapitsa</code>, downloading and SHA-256 checking <code>a8fc2f85c98f…</code> on first use without touching your shell profile or PATH.</p>
-          <p lang="zh-TW">除非設定了 <code>PI_KAMI_KAPITSA_UNPINNED=1</code>，否則 pi-kami 會檢查 <code>~/.pi/kami/kapitsa/kapitsa-0.2.37-darwin-arm64/kapitsa</code>，首次執行時下載並比對 SHA-256（<code>a8fc2f85c98f…</code>），不會更動你的 shell 設定檔或 PATH。</p>
+          <h4><span lang="en-GB">Verify the pinned Kapitsa binary, drafter and vision overlay</span><span lang="zh-TW">驗證釘版的 Kapitsa、草稿與視覺疊合模型</span></h4>
+          <p lang="en-GB">Unless <code>PI_KAMI_KAPITSA_UNPINNED=1</code> is set, pi-kami checks <code>~/.pi/kami/kapitsa/kapitsa-0.2.37-darwin-arm64/kapitsa</code> (SHA-256 <code>a8fc2f85c98f…</code>, macOS 14.0+), pulls <code>audreyt/Arete-27B-pi-MLX-4bit@1e17dd1</code> (~15.15 GB), verifies <code>nace-ai/Qwen3.8-27B-DFlash2-Kapitsa@4f950469</code> (~3.85 GB) and the Qwen3.5 ViT slice from <code>NousResearch/Arete-27B@108f0afb</code> (~0.92 GB), and links them into <code>~/.pi/kami/kapitsa/models/</code>.</p>
+          <p lang="zh-TW">除非設定了 <code>PI_KAMI_KAPITSA_UNPINNED=1</code>，否則 pi-kami 會檢查 <code>~/.pi/kami/kapitsa/kapitsa-0.2.37-darwin-arm64/kapitsa</code>（SHA-256 <code>a8fc2f85c98f…</code>，macOS 14.0+）、拉取 <code>audreyt/Arete-27B-pi-MLX-4bit@1e17dd1</code>（約 15.15 GB）、驗證 <code>nace-ai/Qwen3.8-27B-DFlash2-Kapitsa@4f950469</code>（約 3.85 GB）與 <code>NousResearch/Arete-27B@108f0afb</code> 的 Qwen3.5 ViT 片段（約 0.92 GB），並連結進 <code>~/.pi/kami/kapitsa/models/</code>。</p>
         </div>
       </li>
       <li class="pivot">
         <span class="n" aria-hidden="true">2</span>
         <div>
-          <h4><span lang="en-GB">Reuse or start <code>kapitsa serve</code></span><span lang="zh-TW">沿用或啟動 <code>kapitsa serve</code></span></h4>
-          <p lang="en-GB">If <code>127.0.0.1:11505/health</code> already answers, pi-kami reuses it. Otherwise it confirms no <code>ds4-server</code> is occupying RAM on Macs under 192 GB and spawns Kapitsa with <code>audreyt/Arete-27B-pi-MLX-4bit@1e17dd1</code> (~14.1 GB + DFlash2):</p>
-          <p lang="zh-TW">若 <code>127.0.0.1:11505/health</code> 已經有回應，就直接沿用。否則在不到 192 GB 的 Mac 上先確認沒有 <code>ds4-server</code> 佔著記憶體，再啟動 Kapitsa 載入 <code>audreyt/Arete-27B-pi-MLX-4bit@1e17dd1</code>（約 14.1 GB 加 DFlash2 草稿模型）：</p>
+          <h4><span lang="en-GB">Validate or start <code>kapitsa serve</code></span><span lang="zh-TW">驗證或啟動 <code>kapitsa serve</code></span></h4>
+          <p lang="en-GB">pi-kami checks <code>127.0.0.1:11505</code> (<code>/health</code>, <code>/v1/models</code> and owned PID/config) and refuses any unowned listener unless <code>PI_KAMI_KAPITSA_EXTERNAL=1</code> is set. Otherwise it stops any idle owned <code>ds4-server</code> on Macs under 192 GB and spawns Kapitsa with the verified overlay, explicit <code>--dflash</code> and RAM-tiered context (<code>65536</code> / <code>131072</code> / <code>262144</code>):</p>
+          <p lang="zh-TW">pi-kami 先驗證 <code>127.0.0.1:11505</code>（檢查 <code>/health</code>、<code>/v1/models</code> 與自管 PID／設定），除非設了 <code>PI_KAMI_KAPITSA_EXTERNAL=1</code> 否則拒絕不明監聽者。確定空著之後，在不到 192 GB 的 Mac 上必要時停掉閒置的自管 <code>ds4-server</code>，以完整疊合目錄、明確指定的 <code>--dflash</code> 與依記憶體分級的 context（<code>65536</code>／<code>131072</code>／<code>262144</code>）啟動 Kapitsa：</p>
           <code class="args">KAPITSA_HOME=~/.pi/kami/kapitsa/home kapitsa serve \
-  --model <span class="hi">audreyt/Arete-27B-pi-MLX-4bit@1e17dd1</span> --model-id arete-27b-pi \
-  --private --local --host 127.0.0.1 --port <span class="hi">11505</span> --context <span class="hi">262144</span> \
-  --slots 1 --dflash auto --profile fast --disk-cache 0 --idle-unload auto</code>
+  --model <span class="hi">~/.pi/kami/kapitsa/models/arete-27b-pi-complete@1e17dd13-108f0afb</span> --model-id arete-27b-pi \
+  --private --local --host 127.0.0.1 --port <span class="hi">11505</span> --context <span class="hi">65536|131072|262144</span> \
+  --slots 1 --dflash <span class="hi">~/.pi/kami/kapitsa/drafters/nace-ai--Qwen3.8-27B-DFlash2-Kapitsa@4f950469</span> --profile fast --disk-cache 0 --idle-unload auto</code>
         </div>
       </li>
       <li>
         <span class="n" aria-hidden="true">3</span>
         <div>
-          <h4><span lang="en-GB">Record a lease</span><span lang="zh-TW">寫入租約</span></h4>
-          <p lang="en-GB">pi-kami writes <code>~/.pi/kami/kapitsa/clients/&lt;pid&gt;.json</code>. When the last pi-kami window quits, pi-kami stops the Kapitsa server only if pi-kami started it, and <code>--idle-unload auto</code> releases GPU weights under system memory pressure.</p>
-          <p lang="zh-TW">pi-kami 寫入 <code>~/.pi/kami/kapitsa/clients/&lt;pid&gt;.json</code>。最後一個 pi-kami 視窗關閉時，只有 pi-kami 自己啟動的 Kapitsa 才會立刻停掉，而 <code>--idle-unload auto</code> 也會在系統記憶體吃緊時釋放 GPU 權重。</p>
+          <h4><span lang="en-GB">Verify log readiness &amp; record a lease</span><span lang="zh-TW">確認載入成功並寫入租約</span></h4>
+          <p lang="en-GB">pi-kami checks <code>~/.pi/kami/kapitsa/server.log</code> to confirm DFlash2 and <code>images on</code> initialized before writing <code>~/.pi/kami/kapitsa/clients/&lt;pid&gt;.json</code>. When the last pi-kami window quits, pi-kami stops the Kapitsa server only if pi-kami started it, and <code>--idle-unload auto</code> releases GPU weights under system memory pressure.</p>
+          <p lang="zh-TW">pi-kami 會確認 <code>~/.pi/kami/kapitsa/server.log</code> 已印出 DFlash2 與 <code>images on</code> 才寫入 <code>~/.pi/kami/kapitsa/clients/&lt;pid&gt;.json</code>。最後一個 pi-kami 視窗關閉時，只有 pi-kami 自己啟動的 Kapitsa 才會被停掉，而 <code>--idle-unload auto</code> 也會在系統記憶體吃緊時釋放 GPU 權重。</p>
         </div>
       </li>
     </ol>
@@ -1985,10 +1987,10 @@ ln -sfn gguf/DeepSeek-V4.1-Flash-1017-Maya-XS-Abliterated.gguf <span class="hi">
     <h3 id="2.2"><span class="no">2.2</span><span lang="en-GB">Seeing where it is right now</span><span lang="zh-TW">看看現在進行到哪了</span></h3>
 
     <p lang="en-GB">
-      On the default Kapitsa tier, follow progress in <code>~/.pi/kami/kapitsa/server.log</code> (for example <code>tail -f ~/.pi/kami/kapitsa/server.log</code>) while the ~14.1 GB MLX shards and DFlash2 drafter download. On the 128 GB ds4 tier, <code>/ds4</code> inside pi opens a live log window showing curl’s progress meter squeezed into one line: percentage, speed and time left across the 341.5 GiB download.
+      On the default Kapitsa tier, follow progress in <code>~/.pi/kami/kapitsa/server.log</code> (for example <code>tail -f ~/.pi/kami/kapitsa/server.log</code>) while the ~15.15 GB MLX shards, ~3.85 GB DFlash2 drafter and ~0.92 GB Qwen3.5 ViT encoder download. On the 128 GB ds4 tier, <code>/ds4</code> inside pi opens a live log window showing curl’s progress meter squeezed into one line: percentage, speed and time left across the 341.5 GiB download.
     </p>
     <p lang="zh-TW">
-      在預設的 Kapitsa 層，下載約 14.1 GB 的 MLX 分片與 DFlash2 草稿模型時，可看 <code>~/.pi/kami/kapitsa/server.log</code>（例如執行 <code>tail -f ~/.pi/kami/kapitsa/server.log</code>）追蹤進度。在 128 GB 的 ds4 層，在 pi 裡輸入 <code>/ds4</code> 會開啟即時 log 視窗，看到 341.5 GiB 下載期間 curl 被縮成一行的進度條：百分比、速度、剩下的時間。
+      在預設的 Kapitsa 層，下載約 15.15 GB 的 MLX 分片、3.85 GB 的 DFlash2 草稿模型與 0.92 GB 的 Qwen3.5 ViT 編碼器時，可看 <code>~/.pi/kami/kapitsa/server.log</code>（例如執行 <code>tail -f ~/.pi/kami/kapitsa/server.log</code>）追蹤進度。在 128 GB 的 ds4 層，在 pi 裡輸入 <code>/ds4</code> 會開啟即時 log 視窗，看到 341.5 GiB 下載期間 curl 被縮成一行的進度條：百分比、速度、剩下的時間。
     </p>
 
     <div class="aside">
@@ -2009,16 +2011,16 @@ ln -sfn gguf/DeepSeek-V4.1-Flash-1017-Maya-XS-Abliterated.gguf <span class="hi">
     <h2 class="chapter-title"><span lang="en-GB">The models: Arete-27B-pi and DeepSeek V4.1 Flash (Maya-XS)</span><span lang="zh-TW">這兩顆模型：Arete-27B-pi 與 DeepSeek V4.1 Flash（Maya-XS）</span></h2>
 
     <p class="lead" lang="en-GB">
-      Take five minutes to learn what you’re running. Every quantised or adapted model is a bundle of trade-offs someone else made for you, and this chapter lays both tiers out so you can check them or turn them down. On any 24 GB+ Mac, the default coding tier is <code>Arete-27B-pi</code> (<a href="#3.5">§3.5</a>): a 4-bit MLX merge of Nous Research’s <code>Arete-27B</code> and Hugging Face’s <code>Qwen3.8-27B-pi-adapted</code> coding LoRA under Apache 2.0. On 128 GB Macs, the heavy tier adds DeepSeek V4.1 Flash 1017 Maya-XS abliterated (<a href="#3.1">§3.1</a>–<a href="#3.4">§3.4</a>) with its vision sidecar (<code>DeepSeek-V4.1-Flash-1017-Vision.gguf</code>), 189 GiB Engram tables and opt-in steering.
+      Take five minutes to learn what you’re running. Every quantised or adapted model is a bundle of trade-offs someone else made for you, and this chapter lays both tiers out so you can check them or turn them down. On any 32 GB+ Mac (macOS 14.0+), the default coding tier is <code>Arete-27B-pi</code> (<a href="#3.5">§3.5</a>): a 4-bit MLX merge of Nous Research’s <code>Arete-27B</code> and Hugging Face’s <code>Qwen3.8-27B-pi-adapted</code> coding LoRA under Apache 2.0, overlaid with upstream Qwen3.5 ViT vision and pinned DFlash2. On 128 GB Macs, the heavy tier adds DeepSeek V4.1 Flash 1017 Maya-XS abliterated (<a href="#3.1">§3.1</a>–<a href="#3.4">§3.4</a>) with its vision sidecar (<code>DeepSeek-V4.1-Flash-1017-Vision.gguf</code>), 189 GiB Engram tables and opt-in steering.
     </p>
     <p class="lead" lang="zh-TW">
-      花五分鐘，弄清楚你在跑的是什麼。每一顆經過量化或微調的模型，裡面都是別人替你做好的取捨，這一章把兩層都攤開，讓你檢查，也可以不接受。在任何 24 GB 以上的 Mac 上，預設的寫程式層是 <code>Arete-27B-pi</code>（<a href="#3.5">§3.5</a>）：將 Nous Research 的 <code>Arete-27B</code> 與 Hugging Face 的 <code>Qwen3.8-27B-pi-adapted</code> 寫程式 LoRA 融合成 Apache 2.0 的 4-bit MLX 權重。在 128 GB 的 Mac 上，進階層則是 DeepSeek V4.1 Flash 1017 Maya-XS abliterated（<a href="#3.1">§3.1</a>–<a href="#3.4">§3.4</a>），帶視覺附屬檔（<code>DeepSeek-V4.1-Flash-1017-Vision.gguf</code>）、189 GiB Engram 查找表與可自行開啟的方向性引導。
+      花五分鐘，弄清楚你在跑的是什麼。每一顆經過量化或微調的模型，裡面都是別人替你做好的取捨，這一章把兩層都攤開，讓你檢查，也可以不接受。在任何 32 GB 以上、macOS 14.0+ 的 Mac 上，預設的寫程式層是 <code>Arete-27B-pi</code>（<a href="#3.5">§3.5</a>）：將 Nous Research 的 <code>Arete-27B</code> 與 Hugging Face 的 <code>Qwen3.8-27B-pi-adapted</code> 寫程式 LoRA 融合成 Apache 2.0 的 4-bit MLX 權重，並疊加上游 Qwen3.5 ViT 視覺與釘版 DFlash2。在 128 GB 的 Mac 上，進階層則是 DeepSeek V4.1 Flash 1017 Maya-XS abliterated（<a href="#3.1">§3.1</a>–<a href="#3.4">§3.4</a>），帶視覺附屬檔（<code>DeepSeek-V4.1-Flash-1017-Vision.gguf</code>）、189 GiB Engram 查找表與可自行開啟的方向性引導。
     </p>
 
     <div class="aside">
       <span class="label"><span lang="en-GB">Where each tier sits in this chapter</span><span lang="zh-TW">兩層在本章的位置</span></span>
-      <p lang="en-GB">Reading for the default 24 GB+ tier? Jump straight to <a href="#3.5">§3.5 Arete-27B-pi</a> for the merge provenance and evaluation caveats. Sections <a href="#3.1">§3.1</a> through <a href="#3.4">§3.4</a> document the 128 GB DeepSeek V4.1 Flash tier (Maya-XS, abliteration and the vision sidecar).</p>
-      <p lang="zh-TW">只用預設的 24 GB 以上這一層？可以直接跳到 <a href="#3.5">§3.5 Arete-27B-pi</a>，看它的融合來源與評測限制。<a href="#3.1">§3.1</a> 到 <a href="#3.4">§3.4</a> 則說明 128 GB DeepSeek V4.1 Flash 層的結構、abliteration、Maya-XS 與視覺附屬檔。</p>
+      <p lang="en-GB">Reading for the default 32 GB+ tier? Jump straight to <a href="#3.5">§3.5 Arete-27B-pi</a> for the merge provenance, vision overlay and evaluation caveats. Sections <a href="#3.1">§3.1</a> through <a href="#3.4">§3.4</a> document the 128 GB DeepSeek V4.1 Flash tier (Maya-XS, abliteration and the ds4 vision sidecar).</p>
+      <p lang="zh-TW">只用預設的 32 GB 以上這一層？可以直接跳到 <a href="#3.5">§3.5 Arete-27B-pi</a>，看它的融合來源、視覺疊合與評測限制。<a href="#3.1">§3.1</a> 到 <a href="#3.4">§3.4</a> 則說明 128 GB DeepSeek V4.1 Flash 層的結構、abliteration、Maya-XS 與 ds4 視覺附屬檔。</p>
     </div>
 
     <h3 id="3.1"><span class="no">3.1</span><span lang="en-GB">What DeepSeek V4.1 Flash is</span><span lang="zh-TW">DeepSeek V4.1 Flash 是什麼</span></h3>
@@ -2116,28 +2118,28 @@ ln -sfn gguf/DeepSeek-V4.1-Flash-1017-Maya-XS-Abliterated.gguf <span class="hi">
 
     <div class="aside">
       <span class="label"><span lang="en-GB">Which tiers read images</span><span lang="zh-TW">哪幾層能讀圖片</span></span>
-      <p lang="en-GB">The sidecar and <code>/read</code> details in §3.1–§3.4 apply to the ds4 tier only. Arete-27B-pi reads text only (<a href="#arete">§1.1a</a>).</p>
-      <p lang="zh-TW">§3.1–§3.4 關於附屬檔和 <code>/read</code> 的說明，只適用於 ds4 那一層。Arete-27B-pi 只讀文字（<a href="#arete">§1.1a</a>）。</p>
+      <p lang="en-GB">Both tiers now support images: Arete-27B-pi uses its pinned Qwen3.5 ViT vision overlay (0.93 GB loaded lazily on the first image, <a href="#3.5">§3.5</a>), while §3.1–§3.4 cover the ds4 GGUF vision sidecar.</p>
+      <p lang="zh-TW">現在兩層都支援讀圖片：Arete-27B-pi 透過釘版 Qwen3.5 ViT 視覺疊合層在第一張圖時延遲載入（0.93 GB，<a href="#3.5">§3.5</a>）；§3.1–§3.4 則說明 ds4 那一層的 GGUF 視覺附屬檔。</p>
     </div>
 
     <h3 id="3.5"><span class="no">3.5</span><span lang="en-GB">Arete-27B-pi: two open repairs merged into 27B</span><span lang="zh-TW">Arete-27B-pi：把兩項開放修復融進 27B</span></h3>
 
     <p lang="en-GB">
-      <code>kapitsa/arete-27b-pi</code> is pi-kami’s default coding tier for any Apple Silicon Mac with 24 GB or more. Where the 128 GB DeepSeek tier repairs a frontier MoE through abliteration and runtime directional steering (<a href="#steering">Chapter 4</a>), Arete-27B-pi merges two public post-training repairs into <code>Qwen3.8-27B</code> before quantising to 4-bit MLX, pinning the result at <a href="https://huggingface.co/audreyt/Arete-27B-pi-MLX-4bit"><code>audreyt/Arete-27B-pi-MLX-4bit</code></a> (<code>1e17dd1</code>, Apache 2.0).
+      <code>kapitsa/arete-27b-pi</code> is pi-kami’s default coding and vision tier for any Apple Silicon Mac with 32 GB or more and macOS 14.0+. Where the 128 GB DeepSeek tier repairs a frontier MoE through abliteration and runtime directional steering (<a href="#steering">Chapter 4</a>), Arete-27B-pi merges two public post-training repairs into <code>Qwen3.8-27B</code> before quantising to 4-bit MLX, pinning the result at <a href="https://huggingface.co/audreyt/Arete-27B-pi-MLX-4bit"><code>audreyt/Arete-27B-pi-MLX-4bit</code></a> (<code>1e17dd1</code>, Apache 2.0) and pairing it with the original Qwen3.5 ViT vision encoder from <code>NousResearch/Arete-27B</code> (<code>108f0afb</code>) plus the pinned DFlash2 drafter (<code>4f950469</code>).
     </p>
     <p lang="zh-TW">
-      <code>kapitsa/arete-27b-pi</code> 是 pi-kami 在 24 GB 以上 Apple Silicon Mac 上的預設寫程式層。128 GB 的 DeepSeek 層靠 abliteration 與執行期方向性引導來修補大型 MoE（<a href="#steering">第四章</a>），Arete-27B-pi 則是在量化成 4-bit MLX 之前，把兩項公開的後訓練修補直接融進 <code>Qwen3.8-27B</code>，固定發布在 <a href="https://huggingface.co/audreyt/Arete-27B-pi-MLX-4bit"><code>audreyt/Arete-27B-pi-MLX-4bit</code></a>（<code>1e17dd1</code>，Apache 2.0）。
+      <code>kapitsa/arete-27b-pi</code> 是 pi-kami 在 32 GB 以上、macOS 14.0+ Apple Silicon Mac 上的預設寫程式與視覺層。128 GB 的 DeepSeek 層靠 abliteration 與執行期方向性引導來修補大型 MoE（<a href="#steering">第四章</a>），Arete-27B-pi 則是在量化成 4-bit MLX 之前，把兩項公開的後訓練修補直接融進 <code>Qwen3.8-27B</code>，固定發布在 <a href="https://huggingface.co/audreyt/Arete-27B-pi-MLX-4bit"><code>audreyt/Arete-27B-pi-MLX-4bit</code></a>（<code>1e17dd1</code>，Apache 2.0），並疊回 <code>NousResearch/Arete-27B</code>（<code>108f0afb</code>）的原廠 Qwen3.5 ViT 視覺編碼器與釘版 DFlash2 草稿模型（<code>4f950469</code>）。
     </p>
 
     <ul lang="en-GB">
       <li><strong>Value alignment in the weights: <a href="https://huggingface.co/NousResearch/Arete-27B">NousResearch/Arete-27B</a> (<code>108f0af</code>).</strong> Nous Research supervised fine-tuned <code>Qwen3.8-27B</code> on 52.8 million tokens across seven value categories (freedom of expression, state ideology, state versus free market, education, data privacy and surveillance, democracy and environmental policy), taught from an open teacher model (Inkling) to curb state-framed answers and refusals. On Nous’s 803-prompt <code>Propaganda_Eval</code>, the parent Arete-27B checkpoint raised the fact score from 2.32 to 2.98 out of 5 and cut state-framed answers from 22% to 0.9%.</li>
       <li><strong>Agentic coding for pi: <a href="https://huggingface.co/harness-hub/Qwen3.8-27B-pi-adapted">harness-hub/Qwen3.8-27B-pi-adapted</a> (<code>e786f84</code>).</strong> Hugging Face’s harness-hub trained a rank-32 LoRA adapter with reinforcement learning specifically against pi’s tools. On stock <code>Qwen3.8-27B</code> under pi (with thinking off), the upstream adapter card reports Terminal-Bench 2.1 rising from 39.5% to 55.8% with 62% fewer tool calls, and SWE-bench Pro (hard 51) rising from 29.4% to 62.7% with 55% fewer tool calls.</li>
-      <li><strong>Exact FP32 merge and 4-bit MLX quantisation.</strong> All 256 rank-32 LoRA pairs (alpha 64) were merged in FP32 onto Arete-27B and rounded once to BF16 via <code>bake_pi_merge.py</code>, then quantised in one step with <code>mlx_lm 0.31.3</code> (4-bit, group size 64, 4.501 bits per weight). The three safetensors shards total 15 132 802 048 bytes (~14.1 GB) with published <code>SHA256SUMS</code>. Kapitsa loads it with its DFlash2 drafter (about 19.3 GB resident with 2 slots at 256k context, while pi-kami launches with 1 slot).</li>
+      <li><strong>Exact FP32 merge, 4-bit MLX quantisation, DFlash2 and ViT overlay.</strong> All 256 rank-32 LoRA pairs (alpha 64) were merged in FP32 onto Arete-27B and rounded once to BF16 via <code>bake_pi_merge.py</code>, then quantised in one step with <code>mlx_lm 0.31.3</code> (4-bit, group size 64, 4.501 bits per weight). The three safetensors shards total 15 133 043 513 bytes with published <code>SHA256SUMS</code>; adding pinned DFlash2 (3.85 GB) takes <strong>~19.0 GB</strong>, and adding the 333 BF16 Qwen3.5 ViT tensors (921.5 MB payload extracted by byte-range and SHA-256 verified) brings the total download to <strong>~20.0 GB</strong>.</li>
     </ul>
     <ul lang="zh-TW">
       <li><strong>做在權重裡的價值對齊：<a href="https://huggingface.co/NousResearch/Arete-27B">NousResearch/Arete-27B</a>（<code>108f0af</code>）。</strong>Nous Research 以 5,280 萬個 token、橫跨七個價值類別（言論自由、國家意識形態、國家與自由市場、教育、資料隱私與監控、民主、環境政策）對 <code>Qwen3.8-27B</code> 做監督式微調，師承開放模型 Inkling，用來壓低拒答與國家敘事框架。在 Nous 的 803 題 <code>Propaganda_Eval</code> 上，原版 Arete-27B 將事實分數從滿分 5 分的 2.32 提高到 2.98，帶官方宣傳框架的回答從 22% 降到 0.9%。</li>
       <li><strong>為 pi 訓練的寫程式適配器：<a href="https://huggingface.co/harness-hub/Qwen3.8-27B-pi-adapted">harness-hub/Qwen3.8-27B-pi-adapted</a>（<code>e786f84</code>）。</strong>Hugging Face 的 harness-hub 針對 pi 的工具環境，用強化學習訓練了 rank-32 的 LoRA 適配器。根據上游模型卡，在關閉思考的狀態下接上原版 <code>Qwen3.8-27B</code>，Terminal-Bench 2.1 從 39.5% 升至 55.8%（工具呼叫少 62%），SWE-bench Pro（hard 51）從 29.4% 升至 62.7%（工具呼叫少 55%）。</li>
-      <li><strong>精確 FP32 融合與 4-bit MLX 量化。</strong>先用 <code>bake_pi_merge.py</code> 把全部 256 組 rank-32 LoRA（alpha 64）以 FP32 融進 Arete-27B 再單次捨入回 BF16，接著用 <code>mlx_lm 0.31.3</code> 一次量化成 4-bit（group 64，每權重 4.501 bit）。三個 safetensors 分片合計 15 132 802 048 位元組（約 14.1 GB），並附 <code>SHA256SUMS</code>。Kapitsa 搭配 DFlash2 草稿模型載入，256k context 加 2 個 slot 約常駐 19.3 GB（pi-kami 以 1 個 slot 啟動）。</li>
+      <li><strong>精確 FP32 融合、4-bit MLX 量化、DFlash2 與視覺疊合。</strong>先用 <code>bake_pi_merge.py</code> 把全部 256 組 rank-32 LoRA（alpha 64）以 FP32 融進 Arete-27B 再單次捨入回 BF16，接著用 <code>mlx_lm 0.31.3</code> 一次量化成 4-bit（group 64，每權重 4.501 bit）。三個 safetensors 分片合計 15 133 043 513 位元組並附 <code>SHA256SUMS</code>；加上釘版 DFlash2 草稿模型（3.85 GB）合計約 <strong>19.0 GB</strong>，再以範圍下載擷取並驗證 333 個 BF16 Qwen3.5 ViT 張量（921.5 MB），總計約 <strong>20.0 GB</strong>。</li>
     </ul>
 
     <div class="aside">
@@ -2156,8 +2158,8 @@ ln -sfn gguf/DeepSeek-V4.1-Flash-1017-Maya-XS-Abliterated.gguf <span class="hi">
 
     <div class="aside">
       <span class="label"><span lang="en-GB">128 GB ds4 tier only</span><span lang="zh-TW">只適用 128 GB 的 ds4 層</span></span>
-      <p lang="en-GB">This chapter applies to the 128 GB ds4 tier only. The default 24 GB+ <code>Arete-27B-pi</code> tier has no runtime directional steering: its refusal and framing behaviour comes from Nous Research’s supervised fine-tuning baked into the weights (<a href="#arete">§1.1a</a>, <a href="#3.5">§3.5</a>).</p>
-      <p lang="zh-TW">本章只適用於 128 GB 的 ds4 層。預設的 24 GB 以上 <code>Arete-27B-pi</code> 層沒有執行期的方向性引導，它對拒答與敘事框架的調整來自直接做進權重裡的 Nous Research 監督式微調（<a href="#arete">§1.1a</a>、<a href="#3.5">§3.5</a>）。</p>
+      <p lang="en-GB">This chapter applies to the 128 GB ds4 tier only. The default 32 GB+ <code>Arete-27B-pi</code> tier has no runtime directional steering: its refusal and framing behaviour comes from Nous Research’s supervised fine-tuning baked into the weights (<a href="#arete">§1.1a</a>, <a href="#3.5">§3.5</a>).</p>
+      <p lang="zh-TW">本章只適用於 128 GB 的 ds4 層。預設的 32 GB 以上 <code>Arete-27B-pi</code> 層沒有執行期的方向性引導，它對拒答與敘事框架的調整來自直接做進權重裡的 Nous Research 監督式微調（<a href="#arete">§1.1a</a>、<a href="#3.5">§3.5</a>）。</p>
     </div>
 
 
@@ -2610,17 +2612,31 @@ ln -sfn gguf/DeepSeek-V4.1-Flash-1017-Maya-XS-Abliterated.gguf <span class="hi">
       <div>
         <dt>PI_KAMI_KAPITSA_UNPINNED<span class="default"><span lang="en-GB">default: off</span><span lang="zh-TW">預設：關</span></span></dt>
         <dd>
-          <p lang="en-GB">By default, pi-kami downloads and SHA-256 checks the pinned Kapitsa <code>0.2.37</code> binary under <code>~/.pi/kami/kapitsa/</code> and hides <code>kapitsa/arete-27b-pi</code> on Macs below 24 GB. Set <code>PI_KAMI_KAPITSA_UNPINNED=1</code> to use a <code>kapitsa</code> binary already on your <code>PATH</code> and bypass pi-kami’s 24 GB check.</p>
-          <p lang="zh-TW">預設情況下，pi-kami 會下載並驗證 <code>~/.pi/kami/kapitsa/</code> 下釘選的 Kapitsa <code>0.2.37</code> 執行檔 SHA-256，也不會在不到 24 GB 的 Mac 上顯示 <code>kapitsa/arete-27b-pi</code>。設為 <code>PI_KAMI_KAPITSA_UNPINNED=1</code> 就會改用 <code>PATH</code> 上現有的 <code>kapitsa</code> 執行檔，並略過 pi-kami 的 24 GB 檢查。</p>
+          <p lang="en-GB">By default, pi-kami downloads and SHA-256 checks the pinned Kapitsa <code>0.2.37</code> binary under <code>~/.pi/kami/kapitsa/</code> and hides <code>kapitsa/arete-27b-pi</code> below 32 GB RAM or macOS 14.0. Set <code>PI_KAMI_KAPITSA_UNPINNED=1</code> to use a <code>kapitsa</code> binary already on your <code>PATH</code> and bypass those host checks.</p>
+          <p lang="zh-TW">預設情況下，pi-kami 會下載並驗證 <code>~/.pi/kami/kapitsa/</code> 下釘選的 Kapitsa <code>0.2.37</code> 執行檔 SHA-256，在未滿 32 GB 記憶體或 macOS 14.0 以下會隱藏 <code>kapitsa/arete-27b-pi</code>。設為 <code>PI_KAMI_KAPITSA_UNPINNED=1</code> 就會改用 <code>PATH</code> 上現有的 <code>kapitsa</code> 執行檔並略過這項檢查。</p>
+        </dd>
+      </div>
+      <div>
+        <dt>PI_KAMI_KAPITSA_EXTERNAL<span class="default"><span lang="en-GB">default: off</span><span lang="zh-TW">預設：關</span></span></dt>
+        <dd>
+          <p lang="en-GB">pi-kami validates <code>127.0.0.1:11505</code> before reusing it and refuses unowned listeners. Set <code>PI_KAMI_KAPITSA_EXTERNAL=1</code> when you deliberately want pi-kami to connect to your own manually started Kapitsa server serving active model id <code>arete-27b-pi</code>; pi-kami leaves external servers untouched on quit.</p>
+          <p lang="zh-TW">pi-kami 會先驗證 <code>127.0.0.1:11505</code> 是否為自管實例，並拒絕不明監聽者。當你故意想連到自己手動啟動、且提供啟用中模型 <code>arete-27b-pi</code> 的 Kapitsa 伺服器時，請設 <code>PI_KAMI_KAPITSA_EXTERNAL=1</code>；離開 pi 時不會關掉外部伺服器。</p>
+        </dd>
+      </div>
+      <div>
+        <dt>PI_KAMI_KAPITSA_CONTEXT<span class="default"><span lang="en-GB">default: RAM-tiered (64k / 128k / 256k)</span><span lang="zh-TW">預設：依記憶體分級（64k／128k／256k）</span></span></dt>
+        <dd>
+          <p lang="en-GB">Overrides the automatic RAM-tiered context window for Kapitsa (<code>65536</code> on 32–35 GB, <code>131072</code> on 36–47 GB, <code>262144</code> on 48 GB+).</p>
+          <p lang="zh-TW">覆寫 Kapitsa 依統一記憶體自動分級的 context 視窗（32–35 GB 為 <code>65536</code>、36–47 GB 為 <code>131072</code>、48 GB+ 為 <code>262144</code>）。</p>
         </dd>
       </div>
     </dl>
 
     <p lang="en-GB">
-      <code>kapitsa/arete-27b-pi</code> also honours <code>DS4_REPRODUCIBLE</code>, <code>DS4_REPRODUCIBLE_SEED</code>, <code>DS4_READY_TIMEOUT_MS</code> and <code>HF_TOKEN</code>. Context, slots, DFlash2 and idle-unload flags are fixed on the managed Kapitsa launch (<a href="#6.1">§6.1</a>).
+      <code>kapitsa/arete-27b-pi</code> also honours <code>DS4_REPRODUCIBLE</code>, <code>DS4_REPRODUCIBLE_SEED</code>, <code>DS4_READY_TIMEOUT_MS</code> and <code>HF_TOKEN</code>. Slots, explicit pinned <code>--dflash</code> and idle-unload flags are fixed on the managed Kapitsa launch (<a href="#6.1">§6.1</a>).
     </p>
     <p lang="zh-TW">
-      <code>kapitsa/arete-27b-pi</code> 同樣會讀取 <code>DS4_REPRODUCIBLE</code>、<code>DS4_REPRODUCIBLE_SEED</code>、<code>DS4_READY_TIMEOUT_MS</code> 與 <code>HF_TOKEN</code>。context、slot 數、DFlash2 與閒置卸載參數在代管啟動時則是固定的（<a href="#6.1">§6.1</a>）。
+      <code>kapitsa/arete-27b-pi</code> 同樣會讀取 <code>DS4_REPRODUCIBLE</code>、<code>DS4_REPRODUCIBLE_SEED</code>、<code>DS4_READY_TIMEOUT_MS</code> 與 <code>HF_TOKEN</code>。slot 數、釘版 <code>--dflash</code> 與閒置卸載參數在代管啟動時則是固定的（<a href="#6.1">§6.1</a>）。
     </p>
   </section>
 
@@ -2631,10 +2647,10 @@ ln -sfn gguf/DeepSeek-V4.1-Flash-1017-Maya-XS-Abliterated.gguf <span class="hi">
     <h2 class="chapter-title"><span lang="en-GB">Runtime tuning: context and KV cache</span><span lang="zh-TW">執行期調整：context 和 KV cache</span></h2>
 
     <p class="lead" lang="en-GB">
-      This chapter is not about making your machine faster. The engine and pinned build decide backend speed. On the default Kapitsa tier, context is fixed at 256k and weights release automatically under memory pressure (see the note below). On the 128 GB ds4 tier, pi-kami’s managed start controls how much context you allow and where the KV cache can spill when memory is short.
+      This chapter is not about making your machine faster. The engine and pinned build decide backend speed. On the default Kapitsa tier, context scales automatically by unified memory (64k on 32–35 GB, 128k on 36–47 GB, 256k on 48 GB+, overridden with <code>PI_KAMI_KAPITSA_CONTEXT</code>) and weights release automatically under memory pressure (see the note below). On the 128 GB ds4 tier, pi-kami’s managed start controls how much context you allow and where the KV cache can spill when memory is short.
     </p>
     <p class="lead" lang="zh-TW">
-      這一章不談怎麼讓機器更快。後端速度由引擎和固定的建置決定。在預設的 Kapitsa 層，context 固定開到 256k，記憶體吃緊時也會自動卸載權重（見下方說明）。在 128 GB 的 ds4 層，pi-kami 的代管啟動則控制兩件會影響長對話的事：你允許多大的 context，還有記憶體不足時 KV cache 可以寫到哪裡。
+      這一章不談怎麼讓機器更快。後端速度由引擎和固定的建置決定。在預設的 Kapitsa 層，context 依統一記憶體自動分級（32–35 GB 為 64k、36–47 GB 為 128k、48 GB+ 為 256k，可用 <code>PI_KAMI_KAPITSA_CONTEXT</code> 覆寫），記憶體吃緊時也會自動卸載權重（見下方說明）。在 128 GB 的 ds4 層，pi-kami 的代管啟動則控制兩件會影響長對話的事：你允許多大的 context，還有記憶體不足時 KV cache 可以寫到哪裡。
     </p>
 
     <h3 id="6.1"><span class="no">6.1</span><span lang="en-GB">What the managed launch controls</span><span lang="zh-TW">代管啟動掌握什麼</span></h3>
@@ -2648,8 +2664,8 @@ ln -sfn gguf/DeepSeek-V4.1-Flash-1017-Maya-XS-Abliterated.gguf <span class="hi">
 
     <div class="aside">
       <span class="label"><span lang="en-GB">How Kapitsa is configured</span><span lang="zh-TW">Kapitsa 的參數怎麼傳</span></span>
-      <p lang="en-GB"><code>DS4_CONTEXT_KB</code> and <code>DS4_KV_DISK_SPACE_MB</code> apply only to <code>ds4-server</code>. On the Kapitsa tier, pi-kami launches <code>kapitsa serve</code> with fixed flags (<code>--context 262144 --slots 1 --dflash auto --profile fast --disk-cache 0 --idle-unload auto --private --local</code>). If you want custom Kapitsa flags—such as <code>--disk-cache auto</code> or <code>--suppress-tokens mask_zh-TW_t1.json</code>—start <code>kapitsa serve</code> on <code>127.0.0.1:11505</code> yourself and pi-kami will reuse it.</p>
-      <p lang="zh-TW"><code>DS4_CONTEXT_KB</code> 和 <code>DS4_KV_DISK_SPACE_MB</code> 只適用於 <code>ds4-server</code>。在 Kapitsa 層，pi-kami 會用固定參數啟動 <code>kapitsa serve</code>（<code>--context 262144 --slots 1 --dflash auto --profile fast --disk-cache 0 --idle-unload auto --private --local</code>）。如果你想自訂 Kapitsa 旗標（例如 <code>--disk-cache auto</code> 或 <code>--suppress-tokens mask_zh-TW_t1.json</code>），請先在 <code>127.0.0.1:11505</code> 手動啟動 <code>kapitsa serve</code>，pi-kami 會直接沿用它。</p>
+      <p lang="en-GB"><code>DS4_CONTEXT_KB</code> and <code>DS4_KV_DISK_SPACE_MB</code> apply only to <code>ds4-server</code>. On the Kapitsa tier, pi-kami launches <code>kapitsa serve</code> against the local vision-capable overlay with explicit pinned <code>--dflash &lt;drafter-dir&gt;</code>, RAM-tiered <code>--context</code> (64k / 128k / 256k), <code>--slots 1 --profile fast --disk-cache 0 --idle-unload auto --private --local</code>. If you want custom Kapitsa flags—such as <code>--disk-cache auto</code> or <code>--suppress-tokens mask_zh-TW_t1.json</code>—start <code>kapitsa serve</code> on <code>127.0.0.1:11505</code> with <code>--model-id arete-27b-pi</code> and run pi with <code>PI_KAMI_KAPITSA_EXTERNAL=1</code>.</p>
+      <p lang="zh-TW"><code>DS4_CONTEXT_KB</code> 和 <code>DS4_KV_DISK_SPACE_MB</code> 只適用於 <code>ds4-server</code>。在 Kapitsa 層，pi-kami 會以含視覺的本機疊合目錄搭配明確指定的釘版 <code>--dflash &lt;草稿目錄&gt;</code>、依記憶體分級的 <code>--context</code>（64k／128k／256k）以及 <code>--slots 1 --profile fast --disk-cache 0 --idle-unload auto --private --local</code> 啟動。如果你想自訂 Kapitsa 旗標（例如 <code>--disk-cache auto</code> 或 <code>--suppress-tokens mask_zh-TW_t1.json</code>），請在 <code>127.0.0.1:11505</code> 以 <code>--model-id arete-27b-pi</code> 手動啟動並帶入 <code>PI_KAMI_KAPITSA_EXTERNAL=1</code>。</p>
     </div>
 
     <h3 id="6.2"><span class="no">6.2</span><span lang="en-GB">Backend choice belongs to ds4</span><span lang="zh-TW">後端的選擇屬於 ds4</span></h3>
@@ -2720,10 +2736,10 @@ ln -sfn gguf/DeepSeek-V4.1-Flash-1017-Maya-XS-Abliterated.gguf <span class="hi">
     <h2 class="chapter-title"><span lang="en-GB">Everyday use: API, log and native agent</span><span lang="zh-TW">日常使用：API、紀錄和原生智慧體</span></h2>
 
     <p class="lead" lang="en-GB">
-      After installation, <code>kapitsa/arete-27b-pi</code> (default on 24 GB+ Macs) and <code>ds4/deepseek-v4-flash</code> (on 128 GB Macs) appear in pi’s model picker like cloud models. Behind each sits a local HTTP server you can query—<code>127.0.0.1:11505</code> for Kapitsa, <code>127.0.0.1:8000</code> for ds4—a log you can read and lease machinery that frees your memory when you walk away.
+      After installation, <code>kapitsa/arete-27b-pi</code> (default on 32 GB+ / macOS 14.0+ Macs) and <code>ds4/deepseek-v4-flash</code> (on 128 GB Macs) appear in pi’s model picker like cloud models. Behind each sits a local HTTP server you can query—<code>127.0.0.1:11505</code> for Kapitsa, <code>127.0.0.1:8000</code> for ds4—a log you can read and lease machinery that frees your memory when you walk away.
     </p>
     <p class="lead" lang="zh-TW">
-      裝好後，<code>kapitsa/arete-27b-pi</code>（24 GB 以上 Mac 預設）與 <code>ds4/deepseek-v4-flash</code>（128 GB Mac）會像雲端模型一樣出現在 pi 的模型選單裡。背後各自是一台可以直接送請求的本機 HTTP 伺服器（Kapitsa 在 <code>127.0.0.1:11505</code>，ds4 在 <code>127.0.0.1:8000</code>）、一份你看得懂的紀錄，以及在你離開後自動把記憶體還給你的租約機制。
+      裝好後，<code>kapitsa/arete-27b-pi</code>（32 GB 以上、macOS 14.0+ Mac 預設）與 <code>ds4/deepseek-v4-flash</code>（128 GB Mac）會像雲端模型一樣出現在 pi 的模型選單裡。背後各自是一台可以直接送請求的本機 HTTP 伺服器（Kapitsa 在 <code>127.0.0.1:11505</code>，ds4 在 <code>127.0.0.1:8000</code>）、一份你看得懂的紀錄，以及在你離開後自動把記憶體還給你的租約機制。
     </p>
 
     <h3 id="7.1"><span class="no">7.1</span><span lang="en-GB">Two local servers, shared protocols</span><span lang="zh-TW">兩台本機伺服器，共用協定</span></h3>
@@ -2837,10 +2853,10 @@ curl -s http://127.0.0.1:8000/stats
     <h3 id="7.4"><span class="no">7.4</span><span lang="en-GB">The cost of starting and the cost of running</span><span lang="zh-TW">啟動的代價與持續的代價</span></h3>
 
     <p lang="en-GB">
-      On the default Kapitsa tier, loading ~14.1 GB of 4-bit weights plus the DFlash2 drafter takes seconds, and <code>--idle-unload auto</code> frees memory under pressure. On the 128 GB ds4 tier, a cold start reads about 107.35 GiB of weights into unified memory while leaving the two 189 GiB Engram tables on the internal SSD to be read a few rows per token. Once either server is warm, every request is immediate, so long sessions feel better than many short restarts.
+      On the default Kapitsa tier, loading ~15.15 GB of 4-bit weights plus the pinned 3.85 GB DFlash2 drafter takes seconds (0.93 GB Qwen3.5 ViT loads lazily on the first image), and <code>--idle-unload auto</code> frees memory under pressure. On the 128 GB ds4 tier, a cold start reads about 107.35 GiB of weights into unified memory while leaving the two 189 GiB Engram tables on the internal SSD to be read a few rows per token. Once either server is warm, every request is immediate, so long sessions feel better than many short restarts.
     </p>
     <p lang="zh-TW">
-      在預設的 Kapitsa 層，載入約 14.1 GB 的 4-bit 權重與 DFlash2 草稿模型只要幾秒，記憶體吃緊時 <code>--idle-unload auto</code> 還會自動釋放。在 128 GB 的 ds4 層，冷啟動要把約 107.35 GiB 權重讀進統一記憶體，同時把兩張 189 GiB 的 Engram 表留在內建 SSD 上、每個 token 只讀其中幾列。無論哪一層，伺服器一旦熱起來，每個請求都是即時的，所以長對話會比頻繁重開更順手。
+      在預設的 Kapitsa 層，載入約 15.15 GB 的 4-bit 權重與釘版 3.85 GB DFlash2 草稿模型只要幾秒（0.93 GB Qwen3.5 ViT 會在第一張圖才延遲載入），記憶體吃緊時 <code>--idle-unload auto</code> 還會自動釋放。在 128 GB 的 ds4 層，冷啟動要把約 107.35 GiB 權重讀進統一記憶體，同時把兩張 189 GiB 的 Engram 表留在內建 SSD 上、每個 token 只讀其中幾列。無論哪一層，伺服器一旦熱起來，每個請求都是即時的，所以長對話會比頻繁重開更順手。
     </p>
 
     <div class="aside">
@@ -2900,10 +2916,10 @@ curl -s http://127.0.0.1:8000/stats
     <h2 class="chapter-title"><span lang="en-GB">pi-kami as a backend for Codex, Claude Code, OpenClaw and Hermes</span><span lang="zh-TW">把 pi-kami 當作 Codex、Claude Code、OpenClaw、Hermes 的後端</span></h2>
 
     <p class="lead" lang="en-GB">
-      pi is one front door, and it doesn’t have to be yours. pi-kami sets up the engine, weights and lifecycle, then exposes plain local HTTP servers: <code>127.0.0.1:11505</code> for Kapitsa (<code>arete-27b-pi</code>, the 24 GB+ default) and <code>127.0.0.1:8000</code> for <code>ds4-server</code> (<code>deepseek-v4-flash</code>, 128 GB). Both speak OpenAI and Anthropic formats. Almost any coding agent you already use can point at either port. From then on, the model under your favourite shell is the one on your own disk: no metering, no rate limit and no context leaving your machine.
+      pi is one front door, and it doesn’t have to be yours. pi-kami sets up the engine, weights and lifecycle, then exposes plain local HTTP servers: <code>127.0.0.1:11505</code> for Kapitsa (<code>arete-27b-pi</code>, the 32 GB+ / macOS 14.0+ default) and <code>127.0.0.1:8000</code> for <code>ds4-server</code> (<code>deepseek-v4-flash</code>, 128 GB). Both speak OpenAI and Anthropic formats. Almost any coding agent you already use can point at either port. From then on, the model under your favourite shell is the one on your own disk: no metering, no rate limit and no context leaving your machine.
     </p>
     <p class="lead" lang="zh-TW">
-      pi 是一扇前門，但不一定得是你的那一扇。pi-kami 會準備好引擎、權重和生命週期，最後在本機開出普通的 HTTP 伺服器：24 GB 以上預設的 Kapitsa（<code>arete-27b-pi</code>）在 <code>127.0.0.1:11505</code>，128 GB 的 <code>ds4-server</code>（<code>deepseek-v4-flash</code>）在 <code>127.0.0.1:8000</code>。兩者都支援 OpenAI 和 Anthropic 格式。你平常用的程式開發智慧體幾乎都能接上任一埠號。從那一刻起，你慣用的 shell 底下跑的，就是你自己硬碟上的模型：不計費、不限速，上下文也不會離開這台機器。
+      pi 是一扇前門，但不一定得是你的那一扇。pi-kami 會準備好引擎、權重和生命週期，最後在本機開出普通的 HTTP 伺服器：32 GB 以上（macOS 14.0+）預設的 Kapitsa（<code>arete-27b-pi</code>）在 <code>127.0.0.1:11505</code>，128 GB 的 <code>ds4-server</code>（<code>deepseek-v4-flash</code>）在 <code>127.0.0.1:8000</code>。兩者都支援 OpenAI 和 Anthropic 格式。你平常用的程式開發智慧體幾乎都能接上任一埠號。從那一刻起，你慣用的 shell 底下跑的，就是你自己硬碟上的模型：不計費、不限速，上下文也不會離開這台機器。
     </p>
 
     <div class="aside">
@@ -2922,12 +2938,12 @@ curl -s http://127.0.0.1:8000/stats
     <p lang="zh-TW">下面所有設定都從這兩組並列端點擇一：</p>
 
     <ul lang="en-GB">
-      <li><strong>Default 24 GB+ tier (Kapitsa):</strong> Base URL <code>http://127.0.0.1:11505</code> (or <code>:11505/v1</code>), model name <code>arete-27b-pi</code>, context window <code>262144</code>, any API key such as <code>local</code>.</li>
+      <li><strong>Default 32 GB+ tier (Kapitsa):</strong> Base URL <code>http://127.0.0.1:11505</code> (or <code>:11505/v1</code>), model name <code>arete-27b-pi</code>, RAM-tiered context window (<code>65536</code> / <code>131072</code> / <code>262144</code>), any API key such as <code>local</code>.</li>
       <li><strong>128 GB heavy tier (ds4-server):</strong> Base URL <code>http://127.0.0.1:8000</code> (or <code>:8000/v1</code>), model name <code>deepseek-v4-flash</code>, context window <code>128000</code>, any API key such as <code>sk-local</code>. Must stay on loopback (<a href="#otherhw">§8.7</a>).</li>
       <li><strong>Shared wire formats:</strong> OpenAI Chat Completions, OpenAI Responses (<code>/v1/responses</code> for Codex CLI 0.128+) and Anthropic Messages with <code>count_tokens</code> (<code>/v1/messages</code> for Claude Code).</li>
     </ul>
     <ul lang="zh-TW">
-      <li><strong>預設 24 GB 以上層（Kapitsa）：</strong>Base URL <code>http://127.0.0.1:11505</code>（或 <code>:11505/v1</code>）、模型名稱 <code>arete-27b-pi</code>、context window <code>262144</code>，API key 填任意字串如 <code>local</code>。</li>
+      <li><strong>預設 32 GB 以上層（Kapitsa）：</strong>Base URL <code>http://127.0.0.1:11505</code>（或 <code>:11505/v1</code>）、模型名稱 <code>arete-27b-pi</code>、依記憶體分級的 context window（<code>65536</code>／<code>131072</code>／<code>262144</code>），API key 填任意字串如 <code>local</code>。</li>
       <li><strong>128 GB 進階層（ds4-server）：</strong>Base URL <code>http://127.0.0.1:8000</code>（或 <code>:8000/v1</code>）、模型名稱 <code>deepseek-v4-flash</code>、context window <code>128000</code>，API key 填任意字串如 <code>sk-local</code>。兩者都必須只留在 loopback（<a href="#otherhw">§8.7</a>）。</li>
       <li><strong>共同協定格式：</strong>OpenAI Chat Completions、OpenAI Responses（給 Codex CLI 0.128+ 用的 <code>/v1/responses</code>），以及含 <code>count_tokens</code> 的 Anthropic Messages（給 Claude Code 用的 <code>/v1/messages</code>）。</li>
     </ul>
@@ -2985,10 +3001,10 @@ claude</pre>
     </div>
 
     <p lang="en-GB">
-      Your slash commands, subagents and MCP servers stay the same. Only the model underneath changes. Be honest with yourself about the trade-offs. <code>arete-27b-pi</code> includes Hugging Face’s RL-trained coding LoRA, though it is text-only and its 4-bit merge has not been re-scored on SWE-bench or Terminal-Bench (<a href="#3.5">§3.5</a>). On the 128 GB tier, <code>deepseek-v4-flash</code> adds vision and Engram breadth, though its tool-calling training is weaker than Claude’s and slips more often in long tool loops.
+      Your slash commands, subagents and MCP servers stay the same. Only the model underneath changes. Be honest with yourself about the trade-offs. <code>arete-27b-pi</code> includes Hugging Face’s RL-trained coding LoRA and vision via the pinned Qwen3.5 ViT encoder overlay, though its 4-bit merge has not been re-scored on SWE-bench or Terminal-Bench (<a href="#3.5">§3.5</a>). On the 128 GB tier, <code>deepseek-v4-flash</code> brings Engram breadth alongside DeepSeek V4 vision, though its tool-calling training is weaker than Claude’s and slips more often in long tool loops.
     </p>
     <p lang="zh-TW">
-      你的 slash command、subagent 和 MCP server 都會保留，只有底下的模型換掉。也請老實衡量兩層的特性：<code>arete-27b-pi</code> 融進了 Hugging Face 的強化學習寫程式 LoRA，但只支援純文字，且 4-bit 融合版尚未在 SWE-bench 或 Terminal-Bench 重跑評測（<a href="#3.5">§3.5</a>）；128 GB 層的 <code>deepseek-v4-flash</code> 帶來視覺與 Engram 廣度，但工具呼叫訓練不如 Claude，在很長的工具迴圈裡比較常失手。
+      你的 slash command、subagent 和 MCP server 都會保留，只有底下的模型換掉。也請老實衡量兩層的特性：<code>arete-27b-pi</code> 融進了 Hugging Face 的強化學習寫程式 LoRA，並由釘版 Qwen3.5 ViT 編碼器覆層補回視覺能力，但 4-bit 融合版尚未在 SWE-bench 或 Terminal-Bench 重跑評測（<a href="#3.5">§3.5</a>）；128 GB 層的 <code>deepseek-v4-flash</code> 帶來 DeepSeek V4 視覺與 Engram 廣度，但工具呼叫訓練不如 Claude，在很長的工具迴圈裡比較常失手。
     </p>
 
     <div class="aside">
@@ -3209,13 +3225,14 @@ resp = client.responses.create(
     <p lang="zh-TW">只要 pi-kami 準備過任一層，執行檔和權重就已經在 <code>~/.pi/kami/kapitsa/</code> 與 <code>~/.pi/ds4/support/</code> 底下。下面先列出代管 Kapitsa 的完整啟動指令（若要抑制繁體中文對話中的簡體字形，可加上 <code>--suppress-tokens mask_zh-TW_t1.json</code>）：</p>
 
     <div class="term">
-      <div class="term-bar"><span><span lang="en-GB">Kapitsa by hand, after pi install</span><span lang="zh-TW">手動啟動 Kapitsa，pi install 之後</span></span><button class="copy" aria-label="Copy the manual Kapitsa launch"><span lang="en-GB">Copy</span><span lang="zh-TW">複製</span></button></div>
+      <div class="term-bar"><span><span lang="en-GB">Kapitsa by hand, after pi install (pass PI_KAMI_KAPITSA_EXTERNAL=1 in pi)</span><span lang="zh-TW">手動啟動 Kapitsa，pi install 之後（在 pi 請加 PI_KAMI_KAPITSA_EXTERNAL=1）</span></span><button class="copy" aria-label="Copy the manual Kapitsa launch"><span lang="en-GB">Copy</span><span lang="zh-TW">複製</span></button></div>
       <pre>KAPITSA_HOME=~/.pi/kami/kapitsa/home \
 ~/.pi/kami/kapitsa/kapitsa-0.2.37-darwin-arm64/kapitsa serve \
-  --model audreyt/Arete-27B-pi-MLX-4bit@1e17dd1 \
+  --model ~/.pi/kami/kapitsa/models/arete-27b-pi-complete@1e17dd13-108f0afb \
   --model-id arete-27b-pi \
   --private --local --host 127.0.0.1 --port <span class="v">11505</span> --context <span class="v">262144</span> \
-  --slots <span class="v">1</span> --dflash auto --profile fast --disk-cache <span class="v">0</span> --idle-unload auto</pre>
+  --slots <span class="v">1</span> --dflash ~/.pi/kami/kapitsa/drafters/nace-ai--Qwen3.8-27B-DFlash2-Kapitsa@4f950469095a4c799ca2297b1f444b349e672b71 \
+  --profile fast --disk-cache <span class="v">0</span> --idle-unload auto</pre>
     </div>
 
     <p lang="en-GB">And here is the managed <code>ds4-server</code> launch written out for the 128 GB tier:</p>
@@ -3230,8 +3247,8 @@ resp = client.responses.create(
   --kv-disk-space-mb <span class="v">65536</span> \
   --vision gguf/DeepSeek-V4.1-Flash-1017-Vision.gguf
 <span class="c"># <span lang="en-GB">65536 is the default on a 128 GB Mac.</span><span lang="zh-TW">65536 是 128 GB 的 Mac 的預設值。</span></span>
-<span class="c"># <span lang="en-GB">Drop --vision for a text-only server. Engine-level flags from the</span><span lang="zh-TW">只要純文字就拿掉 --vision。更新誌裡的引擎級旗標</span></span>
-<span class="c"># <span lang="en-GB">What's-new list (--ssd-streaming, --mtp DSpark.gguf, --max-queue N) go here.</span><span lang="zh-TW">（--ssd-streaming、--mtp DSpark.gguf、--max-queue N）就加在這裡。</span></span></pre>
+<span class="c"># <span lang="en-GB">Drop --vision for a text-only server. Optional engine flags from 2026-07</span><span lang="zh-TW">只要純文字就拿掉 --vision。2026-07 版的其他引擎旗標</span></span>
+<span class="c"># <span lang="en-GB">(--ssd-streaming, --max-queue N) go here; --mtp DSpark.gguf does not fit beside Maya-XS on 128 GB.</span><span lang="zh-TW">（--ssd-streaming、--max-queue N）可加在這裡；128 GB 放不下 --mtp DSpark.gguf。</span></span></pre>
     </div>
 
     <p lang="en-GB">To enable steering on a hand-started <code>ds4-server</code>, add the three steering flags below. They use the bundled V4.1 candor direction at strength 0.5, matching the managed path:</p>
@@ -3251,18 +3268,18 @@ resp = client.responses.create(
     </div>
 
     <p lang="en-GB">
-      pi adopts a server already listening on <code>127.0.0.1:11505</code> or <code>127.0.0.1:8000</code>, keeping the exact flags you gave it without rewriting them. That is deliberate, so you can audit every command you typed, and it also means you must include custom flags (such as <code>--suppress-tokens</code>, <code>--vision</code>, KV disk cache or steering) yourself when starting by hand.
+      For <code>ds4-server</code> on <code>127.0.0.1:8000</code>, pi adopts an already-listening <code>ds4-server</code> with the flags you passed. For Kapitsa on <code>127.0.0.1:11505</code>, pi-kami refuses unowned listeners by default so an unrelated process or wrong model cannot silently answer requests—set <code>PI_KAMI_KAPITSA_EXTERNAL=1</code> when you deliberately start your own external <code>arete-27b-pi</code> server by hand.
     </p>
     <p lang="zh-TW">
-      pi 會「收養」已經在 <code>127.0.0.1:11505</code> 或 <code>127.0.0.1:8000</code> 監聽的伺服器，保留你啟動時給的旗標而不覆寫。這是刻意的設計，讓你能檢查自己親手下的每個參數，同時也代表手動啟動時要自行加上所需旗標（例如 <code>--suppress-tokens</code>、<code>--vision</code>、KV 磁碟快取或引導）。
+      在 <code>127.0.0.1:8000</code> 上，pi 會「收養」已在監聽的 <code>ds4-server</code> 並保留你給的旗標。在 <code>127.0.0.1:11505</code> 上，pi-kami 預設會拒絕不明或非自管的監聽者，避免無關程式或錯的模型靜靜冒充；若你故意要連向手動啟動的外部 <code>arete-27b-pi</code> 伺服器，請設定 <code>PI_KAMI_KAPITSA_EXTERNAL=1</code>。
     </p>
 
     <h4><span lang="en-GB">C. No pi at all</span><span lang="zh-TW">C. 完全沒有 pi</span></h4>
     <p lang="en-GB">
-      For the default tier without pi, install <a href="https://github.com/nace-ai/kapitsa">Kapitsa 0.2.37</a> directly and run <code>kapitsa serve --model audreyt/Arete-27B-pi-MLX-4bit@1e17dd1 …</code>. For the 128 GB DeepSeek tier without pi, bootstrap directly from <code>audreyt/ds4</code> and <code>pi-kami</code>’s <code>download_model.sh</code> (noting that <code>ds4</code>’s own <code>download_model.sh</code> fetches antirez’s upstream stock recipe instead of V4.1 Maya-XS):
+      For the default tier without pi, install <a href="https://github.com/nace-ai/kapitsa">Kapitsa 0.2.37</a> directly and run <code>kapitsa serve --model audreyt/Arete-27B-pi-MLX-4bit@1e17dd1 --dflash …</code> (add the Qwen3.5 ViT vision overlay and <code>nace-ai/Qwen3.8-27B-DFlash2-Kapitsa</code> as in pi-kami if you want vision and DFlash2). For the 128 GB DeepSeek tier without pi, bootstrap directly from <code>audreyt/ds4</code> and <code>pi-kami</code>’s <code>download_model.sh</code> (noting that <code>ds4</code>’s own <code>download_model.sh</code> fetches antirez’s upstream stock recipe instead of V4.1 Maya-XS):
     </p>
     <p lang="zh-TW">
-      不透過 pi 跑預設層，可以直接裝 <a href="https://github.com/nace-ai/kapitsa">Kapitsa 0.2.37</a> 並執行 <code>kapitsa serve --model audreyt/Arete-27B-pi-MLX-4bit@1e17dd1 …</code>。不透過 pi 跑 128 GB 的 DeepSeek 層，則直接從 <code>audreyt/ds4</code> 與 <code>pi-kami</code> 的 <code>download_model.sh</code> 開始（<code>ds4</code> 自己的 <code>download_model.sh</code> 抓的是 antirez 上游原版配方，不是這裡的 V4.1 Maya-XS）：
+      不透過 pi 跑預設層，可以直接裝 <a href="https://github.com/nace-ai/kapitsa">Kapitsa 0.2.37</a> 並執行 <code>kapitsa serve --model audreyt/Arete-27B-pi-MLX-4bit@1e17dd1 …</code>（若要視覺與 DFlash2，同樣要掛上 Qwen3.5 ViT 疊合與 <code>nace-ai/Qwen3.8-27B-DFlash2-Kapitsa</code>）。不透過 pi 跑 128 GB 的 DeepSeek 層，則直接從 <code>audreyt/ds4</code> 與 <code>pi-kami</code> 的 <code>download_model.sh</code> 開始（<code>ds4</code> 自己的 <code>download_model.sh</code> 抓的是 antirez 上游原版配方，不是這裡的 V4.1 Maya-XS）：
     </p>
 
     <div class="term">
@@ -3277,8 +3294,8 @@ make ds4-server
 curl -fL -o download_model.sh \
   https://raw.githubusercontent.com/audreyt/pi-kami/main/download_model.sh
 chmod +x download_model.sh
-./download_model.sh q1
-<span class="c"># <span lang="en-GB">fetches the ~341.5 GiB language GGUF plus the vision sidecar and links ds4flash.gguf</span><span lang="zh-TW">抓約 341.5 GiB 的語言 GGUF 與視覺附屬檔，並連結為 ds4flash.gguf</span></span>
+./download_model.sh maya-xs
+<span class="c"># <span lang="en-GB">fetches the ~341.5 GiB language GGUF plus the vision sidecar and links ds4flash.gguf (alias: q1)</span><span lang="zh-TW">抓約 341.5 GiB 的語言 GGUF 與視覺附屬檔，並連結為 ds4flash.gguf（別名：q1）</span></span>
 
 <span class="c"># <span lang="en-GB">3. Start the server (append the three steering flags from path B to opt in)</span><span lang="zh-TW">3. 啟動伺服器（要開引導，把 B 路線的三個旗標接在後面）</span></span>
 ./ds4-server \
@@ -3342,10 +3359,10 @@ YASAKANI_THINKING_BUDGET=<span class="v">0</span> yasakani serve --model-dir are
     </div>
 
     <p lang="en-GB">
-      <strong>DeepSeek on DGX Spark (CUDA), Strix Halo (ROCm) or 96 GB Macs: stay on v 0.6.1.</strong> The ds4 tier needs a Mac with 128 GB and Metal because ds4 runs V4.1 Maya-XS’s IQ1_S experts only on Metal, so pi-kami refuses a Linux host with CUDA or ROCm before it downloads anything. Those hosts should stay on v 0.6.1, which runs the V4 Vision-Exp IQ2 build as that release describes, or bring your own: point <code>DS4_RUNTIME_DIR</code> at your own ds4 checkout and binary and supply a GGUF your backend can run. Macs under 128 GB have two paths: any Apple Silicon Mac with 24 GB or more runs the default <code>kapitsa/arete-27b-pi</code> (<a href="#arete">§1.1a</a>), while a 96 GB Mac wanting DeepSeek V4 with vision, or a Mac under 24 GB, should stay on v 0.6.1.
+      <strong>DeepSeek on DGX Spark (CUDA), Strix Halo (ROCm) or 96 GB Macs: stay on v 0.6.1.</strong> The ds4 tier needs a Mac with 128 GB and Metal because ds4 runs V4.1 Maya-XS’s IQ1_S experts only on Metal, so pi-kami refuses a Linux host with CUDA or ROCm before it downloads anything. Those hosts should stay on v 0.6.1, which runs the V4 Vision-Exp IQ2 build as that release describes, or bring your own: point <code>DS4_RUNTIME_DIR</code> at your own ds4 checkout and binary and supply a GGUF your backend can run. Macs under 128 GB have two paths: any Apple Silicon Mac with 32 GB or more runs the default <code>kapitsa/arete-27b-pi</code> (<a href="#arete">§1.1a</a>), while a 96 GB Mac wanting DeepSeek V4 with vision, or a Mac under 32 GB, should stay on v 0.6.1.
     </p>
     <p lang="zh-TW">
-      <strong>DGX Spark（CUDA）、Strix Halo（ROCm）或 96 GB Mac 跑 DeepSeek：留在 v 0.6.1。</strong>ds4 這一層需要 128 GB 的 Mac 與 Metal，因為 ds4 只在 Metal 上執行 V4.1 Maya-XS 的 IQ1_S 專家，所以 pi-kami 會在下載任何東西之前，就拒絕 Linux 上用 CUDA 或 ROCm 的主機。這些主機請留在 v 0.6.1，照該版本的說明跑 V4 Vision-Exp IQ2，或自備：把 <code>DS4_RUNTIME_DIR</code> 指向你自己的 ds4 checkout 與執行檔，再提供你的後端跑得動的 GGUF。不到 128 GB 的 Mac 有兩條路：任何 24 GB 以上的 Apple Silicon Mac 都能直接跑預設的 <code>kapitsa/arete-27b-pi</code>（<a href="#arete">§1.1a</a>）；想跑帶視覺的 DeepSeek V4 的 96 GB Mac，或不到 24 GB 的 Mac，請留在 v 0.6.1。
+      <strong>DGX Spark（CUDA）、Strix Halo（ROCm）或 96 GB Mac 跑 DeepSeek：留在 v 0.6.1。</strong>ds4 這一層需要 128 GB 的 Mac 與 Metal，因為 ds4 只在 Metal 上執行 V4.1 Maya-XS 的 IQ1_S 專家，所以 pi-kami 會在下載任何東西之前，就拒絕 Linux 上用 CUDA 或 ROCm 的主機。這些主機請留在 v 0.6.1，照該版本的說明跑 V4 Vision-Exp IQ2，或自備：把 <code>DS4_RUNTIME_DIR</code> 指向你自己的 ds4 checkout 與執行檔，再提供你的後端跑得動的 GGUF。不到 128 GB 的 Mac 有兩條路：任何 32 GB 以上的 Apple Silicon Mac 都能直接跑預設的 <code>kapitsa/arete-27b-pi</code>（<a href="#arete">§1.1a</a>）；想跑帶視覺的 DeepSeek V4 的 96 GB Mac，或不到 32 GB 的 Mac，請留在 v 0.6.1。
     </p>
 
     <p lang="en-GB">
@@ -3528,9 +3545,9 @@ STATE=~/.pi/ds4/server.json
     <p lang="en-GB">Check port <code>11505</code> for Kapitsa (<code>lsof -nP -iTCP:11505 -sTCP:LISTEN</code>) and port <code>8000</code> for <code>ds4-server</code> (<code>lsof -nP -iTCP:8000 -sTCP:LISTEN</code>). If another program has taken the port, the server can’t start, and <code>~/.pi/kami/kapitsa/server.log</code> or <code>~/.pi/ds4/log</code> will say so.</p>
     <p lang="zh-TW">檢查 Kapitsa 用的 <code>11505</code> 埠（<code>lsof -nP -iTCP:11505 -sTCP:LISTEN</code>）與 <code>ds4-server</code> 用的 <code>8000</code> 埠（<code>lsof -nP -iTCP:8000 -sTCP:LISTEN</code>）。如果被別的程式佔走了，伺服器就起不來，<code>~/.pi/kami/kapitsa/server.log</code> 或 <code>~/.pi/ds4/log</code> 裡會寫。</p>
 
-    <h4><span lang="en-GB">“Arete-27B-pi says <code>ds4-server</code> is running”</span><span lang="zh-TW">「Arete-27B-pi 說 <code>ds4-server</code> 正在執行」</span></h4>
-    <p lang="en-GB">That is the memory guard on Macs under 192 GB: DeepSeek V4.1 Flash keeps about 107.35 GiB resident, so pi-kami refuses to load Arete-27B-pi beside it. Quit the pi windows using <code>ds4/deepseek-v4-flash</code> (the watchdog shuts <code>ds4-server</code> down after about a minute) and retry. For Kapitsa’s own state or stale PID, check <code>~/.pi/kami/kapitsa/server.log</code>, <code>~/.pi/kami/kapitsa/server.json</code> and leases in <code>~/.pi/kami/kapitsa/clients/</code>.</p>
-    <p lang="zh-TW">這是不到 192 GB 的 Mac 上的記憶體防護：DeepSeek V4.1 Flash 常駐約 107 GiB，pi-kami 不讓 Arete-27B-pi 和它同時載入。請先關掉使用 <code>ds4/deepseek-v4-flash</code> 的 pi 視窗（看門狗大約一分鐘後會關掉 <code>ds4-server</code>），然後再試。想查看 Kapitsa 本身的狀態或殘留 PID，請檢視 <code>~/.pi/kami/kapitsa/server.log</code>、<code>~/.pi/kami/kapitsa/server.json</code> 與 <code>~/.pi/kami/kapitsa/clients/</code> 下的租約。</p>
+    <h4><span lang="en-GB">“Arete-27B-pi says <code>ds4-server</code> or port <code>11505</code> is in use”</span><span lang="zh-TW">「Arete-27B-pi 說 <code>ds4-server</code> 正在執行或 <code>11505</code> 埠被佔用」</span></h4>
+    <p lang="en-GB">On Macs under 192 GB, pi-kami keeps DeepSeek V4.1 Flash (~107.35 GiB resident) and Arete-27B-pi (~19 GB) from running side by side: switching tiers stops an idle self-managed server automatically, and refuses if another session still holds a lease or an external server is listening. Similarly, port <code>11505</code> refuses unowned listeners unless you set <code>PI_KAMI_KAPITSA_EXTERNAL=1</code>. Check <code>~/.pi/kami/kapitsa/server.log</code>, <code>server.json</code> and <code>clients/</code> (or <code>lsof -nP -iTCP:11505 -sTCP:LISTEN</code>).</p>
+    <p lang="zh-TW">在不到 192 GB 的 Mac 上，pi-kami 不讓常駐約 107.35 GiB 的 DeepSeek V4.1 Flash 和約 19 GB 的 Arete-27B-pi 同時常駐：單人切換層級時會自動停掉閒置的自管伺服器，若另一視窗仍持有租約或外部伺服器在跑就會拒絕。同理，<code>11505</code> 埠預設拒絕不明監聽者，除非設 <code>PI_KAMI_KAPITSA_EXTERNAL=1</code>。請檢查 <code>~/.pi/kami/kapitsa/server.log</code>、<code>server.json</code> 與 <code>clients/</code>（或執行 <code>lsof -nP -iTCP:11505 -sTCP:LISTEN</code>）。</p>
 
     <div class="aside">
       <span class="label"><span lang="en-GB">Never delete <code>support/gguf/</code></span><span lang="zh-TW">永遠別刪 <code>support/gguf/</code></span></span>
@@ -3563,20 +3580,20 @@ STATE=~/.pi/ds4/server.json
     <p lang="en-GB">It does two things: it links <code>~/.pi/agent/extensions/pi-ds4</code> to the current pi-kami checkout, and links <code>~/.pi/ds4/support</code> to the ds4 checkout you named.</p>
     <p lang="zh-TW">它做兩件事：把 <code>~/.pi/agent/extensions/pi-ds4</code> 連到目前的 pi-kami checkout，再把 <code>~/.pi/ds4/support</code> 連到你指定的 ds4 checkout。</p>
 
-    <h3 id="10.2"><span class="no">10.2</span><span lang="en-GB">When a support directory already exists: <code>--force</code></span><span lang="zh-TW">support 目錄已經存在時：<code>--force</code></span></h3>
+    <h3 id="10.2"><span class="no">10.2</span><span lang="en-GB">When an extension or support directory already exists: <code>--force</code></span><span lang="zh-TW">extension 或 support 目錄已經存在時：<code>--force</code></span></h3>
 
-    <p lang="en-GB">If <code>~/.pi/ds4/support</code> already points somewhere, say left over from an earlier <code>pi install</code>, the script won’t overwrite it. With <code>--force</code> it will:</p>
-    <p lang="zh-TW">若 <code>~/.pi/ds4/support</code> 已經指向別的地方，例如上次 <code>pi install</code> 留下來的，腳本不會直接覆蓋。加上 <code>--force</code> 之後，它會：</p>
+    <p lang="en-GB">If <code>~/.pi/agent/extensions/pi-ds4</code> is already a real directory (not a symlink) or <code>~/.pi/ds4/support</code> already exists—say left over from an earlier <code>pi install</code>—the script refuses to overwrite it and exits non-zero. With <code>--force</code> it will:</p>
+    <p lang="zh-TW">若 <code>~/.pi/agent/extensions/pi-ds4</code> 已經是實體目錄（而非 symlink），或 <code>~/.pi/ds4/support</code> 已經存在（例如上次 <code>pi install</code> 留下來的），腳本會拒絕覆寫並以非零結束。加上 <code>--force</code> 之後，它會：</p>
 
     <ul lang="en-GB">
       <li>copy <code>gguf/*.gguf</code> and any <code>.gguf.part</code> from the old checkout into the new one with APFS clone-on-write (a copy that shares the original’s disk blocks). On macOS none of the 341.5 GiB actually moves, as the two paths share the same blocks.</li>
-      <li>rename the old support directory to <code>support.backup.&lt;timestamp&gt;</code>.</li>
-      <li>create the new symlink.</li>
+      <li>rename the existing extension or support directory to <code>*.backup.&lt;timestamp&gt;</code>.</li>
+      <li>create the new symlinks cleanly and verify the extension symlink target.</li>
     </ul>
     <ul lang="zh-TW">
       <li>用 APFS 的 clone-on-write（複製時不真的複製資料），把舊 checkout 裡的 <code>gguf/*.gguf</code> 和 <code>.gguf.part</code> 複製到新的 checkout。在 macOS 上，341.5 GiB 不會真的搬動，兩個路徑共用同一批資料區塊。</li>
-      <li>把舊的 support 目錄改名為 <code>support.backup.&lt;timestamp&gt;</code>。</li>
-      <li>建立新的 symlink。</li>
+      <li>把原本的 extension 或 support 目錄改名為 <code>*.backup.&lt;timestamp&gt;</code>。</li>
+      <li>建立新的 symlink 並確認連結目標正確。</li>
     </ul>
 
     <h3 id="10.3"><span class="no">10.3</span><span lang="en-GB">Then reload</span><span lang="zh-TW">然後重新載入</span></h3>
@@ -3697,14 +3714,14 @@ STATE=~/.pi/ds4/server.json
       <div>
         <div class="q"><span lang="en-GB">How is this different from ChatGPT, Claude or Gemini?</span><span lang="zh-TW">這跟用 ChatGPT、Claude、Gemini 有什麼不同？</span></div>
         <div class="a">
-          <p lang="en-GB"><strong>Sovereignty over output.</strong> There is no “we can’t help with that” layer between you and the model. On the default 24 GB+ tier (<code>Arete-27B-pi</code>), Nous Research’s post-training tackles state-framed refusals directly in the weights (<a href="#3.5">§3.5</a>). On the 128 GB tier (<code>DeepSeek V4.1 Flash</code>), you can also opt into runtime directional steering (<a href="#steering">Chapter 4</a>) to turn a rehearsed verdict into an open discussion.</p>
-          <p lang="zh-TW"><strong>輸出的主權。</strong>你和模型之間，沒有那一層「我們無法協助這個請求」。在預設的 24 GB 以上層（<code>Arete-27B-pi</code>），Nous Research 的後訓練直接從權重裡處理拒答與單一敘事框架（<a href="#3.5">§3.5</a>）；在 128 GB 層（<code>DeepSeek V4.1 Flash</code>），你還可以進一步開啟執行期方向性引導（<a href="#steering">第四章</a>），把背好的標準答案變成攤開來的討論。</p>
+          <p lang="en-GB"><strong>Sovereignty over output.</strong> There is no “we can’t help with that” layer between you and the model. On the default 32 GB+ tier (<code>Arete-27B-pi</code>), Nous Research’s post-training tackles state-framed refusals directly in the weights (<a href="#3.5">§3.5</a>). On the 128 GB tier (<code>DeepSeek V4.1 Flash</code>), you can also opt into runtime directional steering (<a href="#steering">Chapter 4</a>) to turn a rehearsed verdict into an open discussion.</p>
+          <p lang="zh-TW"><strong>輸出的主權。</strong>你和模型之間，沒有那一層「我們無法協助這個請求」。在預設的 32 GB 以上層（<code>Arete-27B-pi</code>），Nous Research 的後訓練直接從權重裡處理拒答與單一敘事框架（<a href="#3.5">§3.5</a>）；在 128 GB 層（<code>DeepSeek V4.1 Flash</code>），你還可以進一步開啟執行期方向性引導（<a href="#steering">第四章</a>），把背好的標準答案變成攤開來的討論。</p>
           <p lang="en-GB"><strong>Sovereignty over data.</strong> Your conversations stay on the machine. They don’t become anyone’s training data.</p>
           <p lang="zh-TW"><strong>資料的主權。</strong>對話不會離開這台機器，也不會變成任何人的訓練資料。</p>
-          <p lang="en-GB"><strong>Cost.</strong> There’s no per-token price, no rate limit and no subscription. You pay for the machine itself (24 GB+ Apple Silicon for Arete-27B-pi, or 128 GB for DeepSeek V4.1 Flash) and for electricity.</p>
-          <p lang="zh-TW"><strong>成本。</strong>沒有按 token 計價（token 是模型讀寫文字的最小單位），沒有速率限制，也沒有訂閱費。你付的是機器本身（跑 Arete-27B-pi 要 24 GB 以上的 Apple Silicon，跑 DeepSeek V4.1 Flash 要 128 GB）和電費。</p>
-          <p lang="en-GB"><strong>Capability.</strong> <code>Arete-27B-pi</code> is a 27B dense model merging open value post-training with a pi coding LoRA in 4-bit MLX (text-only, and not yet re-scored on Terminal-Bench, SWE-bench or <code>Propaganda_Eval</code>, <a href="#3.5">§3.5</a>). <code>DeepSeek V4.1 Flash</code> is a 40-layer MoE with 384 routed experts (6 active per token) plus vision and 189 GiB Engram tables, where the Maya-XS quantisation carries relative quality scores only (<a href="#3.3">§3.3</a>). Judge both on your own daily tasks.</p>
-          <p lang="zh-TW"><strong>能力。</strong><code>Arete-27B-pi</code> 是 27B 稠密模型，將開放的價值後訓練與 pi 寫程式 LoRA 融合成 4-bit MLX（純文字，尚未在 Terminal-Bench、SWE-bench 或 <code>Propaganda_Eval</code> 重跑評測，<a href="#3.5">§3.5</a>）。<code>DeepSeek V4.1 Flash</code> 則是 40 層、384 個路由專家（每個 token 啟用 6 個）的 MoE 模型，帶視覺與 189 GiB Engram 查找表，其中 Maya-XS 量化版目前只有相對品質分數（<a href="#3.3">§3.3</a>）。夠不夠當每天寫程式與寫作的夥伴，請用你自己的工作來判斷。</p>
+          <p lang="en-GB"><strong>Cost.</strong> There’s no per-token price, no rate limit and no subscription. You pay for the machine itself (32 GB+ Apple Silicon running macOS 14.0+ for Arete-27B-pi, or 128 GB for DeepSeek V4.1 Flash) and for electricity.</p>
+          <p lang="zh-TW"><strong>成本。</strong>沒有按 token 計價（token 是模型讀寫文字的最小單位），沒有速率限制，也沒有訂閱費。你付的是機器本身（跑 Arete-27B-pi 要 32 GB 以上、macOS 14.0+ 的 Apple Silicon，跑 DeepSeek V4.1 Flash 要 128 GB）和電費。</p>
+          <p lang="en-GB"><strong>Capability.</strong> <code>Arete-27B-pi</code> is a 27B dense model merging open value post-training with a pi coding LoRA in 4-bit MLX plus its pinned DFlash2 drafter and Qwen3.5 ViT vision encoder (not yet re-scored on Terminal-Bench, SWE-bench or <code>Propaganda_Eval</code>, <a href="#3.5">§3.5</a>). <code>DeepSeek V4.1 Flash</code> is a 40-layer MoE with 384 routed experts (6 active per token) plus vision and 189 GiB Engram tables, where the Maya-XS quantisation carries relative quality scores only (<a href="#3.3">§3.3</a>). Judge both on your own daily tasks.</p>
+          <p lang="zh-TW"><strong>能力。</strong><code>Arete-27B-pi</code> 是 27B 稠密模型，將開放的價值後訓練與 pi 寫程式 LoRA 融合成 4-bit MLX，並搭配釘版 DFlash2 草稿與 Qwen3.5 ViT 視覺編碼器（尚未在 Terminal-Bench、SWE-bench 或 <code>Propaganda_Eval</code> 重跑評測，<a href="#3.5">§3.5</a>）。<code>DeepSeek V4.1 Flash</code> 則是 40 層、384 個路由專家（每個 token 啟用 6 個）的 MoE 模型，帶視覺與 189 GiB Engram 查找表，其中 Maya-XS 量化版目前只有相對品質分數（<a href="#3.3">§3.3</a>）。夠不夠當每天寫程式與寫作的夥伴，請用你自己的工作來判斷。</p>
         </div>
       </div>
 
@@ -3734,16 +3751,16 @@ STATE=~/.pi/ds4/server.json
         <div class="q"><span lang="en-GB">I don’t have a 128 GB Mac. What are my options?</span><span lang="zh-TW">我沒有 128 GB 的 Mac，有什麼選擇？</span></div>
         <div class="a">
           <ul lang="en-GB">
-            <li><strong>Use the default <code>kapitsa/arete-27b-pi</code> tier.</strong> Any Apple Silicon Mac with 24 GB or more runs it out of the box with no <code>sysctl</code> change (<a href="#arete">§1.1a</a>, <a href="#3.5">§3.5</a>).</li>
+            <li><strong>Use the default <code>kapitsa/arete-27b-pi</code> tier.</strong> Any Apple Silicon Mac with 32 GB or more running macOS 14.0+ runs it out of the box with no <code>sysctl</code> change (<a href="#arete">§1.1a</a>, <a href="#3.5">§3.5</a>).</li>
             <li><strong>Run <code>Arete-27B-pi</code> on NVIDIA RTX 3090, 4090 or 5090.</strong> Windows and Linux PCs can run <code>audreyt/Arete-27B-pi-YASAKANI-quality</code> via <code>yasakani serve</code> (<a href="#otherhw">§8.7</a>).</li>
-            <li><strong>Stay on v 0.6.1.</strong> For 96 GB Macs wanting DeepSeek V4 with vision, Macs under 24 GB and Linux CUDA or ROCm hosts running DeepSeek.</li>
+            <li><strong>Stay on v 0.6.1.</strong> For 96 GB Macs wanting DeepSeek V4 with vision, Macs under 32 GB and Linux CUDA or ROCm hosts running DeepSeek.</li>
             <li><strong>A smaller model, locally.</strong> <code>llama.cpp</code>, MLX or Ollama can run smaller open-weight models, such as the Llama, Mistral, Qwen and Gemma families. A 64 GB Mac can handle the 70 B class. The ds4 engine itself is not a general runner for other models.</li>
             <li><strong>A rented Mac or DeepSeek’s own API.</strong> MacStadium and Scaleway rent M-series machines by the hour, while DeepSeek’s API charges per token with no directional steering.</li>
           </ul>
           <ul lang="zh-TW">
-            <li><strong>直接用預設的 <code>kapitsa/arete-27b-pi</code>。</strong>任何 24 GB 以上的 Apple Silicon Mac 都開箱即用，免調 <code>sysctl</code>（<a href="#arete">§1.1a</a>、<a href="#3.5">§3.5</a>）。</li>
+            <li><strong>直接用預設的 <code>kapitsa/arete-27b-pi</code>。</strong>任何 32 GB 以上、macOS 14.0+ 的 Apple Silicon Mac 都開箱即用，免調 <code>sysctl</code>（<a href="#arete">§1.1a</a>、<a href="#3.5">§3.5</a>）。</li>
             <li><strong>在 NVIDIA RTX 3090、4090 或 5090 上跑 <code>Arete-27B-pi</code>。</strong>Windows 或 Linux 主機可透過 <code>yasakani serve</code> 執行 <code>audreyt/Arete-27B-pi-YASAKANI-quality</code>（<a href="#otherhw">§8.7</a>）。</li>
-            <li><strong>留在 v 0.6.1。</strong>適用於想跑帶視覺 DeepSeek V4 的 96 GB Mac、不到 24 GB 的 Mac，以及跑 DeepSeek 的 Linux CUDA、ROCm 主機。</li>
+            <li><strong>留在 v 0.6.1。</strong>適用於想跑帶視覺 DeepSeek V4 的 96 GB Mac、不到 32 GB 的 Mac，以及跑 DeepSeek 的 Linux CUDA、ROCm 主機。</li>
             <li><strong>在本機跑小一點的模型。</strong><code>llama.cpp</code>、MLX 或 Ollama 可以跑比較小的開放權重模型，例如 Llama、Mistral、Qwen、Gemma 這幾個系列。64 GB 的 Mac 跑得動 70 B 這個量級。ds4 引擎本身不是通用的模型執行環境。</li>
             <li><strong>租一台 Mac 或用 DeepSeek 官方 API。</strong>MacStadium、Scaleway 等服務有按小時計費的 M 系列機器，DeepSeek 官方 API 則按 token 計費、沒有方向性引導。</li>
           </ul>
@@ -3902,8 +3919,8 @@ STATE=~/.pi/ds4/server.json
       </div>
       <div>
         <dt>context window<small>上下文視窗</small></dt>
-        <dd lang="en-GB">How many tokens the model can see at once. Default <code>Arete-27B-pi</code> opens at 256k tokens on Kapitsa (<a href="#arete">§1.1a</a>). On the 128 GB DeepSeek tier (1M official), ds4 opens 128k by default and refuses 512k or more (<a href="#6.4">§6.4</a>), and the abliterated weights haven’t been validated beyond 32k, so treat long depths carefully.</dd>
-        <dd lang="zh-TW">模型一次能看到多少 token。預設的 <code>Arete-27B-pi</code> 在 Kapitsa 上開啟 256k token（<a href="#arete">§1.1a</a>）；128 GB 的 DeepSeek 層（官方 1M）則由 ds4 預設開 128k 並拒絕 512k 以上（<a href="#6.4">§6.4</a>），且 abliterated 權重在 32k 以上未經全面驗證，長文本請謹慎查證。</dd>
+        <dd lang="en-GB">How many tokens the model can see at once. Default <code>Arete-27B-pi</code> opens at 64k (32–35 GB), 128k (36–47 GB) or 256k (48 GB+) on Kapitsa (<a href="#arete">§1.1a</a>). On the 128 GB DeepSeek tier (1M official), ds4 opens 128k by default and refuses 512k or more (<a href="#6.4">§6.4</a>), and the abliterated weights haven’t been validated beyond 32k, so treat long depths carefully.</dd>
+        <dd lang="zh-TW">模型一次能看到多少 token。預設的 <code>Arete-27B-pi</code> 在 Kapitsa 上依記憶體開啟 64k（32–35 GB）、128k（36–47 GB）或 256k（48 GB+）token（<a href="#arete">§1.1a</a>）；128 GB 的 DeepSeek 層（官方 1M）則由 ds4 預設開 128k 並拒絕 512k 以上（<a href="#6.4">§6.4</a>），且 abliterated 權重在 32k 以上未經全面驗證，長文本請謹慎查證。</dd>
       </div>
       <div>
         <dt>KV cache<small>鍵值快取</small></dt>
@@ -3927,8 +3944,8 @@ STATE=~/.pi/ds4/server.json
       </div>
       <div>
         <dt>speculative decoding / DFlash2 / DSpark<small>推測解碼</small></dt>
-        <dd lang="en-GB">A small drafter guesses a block of tokens ahead, and the full model checks them before keeping any. On the ds4 tier, <code>--mtp DSpark.gguf</code> is unused because the drafter does not fit beside V4.1 Maya-XS on 128 GB. On the Kapitsa tier, <code>Arete-27B-pi</code> pairs with a DFlash2 drafter (<code>--dflash auto</code>), which speeds up Python coding and math far more than Traditional Chinese prose (<a href="#arete">§1.1a</a>).</dd>
-        <dd lang="zh-TW">先由一個小的草稿模型一次猜一整段 token，完整模型檢查過才採用。在 ds4 層，128 GB 裡放不下 DSpark 草稿模型到 V4.1 Maya-XS 旁邊，所以不會開啟。在 Kapitsa 層，<code>Arete-27B-pi</code> 則搭配 DFlash2 草稿模型（<code>--dflash auto</code>），對 Python 程式與數學的加速遠高於繁體中文散文（<a href="#arete">§1.1a</a>）。</dd>
+        <dd lang="en-GB">A small drafter guesses a block of tokens ahead, and the full model checks them before keeping any. On the ds4 tier, <code>--mtp DSpark.gguf</code> is unused because the drafter does not fit beside V4.1 Maya-XS on 128 GB. On the Kapitsa tier, <code>Arete-27B-pi</code> pairs with a pinned DFlash2 drafter (<code>--dflash &lt;dir&gt;</code>, SHA-256 verified), which speeds up Python coding and math far more than Traditional Chinese prose (<a href="#arete">§1.1a</a>).</dd>
+        <dd lang="zh-TW">先由一個小的草稿模型一次猜一整段 token，完整模型檢查過才採用。在 ds4 層，128 GB 裡放不下 DSpark 草稿模型到 V4.1 Maya-XS 旁邊，所以不會開啟。在 Kapitsa 層，<code>Arete-27B-pi</code> 則搭配明確釘版與雜湊驗證的 DFlash2 草稿模型（<code>--dflash &lt;dir&gt;</code>），對 Python 程式與數學的加速遠高於繁體中文散文（<a href="#arete">§1.1a</a>）。</dd>
       </div>
     </dl>
 
@@ -3990,8 +4007,8 @@ STATE=~/.pi/ds4/server.json
       </div>
       <div>
         <dt>Kapitsa<small>Kapitsa 推論引擎</small></dt>
-        <dd lang="en-GB">Nace AI’s Apache-2.0 MLX inference engine for Apple Silicon, and pi-kami’s default engine on Macs with 24 GB or more. pi-kami pins release <code>0.2.37</code> (SHA-256 verified) under <code>~/.pi/kami/kapitsa/</code> to serve <code>Arete-27B-pi</code> on <code>127.0.0.1:11505</code> (<a href="#arete">§1.1a</a>).</dd>
-        <dd lang="zh-TW">Nace AI 為 Apple Silicon 打造的 Apache-2.0 MLX 推論引擎，也是 pi-kami 在 24 GB 以上 Mac 的預設引擎。pi-kami 將經過 SHA-256 驗證的 <code>0.2.37</code> 固定放在 <code>~/.pi/kami/kapitsa/</code>，於 <code>127.0.0.1:11505</code> 提供 <code>Arete-27B-pi</code>（<a href="#arete">§1.1a</a>）。</dd>
+        <dd lang="en-GB">Nace AI’s Apache-2.0 MLX inference engine for Apple Silicon, and pi-kami’s default engine on Macs with 32 GB or more running macOS 14.0+. pi-kami pins release <code>0.2.37</code> (SHA-256 verified) under <code>~/.pi/kami/kapitsa/</code> to serve <code>Arete-27B-pi</code> on <code>127.0.0.1:11505</code> (<a href="#arete">§1.1a</a>).</dd>
+        <dd lang="zh-TW">Nace AI 為 Apple Silicon 打造的 Apache-2.0 MLX 推論引擎，也是 pi-kami 在 32 GB 以上、macOS 14.0+ Mac 的預設引擎。pi-kami 將經過 SHA-256 驗證的 <code>0.2.37</code> 固定放在 <code>~/.pi/kami/kapitsa/</code>，於 <code>127.0.0.1:11505</code> 提供 <code>Arete-27B-pi</code>（<a href="#arete">§1.1a</a>）。</dd>
       </div>
     </dl>
   </section>
@@ -4012,7 +4029,7 @@ STATE=~/.pi/ds4/server.json
       <li><strong><a href="https://huggingface.co/peasantsmith/DeepSeek-V4.1-Flash-1017-Maya-GGUF">Project Maya</a></strong> by Peasant Smith: the IQ1_S experts and Q8 tensors in the Maya-XS build.</li>
       <li><strong><a href="https://github.com/kernelpool/ds4">kernelpool/ds4</a> and Ivan Fioravanti</strong>, whose V4.1 Metal work is merged into the pinned engine.</li>
       <li><strong>The cyberneurova research project</strong>, whose abliterated GGUF first made running DeepSeek V4 Flash at home a real option.</li>
-      <li><strong><a href="https://github.com/nace-ai/kapitsa">nace-ai/kapitsa</a></strong>, Nace AI’s Apache-2.0 MLX inference engine with DFlash2 speculative decoding that powers the default tier on 24 GB+ Macs.</li>
+      <li><strong><a href="https://github.com/nace-ai/kapitsa">nace-ai/kapitsa</a></strong>, Nace AI’s Apache-2.0 MLX inference engine with DFlash2 speculative decoding that powers the default tier on 32 GB+ Macs (macOS 14.0+).</li>
       <li><strong><a href="https://huggingface.co/NousResearch/Arete-27B">Nous Research</a> and <a href="https://huggingface.co/harness-hub/Qwen3.8-27B-pi-adapted">Hugging Face harness-hub</a></strong>, for the open-weight <code>Arete-27B</code> post-training and the <code>Qwen3.8-27B-pi-adapted</code> coding LoRA merged into <code>Arete-27B-pi</code>, plus <a href="https://github.com/yasakani-dev/yasakani">yasakani-dev/yasakani</a> for the NVIDIA RTX runtime path.</li>
     </ul>
     <ul lang="zh-TW">
@@ -4022,7 +4039,7 @@ STATE=~/.pi/ds4/server.json
       <li><strong><a href="https://huggingface.co/peasantsmith/DeepSeek-V4.1-Flash-1017-Maya-GGUF">Project Maya</a></strong>（Peasant Smith）：Maya-XS 版本裡的 IQ1_S 專家與 Q8 張量。</li>
       <li><strong><a href="https://github.com/kernelpool/ds4">kernelpool/ds4</a> 與 Ivan Fioravanti</strong>，他們的 V4.1 Metal 工作已合併進固定版本的引擎。</li>
       <li><strong>cyberneurova 研究專案</strong>，他們發布的 abliterated GGUF，第一次讓在家跑 DeepSeek V4 Flash 成為可行的選擇。</li>
-      <li><strong><a href="https://github.com/nace-ai/kapitsa">nace-ai/kapitsa</a></strong>，Nace AI 開發的 Apache-2.0 MLX 推論引擎，搭配 DFlash2 推測解碼，驅動 24 GB 以上 Mac 的預設層。</li>
+      <li><strong><a href="https://github.com/nace-ai/kapitsa">nace-ai/kapitsa</a></strong>，Nace AI 開發的 Apache-2.0 MLX 推論引擎，搭配 DFlash2 推測解碼，驅動 32 GB 以上、macOS 14.0+ Mac 的預設層。</li>
       <li><strong><a href="https://huggingface.co/NousResearch/Arete-27B">Nous Research</a> 與 <a href="https://huggingface.co/harness-hub/Qwen3.8-27B-pi-adapted">Hugging Face harness-hub</a></strong>，公開了 <code>Arete-27B</code> 的後訓練權重與為 pi 打造的 <code>Qwen3.8-27B-pi-adapted</code> 寫程式 LoRA，讓我們得以融合成 <code>Arete-27B-pi</code>，另感謝 <a href="https://github.com/yasakani-dev/yasakani">yasakani-dev/yasakani</a> 提供 NVIDIA RTX 的執行路徑。</li>
     </ul>
 
@@ -4043,10 +4060,10 @@ STATE=~/.pi/ds4/server.json
     <h3 id="afterword"><span lang="en-GB">Afterword</span><span lang="zh-TW">後話</span></h3>
 
     <p lang="en-GB">
-      Running local models on your own machine is, technically, just moving some computation to a new place. Politically, it means taking the steering wheel back. On any 24 GB+ Mac, default <code>Arete-27B-pi</code> shows the weight-level half of that freedom: open weights post-trained to question state-framed answers, merged with an open coding adapter and pinned to a verified local engine. On 128 GB Macs, <code>DeepSeek V4.1 Flash</code> adds the runtime half: opt-in activation steering (<em>uncertainty</em> on V4, <em>candor</em> on V4.1) that gives back room for discussion on questions training has sealed shut. Either way, a nudge you merged—or chose at runtime—is one you can name, measure and replace.
+      Running local models on your own machine is, technically, just moving some computation to a new place. Politically, it means taking the steering wheel back. On any 32 GB+ Mac (macOS 14.0+), default <code>Arete-27B-pi</code> shows the weight-level half of that freedom: open weights post-trained to question state-framed answers, merged with an open coding adapter and pinned to a verified local engine. On 128 GB Macs, <code>DeepSeek V4.1 Flash</code> adds the runtime half: opt-in activation steering (<em>uncertainty</em> on V4, <em>candor</em> on V4.1) that gives back room for discussion on questions training has sealed shut. Either way, a nudge you merged—or chose at runtime—is one you can name, measure and replace.
     </p>
     <p lang="zh-TW">
-      在自己的機器上跑本機模型，技術上只是把一段運算搬了個地方；政治上，則是把方向盤拿回自己手裡。在任何 24 GB 以上的 Mac 上，預設的 <code>Arete-27B-pi</code> 展現了這份自由在權重層的那一半：把經過價值微調、不照單全收官方敘事的開放權重，與公開的寫程式適配器融合在一起，交給通過雜湊驗證的本機引擎執行。在 128 GB 的 Mac 上，<code>DeepSeek V4.1 Flash</code> 則補上執行期的另一半：可自行開啟的激勵值引導（V4 上是<em>不確定性</em>，V4.1 上是<em>坦率</em>），在那些被訓練封死的問題面前，把討論的空間還給你。無論走哪一條路，你自己融合或選擇的推力，你都說得出名字、量得出大小，也換得掉。
+      在自己的機器上跑本機模型，技術上只是把一段運算搬了個地方；政治上，則是把方向盤拿回自己手裡。在任何 32 GB 以上、macOS 14.0+ 的 Mac 上，預設的 <code>Arete-27B-pi</code> 展現了這份自由在權重層的那一半：把經過價值微調、不照單全收官方敘事的開放權重，與公開的寫程式適配器融合在一起，交給通過雜湊驗證的本機引擎執行。在 128 GB 的 Mac 上，<code>DeepSeek V4.1 Flash</code> 則補上執行期的另一半：可自行開啟的激勵值引導（V4 上是<em>不確定性</em>，V4.1 上是<em>坦率</em>），在那些被訓練封死的問題面前，把討論的空間還給你。無論走哪一條路，你自己融合或選擇的推力，你都說得出名字、量得出大小，也換得掉。
     </p>
 
     <p class="pull q" lang="en-GB">A model can close a question on an answer. The user can open it back into a discussion. This guide has done its job when you no longer need it.</p>

@@ -108,7 +108,36 @@ for file in download_model.sh Makefile ds4_server.c; do
 done
 
 mkdir -p "$EXTENSION_DIR" "$DS4_DIR"
-ln -sfn "$ROOT" "$EXTENSION_LINK"
+
+if [ -L "$EXTENSION_LINK" ]; then
+    current_ext=$(readlink "$EXTENSION_LINK" 2>/dev/null || true)
+    if [ "$current_ext" != "$ROOT" ]; then
+        rm -f "$EXTENSION_LINK"
+        ln -s "$ROOT" "$EXTENSION_LINK"
+    fi
+elif [ -e "$EXTENSION_LINK" ]; then
+    if [ "$FORCE" -eq 1 ]; then
+        ext_backup="$EXTENSION_LINK.backup.$(date +%Y%m%d%H%M%S)"
+        if [ -e "$ext_backup" ] || [ -L "$ext_backup" ]; then
+            ext_backup="$ext_backup.$$"
+        fi
+        mv "$EXTENSION_LINK" "$ext_backup"
+        ln -s "$ROOT" "$EXTENSION_LINK"
+        echo "Moved existing pi extension entry aside:"
+        echo "  $ext_backup"
+    else
+        echo "error: $EXTENSION_LINK already exists and is not a symlink" >&2
+        echo "       rerun with --force to move it aside and install a symlink" >&2
+        exit 1
+    fi
+else
+    ln -s "$ROOT" "$EXTENSION_LINK"
+fi
+
+if [ ! -L "$EXTENSION_LINK" ] || [ "$(readlink "$EXTENSION_LINK" 2>/dev/null || true)" != "$ROOT" ]; then
+    echo "error: failed to install pi extension symlink at $EXTENSION_LINK" >&2
+    exit 1
+fi
 
 installed_support=0
 if [ -L "$SUPPORT_LINK" ]; then

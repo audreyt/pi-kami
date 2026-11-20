@@ -1,7 +1,7 @@
 {
   "name": "pi-kami",
   "version": "0.8.2",
-  "description": "Pi provider for deterministic local inference on Apple Silicon: Arete-27B-pi through Kapitsa on 24 GB+ Macs, and DeepSeek V4.1 Flash Maya-XS with vision and steering through ds4 on 128 GB Macs. Formerly pi-ds4.",
+  "description": "Pi provider for deterministic local inference on Apple Silicon: Arete-27B-pi through Kapitsa (DFlash2 + vision) on 32 GB+ Macs (macOS 14.0+), and DeepSeek V4.1 Flash Maya-XS with vision and steering through ds4 on 128 GB Macs. Formerly pi-ds4.",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -9,7 +9,8 @@
     "og:check-render": "node scripts/render-og-image.mjs --check",
     "og:verify": "node scripts/verify-og-image.mjs",
     "provider:verify": "bun scripts/verify-provider.mjs",
-    "download:verify": "bun scripts/verify-download.mjs"
+    "download:verify": "bun scripts/verify-download.mjs",
+    "lifecycle:verify": "bun scripts/verify-lifecycle.mjs"
   },
   "keywords": [
     "pi-package",

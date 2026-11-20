@@ -7,7 +7,7 @@
 `pi-kami` is a [pi](https://github.com/earendil-works/pi) provider extension
 that runs two local engines on demand. It starts
 [nace-ai/kapitsa](https://github.com/nace-ai/kapitsa) for `kapitsa/arete-27b-pi`
-(the default tier on 24 GB+ Apple Silicon Macs) and
+(the default tier on 32 GB+ Apple Silicon Macs running macOS 14.0+) and
 [audreyt/ds4](https://github.com/audreyt/ds4) for `ds4/deepseek-v4-flash` (the
 128 GB Apple Silicon heavy tier).
 It used to be called `pi-ds4` and began as a personal fork of
@@ -17,18 +17,21 @@ preferred GGUF and steering defaults.
 
 Which engine you use depends on your Mac and task:
 
-- **24 GB or more Apple Silicon (default tier): Arete-27B-pi (Kapitsa).**
-  `kapitsa/arete-27b-pi` is registered first on 24 GB+ Apple Silicon Macs
-  (including 128 GB Macs) with no `sysctl` change. pi-kami runs
-  [`audreyt/Arete-27B-pi-MLX-4bit`](https://huggingface.co/audreyt/Arete-27B-pi-MLX-4bit)
+- **32 GB or more Apple Silicon, macOS 14.0+ (default tier): Arete-27B-pi (Kapitsa).**
+  `kapitsa/arete-27b-pi` is registered first on 32 GB+ Apple Silicon Macs
+  running macOS 14.0 or later (including 128 GB Macs) with no `sysctl` change.
+  pi-kami runs [`audreyt/Arete-27B-pi-MLX-4bit`](https://huggingface.co/audreyt/Arete-27B-pi-MLX-4bit)
   (Nous Research's Arete-27B merged with `harness-hub/Qwen3.8-27B-pi-adapted`,
-  4-bit MLX g64, Apache-2.0, ~14.1 GB) through pinned Kapitsa `0.2.37` with
-  DFlash2 speculative decoding at 256K context. Replaces the experimental
-  `rec/flint` tier. See [Arete-27B-pi tier (kapitsa)](#arete-27b-pi-tier-kapitsa).
+  4-bit MLX g64, Apache-2.0) overlaid with the pinned Qwen3.5 ViT vision encoder
+  from [`NousResearch/Arete-27B`](https://huggingface.co/NousResearch/Arete-27B)
+  through pinned Kapitsa `0.2.37` and explicitly pinned DFlash2 speculative
+  decoding (`nace-ai/Qwen3.8-27B-DFlash2-Kapitsa`), with RAM-tiered context
+  (`64K` on 32–35 GB, `128K` on 36–47 GB, `256K` on 48 GB+). Replaces the
+  experimental `rec/flint` tier. See [Arete-27B-pi tier (kapitsa)](#arete-27b-pi-tier-kapitsa).
 - **128 GB Apple Silicon (heavy tier): DeepSeek V4.1 Flash.** Switch to
-  `ds4/deepseek-v4-flash` when you need vision (`/read`), runtime directional
+  `ds4/deepseek-v4-flash` when you need runtime directional
   steering, Engram world knowledge, standalone `/ds4-agent`, or byte-identical
-  seeded tool-call IDs. pi-kami runs the 1017 Maya-XS abliterated build through
+  seeded tool-call IDs (also with vision). pi-kami runs the 1017 Maya-XS abliterated build through
   ds4. Raise Metal's wired-memory ceiling first
   (`sudo sysctl iogpu.wired_limit_mb=114688`). The model's IQ1_S experts run
   only on Metal, so pi-kami turns away CUDA and ROCm hosts before it downloads
@@ -46,7 +49,9 @@ below still apply to those runs.
 
 ```sh
 pi remove   https://github.com/mitsuhiko/pi-ds4   # if you had the upstream extension
-pi install  https://github.com/audreyt/pi-kami
+pi install  https://github.com/audreyt/pi-kami      # tracks main
+# Or pin this exact release tag:
+pi install  https://github.com/audreyt/pi-kami@v0.8.2
 ```
 
 Already installed from `https://github.com/audreyt/pi-ds4`? GitHub redirects
@@ -59,15 +64,16 @@ inactive and prints a warning at startup.
 | Item | Value |
 |---|---|
 | Package version | **0.8.2** |
-| Default tier (24 GB+ Apple Silicon) | `kapitsa/arete-27b-pi`: Kapitsa `0.2.37` (`a8fc2f85c98f…`), model `audreyt/Arete-27B-pi-MLX-4bit@1e17dd1` (~14.1 GB + DFlash2, 256K ctx, no `sysctl`), installed on first use |
+| Default tier (32 GB+ Apple Silicon, macOS 14.0+) | `kapitsa/arete-27b-pi`: Kapitsa `0.2.37` (`a8fc2f85c98f…`), model `audreyt/Arete-27B-pi-MLX-4bit@1e17dd1` (~15.15 GB) + pinned DFlash2 (`nace-ai/Qwen3.8-27B-DFlash2-Kapitsa@4f950469`, ~3.85 GB, **~19.0 GB** weights+draft) + pinned Qwen3.5 ViT encoder (`NousResearch/Arete-27B@108f0afb`, ~0.92 GB, **~20.0 GB** total); RAM-tiered context (64K / 128K / 256K), no `sysctl` |
 | Heavy tier `SUPPORT_PIN` (128 GB) | `0dff39f` (`audreyt/ds4`: Q8 embedding, compressor and indexer support for Maya-XS) |
 | Heavy tier preferred GGUF | DeepSeek V4.1 Flash 1017 Maya-XS abliterated from [`audreyt/DeepSeek-V4.1-Flash-Abliterated-GGUF`](https://huggingface.co/audreyt/DeepSeek-V4.1-Flash-Abliterated-GGUF) plus the 1017 vision sidecar from [`audreyt/deepseek-v4.1-flash-1017-gguf`](https://huggingface.co/audreyt/deepseek-v4.1-flash-1017-gguf) (selector `maya-xs`, aliases `q1` and `preferred`) |
 | Heavy tier language revision | `89cba799fcddca88bde8c8cfa8006d28dbf8dc79` |
 | Heavy tier language SHA-256 | `f414995b3797f77009634fac995f50834e70393771f9423fca984c892503b42a` |
 | Heavy tier default context | 128 k tokens (`DS4_CONTEXT_KB=128`). The managed vision path fits with 512-row prefill on a 128 GB M5 Max |
-| Guide | **v0.8.2** Arete-27B-pi (Kapitsa, default 24 GB+ tier, ~14.1 GB, 256K ctx) and DeepSeek V4.1 Flash Maya-XS (ds4, 128 GB heavy tier, ~107.35 GiB resident + vision sidecar) |
+| Guide | **v0.8.2** Arete-27B-pi (Kapitsa, default 32 GB+ / macOS 14.0+ tier, ~19 GB weights+draft / ~20 GB with vision, 64K–256K ctx) and DeepSeek V4.1 Flash Maya-XS (ds4, 128 GB heavy tier, ~107.35 GiB resident + vision sidecar) |
 
-`pi install https://github.com/audreyt/pi-kami` installs exactly this tag.
+The bare `pi install https://github.com/audreyt/pi-kami` command tracks `main`;
+use `pi install https://github.com/audreyt/pi-kami@v0.8.2` to pin this exact tag.
 
 ### Fork-specific behaviour (vs mitsuhiko/pi-ds4)
 
@@ -87,10 +93,10 @@ inactive and prints a warning at startup.
 
 | Platform | Managed `pi install` | Notes |
 |---|---|---|
-| Apple Silicon, 24 GB or more | Yes, default Arete-27B-pi tier | Default `kapitsa/arete-27b-pi` (~14.1 GB + DFlash2, 256K ctx, no `sysctl`). Runs on 24–96 GB Macs and on 128 GB+ Macs too. |
-| Apple Silicon, 128 GB (heavy tier) | Yes, after a wired-limit raise | Switch to `ds4/deepseek-v4-flash` when you need vision (`/read`), runtime directional steering, Engram breadth, `/ds4-agent`, or seeded tool IDs. macOS leaves Metal about 107.5 GiB by default, less than Maya-XS plus vision needs under ds4's 112 GiB budget. Run `sudo sysctl iogpu.wired_limit_mb=114688` (persist via `/etc/sysctl.conf`); the extension checks it before the model download and prints the command. |
+| Apple Silicon, 32 GB or more (macOS 14.0+) | Yes, default Arete-27B-pi tier | Default `kapitsa/arete-27b-pi` (~19.0 GB weights + pinned DFlash2, ~20.0 GB with Qwen3.5 ViT vision; RAM-tiered context: 64K on 32–35 GB, 128K on 36–47 GB, 256K on 48 GB+; no `sysctl`). |
+| Apple Silicon, 128 GB (heavy tier) | Yes, after a wired-limit raise | Switch to `ds4/deepseek-v4-flash` when you need runtime directional steering, Engram breadth, `/ds4-agent`, or seeded tool IDs (with vision). macOS leaves Metal about 107.5 GiB by default, less than Maya-XS plus vision needs under ds4's 112 GiB budget. Run `sudo sysctl iogpu.wired_limit_mb=114688` (persist via `/etc/sysctl.conf`); the extension checks it before the model download and prints the command. |
 | Apple Silicon, more than 128 GB (heavy tier) | Yes | Both tiers fit; for `ds4`, the extension does not check the wired limit here, so if ds4 refuses the model at open, raise it the same way. |
-| Apple Silicon under 24 GB | No | Arete-27B-pi (4-bit) needs 24 GB+; the DeepSeek tier needs 128 GB (`~107.35 GiB` stays resident). Use `v0.6.1` only if you have a 96 GB Mac wanting DeepSeek V4. |
+| Apple Silicon under 32 GB or before macOS 14.0 | No | Arete-27B-pi (4-bit) with pinned DFlash2 and vision needs 32 GB+ and macOS 14.0+ (required by Kapitsa `0.2.37`); the DeepSeek tier needs 128 GB (`~107.35 GiB` stays resident). Use `v0.6.1` only if you have a 96 GB Mac wanting DeepSeek V4. |
 | Linux / Windows + NVIDIA or AMD | No managed model | ds4 refuses these IQ1_S weights on CUDA and ROCm. For Arete-27B-pi on NVIDIA RTX 3090/4090/5090, use [`audreyt/Arete-27B-pi-YASAKANI-quality`](https://huggingface.co/audreyt/Arete-27B-pi-YASAKANI-quality) + `yasakani serve` (`v0.1.7` prebuilt `yskn.dll` is Windows x64 while Linux builds `libyskn.so` from source). For DeepSeek on CUDA/ROCm, use `v0.6.1`, or bring your own GGUF and binary; the Makefile CUDA/ROCm targets below still apply there. |
 | CPU-only | Opt-in only | `DS4_ALLOW_CPU=1` or `DS4_BACKEND=cpu` (ds4 tier only). Reference/debug only. |
 
@@ -118,23 +124,35 @@ Subsequent launches are idempotent when the pin, build plan, and GGUF already ma
 
 ### Arete-27B-pi tier (kapitsa)
 
-`kapitsa/arete-27b-pi` is the default provider on 24 GB+ Apple Silicon Macs (you
-can also pick it explicitly via `/model` or `pi --model kapitsa/arete-27b-pi`).
-On the first turn on an Apple Silicon Mac with at least 24 GB unified memory, pi-kami:
+`kapitsa/arete-27b-pi` is the default provider on 32 GB+ Apple Silicon Macs running
+macOS 14.0+ (you can also pick it explicitly via `/model` or
+`pi --model kapitsa/arete-27b-pi`). It advertises `input: ["text", "image"]`
+and RAM-tiered context (`65536` on 32–35 GB, `131072` on 36–47 GB, `262144` on
+48 GB+). On the first turn, pi-kami:
 
 1. Downloads and SHA-256 verifies the pinned Kapitsa `0.2.37` macOS arm64 release
-   into `~/.pi/kami/kapitsa/kapitsa-0.2.37-darwin-arm64/kapitsa`.
-2. Reuses a running Kapitsa server on `127.0.0.1:11505` if one is already up.
-   Otherwise it launches `kapitsa serve` with `audreyt/Arete-27B-pi-MLX-4bit`
-   (~14.1 GB weights + DFlash2 drafter, `--context 262144 --slots 1 --dflash auto --profile fast --idle-unload auto`).
-3. Passes seed `42` by default (`DS4_REPRODUCIBLE` / `DS4_REPRODUCIBLE_SEED`).
+   (macOS 14.0+ minimum) into `~/.pi/kami/kapitsa/kapitsa-0.2.37-darwin-arm64/kapitsa`.
+2. Downloads and SHA-256 verifies:
+   - Base 4-bit weights: `audreyt/Arete-27B-pi-MLX-4bit@1e17dd13` (~15.15 GB via `kapitsa pull`).
+   - Pinned DFlash2 drafter: `nace-ai/Qwen3.8-27B-DFlash2-Kapitsa@4f950469` (~3.85 GB, passed explicitly with `--dflash <dir>`, never `--dflash auto`; ~19.0 GB weights+draft).
+   - Pinned Qwen3.5 ViT vision encoder overlay (~0.92 GB BF16 tensor slice + `preprocessor_config.json` from `NousResearch/Arete-27B@108f0afb`), merged cleanly via symlinks and `vision_config`/`model.safetensors.index.json` (~20.0 GB total disk).
+3. Verifies port `127.0.0.1:11505` is free or belongs to pi-kami's own managed server
+   (`/health` + `/v1/models` check + PID/config match). Unowned listeners are refused
+   unless you explicitly opt in with `PI_KAMI_KAPITSA_EXTERNAL=1`. Otherwise it launches
+   `kapitsa serve --model <overlay-dir> --model-id arete-27b-pi --dflash <drafter-dir> --context <tier> --slots 1 --profile fast --disk-cache 0 --idle-unload auto`
+   and confirms in `server.log` that both DFlash2 and `images on` initialized.
+4. Passes seed `42` by default (`DS4_REPRODUCIBLE` / `DS4_REPRODUCIBLE_SEED`).
 
 When the last pi-kami window quits, pi-kami stops the Kapitsa server only if
-pi-kami started it. Leases and state live in `~/.pi/kami/kapitsa/`. Set
-`PI_KAMI_KAPITSA_UNPINNED=1` to use a `kapitsa` binary already on `PATH`.
+pi-kami started it (never stopping an opted-in external server). Leases and state
+live in `~/.pi/kami/kapitsa/`. Set `PI_KAMI_KAPITSA_UNPINNED=1` to use a `kapitsa`
+binary on `PATH`, or `PI_KAMI_KAPITSA_CONTEXT=65536` to override the tiered context window.
 
-Arete-27B-pi here is text only (no vision, no `ds4-agent`). On a Mac under
-192 GB, pi-kami refuses to start it next to a running `ds4-server`.
+Arete-27B-pi here supports text, tools, and image inputs (Qwen3.5 ViT loads lazily
+on the first image), with no runtime directional steering or `ds4-agent`. On a
+Mac under 192 GB, switching between Arete and DeepSeek stops an idle owned server
+from the other tier automatically, and refuses if another pi session holds a lease
+or an external server is running.
 
 ### Build target selection
 
@@ -212,9 +230,11 @@ a retarget.
 ./install-pi-extension-local.sh /path/to/audreyt-ds4-checkout
 ```
 
-If `~/.pi/ds4/support` already exists, pass `--force` to move it aside and
-symlink your checkout. GGUFs are preserved when possible (APFS clone-on-write on
-macOS). Restart `pi` or run `/reload`.
+If `~/.pi/agent/extensions/pi-ds4` is an existing real directory (not a symlink)
+or `~/.pi/ds4/support` already exists, the script refuses to overwrite it and
+exits non-zero. Pass `--force` to move existing entries aside to a timestamped
+backup before installing the symlinks. GGUFs are preserved when possible (APFS
+clone-on-write on macOS). Restart `pi` or run `/reload`.
 
 ## What the upstream extension does (and this fork preserves)
 
@@ -318,7 +338,9 @@ deterministic tool-call IDs from seeded requests on audreyt/ds4.
 * `DS4_READY_TIMEOUT_MS` — server ready timeout
 * `DS4_WATCHDOG_SCRIPT` — absolute path to the watchdog; default bundled `ds4-watchdog.sh`
 * `HF_TOKEN` — passed through for HuggingFace downloads
-* `PI_KAMI_KAPITSA_UNPINNED` — Kapitsa / Arete-27B-pi tier: accept a `kapitsa` binary already on `PATH` other than pinned `0.2.37` and skip pi-kami's macOS 24 GB hardware check (default off)
+* `PI_KAMI_KAPITSA_UNPINNED` — Kapitsa / Arete-27B-pi tier: accept a `kapitsa` binary already on `PATH` other than pinned `0.2.37` and skip pi-kami's macOS 14.0+ / 32 GB+ hardware check (default off)
+* `PI_KAMI_KAPITSA_EXTERNAL` — Kapitsa / Arete-27B-pi tier: set to `1` to reuse an unowned external Kapitsa server already running on `127.0.0.1:11505` (validated via `/health` and `/v1/models` active `arete-27b-pi` owned by `nace`); pi-kami never stops external servers on quit (default off)
+* `PI_KAMI_KAPITSA_CONTEXT` — override RAM-tiered default Kapitsa context (`65536` on 32–35 GB, `131072` on 36–47 GB, `262144` on 48 GB+)
 
 ## Known gaps
 
@@ -326,17 +348,22 @@ deterministic tool-call IDs from seeded requests on audreyt/ds4.
   On a 128 GB M5 Max with Kapitsa `0.2.37` (`--profile fast`), the model card
   records `271.3 t/s` (Python coding), `218.9 t/s` (thinking + math), and
   `34.7 t/s` (Traditional Chinese prose); treat those as single-workload
-  readings rather than a 24 GB Mac benchmark sweep. The `Qwen3.8-27B-pi-adapted`
+  readings rather than a 32 GB Mac benchmark sweep (hardware tests here verified
+  `kapitsa doctor` fits on 32 GB / 64K, 36 GB / 128K, and 48 GB+ / 256K budgets,
+  while live end-to-end execution ran on 128 GB). The `Qwen3.8-27B-pi-adapted`
   LoRA was trained on stock `Qwen3.8-27B` rather than upstream BF16 `Arete-27B`,
   and the merged 4-bit MLX build has not yet been re-scored on Terminal-Bench,
   SWE-bench, or `Propaganda_Eval`.
-* **Arete-27B-pi is text-only and needs manual zh-TW token suppression.**
-  `kapitsa/arete-27b-pi` has no vision (`/read`), no runtime directional
-  steering, no standalone `/ds4-agent`, and uses Kapitsa's `seed: 42` sampling
-  rather than ds4's deterministic seeded tool-call IDs. For Traditional Chinese
-  runs that need to prevent Simplified-only glyph leakage, start `kapitsa serve`
-  by hand on `127.0.0.1:11505` with `--suppress-tokens mask_zh-TW_t1.json`
-  (from `ThakiCloud/Qwen3.8-27B-zhTW-cjk-suppressed`) and pi-kami will reuse it.
+* **Arete-27B-pi differences vs `ds4` and manual zh-TW token suppression.**
+  `kapitsa/arete-27b-pi` supports vision (`input: ["text", "image"]`) through
+  its Qwen3.5 ViT overlay, but has no runtime directional steering, no
+  standalone `/ds4-agent`, and uses Kapitsa's `seed: 42` sampling rather than
+  ds4's deterministic seeded tool-call IDs. For Traditional Chinese runs that
+  need to prevent Simplified-only glyph leakage, start `kapitsa serve` by hand
+  on `127.0.0.1:11505` with `--model-id arete-27b-pi --suppress-tokens mask_zh-TW_t1.json`
+  (from `ThakiCloud/Qwen3.8-27B-zhTW-cjk-suppressed`, pointing `--model` and
+  `--dflash` at `~/.pi/kami/kapitsa/models/...` and `drafters/...`) and pass
+  `PI_KAMI_KAPITSA_EXTERNAL=1` so pi-kami connects to it without stopping it.
 * **No automated test in this repo** spawns `ds4-server` and exercises
   `/v1/chat/completions` with large tool schemas. Tool-call quality lives in
   `audreyt/ds4` (`test_tool_call_quality`) and live agent runs. The build smoke
@@ -358,14 +385,17 @@ deterministic tool-call IDs from seeded requests on audreyt/ds4.
 ### v0.8.2 (2026-11-20): Arete-27B-pi is the default tier (through Kapitsa)
 
 - `kapitsa/arete-27b-pi` is now registered before `ds4/deepseek-v4-flash`,
-  making Arete-27B-pi (~14.1 GB, 256K ctx, no `sysctl`) the default tier on
-  24 GB+ Apple Silicon Macs.
+  making Arete-27B-pi (Kapitsa `0.2.37`, ~19.0 GB weights + pinned DFlash2,
+  ~20.0 GB with Qwen3.5 ViT vision, RAM-tiered 64K/128K/256K context, no `sysctl`)
+  the default tier on 32 GB+ Apple Silicon Macs running macOS 14.0+.
 - `ds4/deepseek-v4-flash` (128 GB Apple Silicon, `0dff39f`, Maya-XS + 1017
-  vision sidecar) remains intact as the heavy tier for vision (`/read`),
+  vision sidecar) remains intact as the heavy tier for
   runtime directional steering, Engram world knowledge, standalone `/ds4-agent`,
-  and deterministic seeded tool-call IDs.
+  and deterministic seeded tool-call IDs (with vision).
 - Removed stale `rec/flint` references in configuration and known gaps,
-  documented `PI_KAMI_KAPITSA_UNPINNED`, added Arete-27B-pi known gaps, and
+  explicitly pinned DFlash2 + Qwen3.5 ViT vision overlay + `PI_KAMI_KAPITSA_EXTERNAL=1`
+  port 11505 validation + two-way tier switching guard + watchdog respawn fix +
+  local installer collision check, added Arete-27B-pi known gaps, and
   added a CUDA pointer to `audreyt/Arete-27B-pi-YASAKANI-quality` +
   `yasakani serve` for NVIDIA RTX 3090/4090/5090.
 

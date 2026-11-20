@@ -36,8 +36,19 @@ if (process.argv.includes("--override-100k")) {
   process.exit(0);
 }
 
+if (process.argv.includes("--override-kapitsa-64k")) {
+  const { providers } = await registeredExtension();
+  const model = providers.get("kapitsa")?.models?.find(({ id }) => id === "arete-27b-pi");
+  process.stdout.write(JSON.stringify({
+    contextWindow: model?.contextWindow,
+    input: model?.input,
+  }));
+  process.exit(0);
+}
+
 // Keep the release check independent of the invoking shell's configuration.
 delete process.env.DS4_CONTEXT_KB;
+delete process.env.PI_KAMI_KAPITSA_CONTEXT;
 
 const { registeredId, model } = await advertisedDeepseek();
 assert.equal(registeredId, "ds4");
@@ -83,11 +94,22 @@ const { providers, handlers } = await registeredExtension();
 assert.equal(providers.has("rec"), false, "rec/flint must be removed in favor of kapitsa/arete-27b-pi");
 const kapitsaSupported = (() => {
   if (process.platform !== "darwin" || process.arch !== "arm64") return false;
+  const osMajor = Number.parseInt(
+    (spawnSync("/usr/bin/sw_vers", ["-productVersion"], { encoding: "utf8" }).stdout ?? "").split(".")[0] ?? "",
+    10,
+  );
+  if (Number.isFinite(osMajor) && osMajor < 14) return false;
   const memoryGb = Math.round(Number(spawnSync("sysctl", ["-n", "hw.memsize"], { encoding: "utf8" }).stdout) / 2 ** 30);
-  return memoryGb >= 24;
+  return memoryGb >= 32;
+})();
+const expectedKapitsaContext = (() => {
+  const memoryGb = Math.round(Number(spawnSync("sysctl", ["-n", "hw.memsize"], { encoding: "utf8" }).stdout) / 2 ** 30);
+  if (memoryGb >= 48) return 262_144;
+  if (memoryGb >= 36) return 131_072;
+  return 65_536;
 })();
 if (!kapitsaSupported && !process.env.PI_KAMI_KAPITSA_UNPINNED) {
-  assert.equal(providers.has("kapitsa"), false, "kapitsa/arete-27b-pi must not be offered below 24 GB");
+  assert.equal(providers.has("kapitsa"), false, "kapitsa/arete-27b-pi must not be offered below 32 GB or macOS 14.0");
 } else if (process.platform === "darwin") {
   const providerOrder = [...providers.keys()];
   assert.ok(
@@ -101,8 +123,8 @@ if (!kapitsaSupported && !process.env.PI_KAMI_KAPITSA_UNPINNED) {
   assert.equal(kapitsa.baseUrl, "http://127.0.0.1:11505/v1");
   const arete = kapitsa.models.find(({ id }) => id === "arete-27b-pi");
   assert.ok(arete, "kapitsa/arete-27b-pi was not registered");
-  assert.deepEqual(arete.input, ["text"]);
-  assert.equal(arete.contextWindow, 262_144);
+  assert.deepEqual(arete.input, ["text", "image"]);
+  assert.equal(arete.contextWindow, expectedKapitsaContext);
   assert.equal(arete.maxTokens, 8_192);
   const ctx = { model: { provider: "kapitsa", id: "arete-27b-pi" } };
   const payload = {
@@ -119,9 +141,22 @@ if (!kapitsaSupported && !process.env.PI_KAMI_KAPITSA_UNPINNED) {
   const [sent] = rewritten;
   assert.equal(sent.seed, 42, "reproducible mode must send seed 42 to kapitsa");
   assert.deepEqual(sent.messages, payload.messages);
+
+  const kapitsaOverride = spawnSync(
+    process.execPath,
+    [fileURLToPath(import.meta.url), "--override-kapitsa-64k"],
+    {
+      env: { ...process.env, PI_KAMI_KAPITSA_CONTEXT: "65536" },
+      encoding: "utf8",
+    },
+  );
+  assert.equal(kapitsaOverride.status, 0, `kapitsa 64k override child failed: ${kapitsaOverride.stderr || kapitsaOverride.stdout}`);
+  const kapitsaOverridden = JSON.parse(kapitsaOverride.stdout.trim());
+  assert.equal(kapitsaOverridden.contextWindow, 65_536, "PI_KAMI_KAPITSA_CONTEXT=65536 must advertise a 64k window");
+  assert.deepEqual(kapitsaOverridden.input, ["text", "image"]);
 }
 
 const kapitsaResult = providers.has("kapitsa")
-  ? "kapitsa/arete-27b-pi registered at 256k context with seed 42"
+  ? `kapitsa/arete-27b-pi registered at ${expectedKapitsaContext} context (text+image) with seed 42`
   : "kapitsa/arete-27b-pi not offered on this machine";
 console.log(`Provider verified: off=none, high=high, max=max; default context=128000; maxTokens=64000; input=text+image; ${kapitsaResult}`);

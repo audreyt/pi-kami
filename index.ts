@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-c
 import { execSync, spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, constants, openSync, writeSync } from "node:fs";
+import { closeSync, constants, createReadStream, createWriteStream, openSync, writeSync } from "node:fs";
 import {
 	access,
 	appendFile,
@@ -11,13 +11,16 @@ import {
 	readdir,
 	open as openFile,
 	readFile,
+	readlink,
 	realpath,
 	rename,
 	rm,
 	stat,
+	symlink,
 	unlink,
 	writeFile,
 } from "node:fs/promises";
+import { pipeline } from "node:stream/promises";
 import { homedir, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,7 +67,8 @@ const DOWNLOAD_SCRIPT = process.env.DS4_DOWNLOAD_SCRIPT
 	? resolve(process.env.DS4_DOWNLOAD_SCRIPT)
 	: join(EXTENSION_DIR, "download_model.sh");
 
-const BASE_URL = "http://127.0.0.1:8000";
+const DS4_PORT = Number(process.env.DS4_PORT ?? 8000) || 8000;
+const BASE_URL = `http://127.0.0.1:${DS4_PORT}`;
 const API_BASE_URL = `${BASE_URL}/v1`;
 
 // audreyt/ds4 serves /v1/chat/completions, /v1/responses, and /v1/messages.
@@ -224,7 +228,7 @@ type AgentRunState = {
 };
 
 type StatusCallback = (message: string | undefined) => void;
-type RunLoggedOptions = { onStatus?: StatusCallback; progressPrefix?: string };
+type RunLoggedOptions = { onStatus?: StatusCallback; progressPrefix?: string; env?: NodeJS.ProcessEnv };
 
 type LogTui = { terminal: { rows: number }; requestRender: (force?: boolean) => void };
 type ForegroundTui = LogTui & { start: () => void; stop: () => void };
@@ -243,7 +247,8 @@ let resolvedRuntimeDir: string | undefined;
 let leaseStartedAt = Date.now();
 let ownProcessStart: string | undefined;
 let leaseActive = false;
-let watchdogStarted = false;
+let watchdogPid: number | undefined;
+let legacyWatchdogsCleaned = false;
 let runtimeDisposed = false;
 let shuttingDown = false;
 let writeSeq = 0;
@@ -650,16 +655,28 @@ async function isLeaseForLiveProcess(lease: Lease | undefined): Promise<boolean>
 	return currentStart === lease.processStart;
 }
 
+async function findListeningPidsOnPort(port: number): Promise<number[]> {
+	const output = await execCapture("lsof", ["-nP", `-tiTCP:${port}`, "-sTCP:LISTEN"], 2_000);
+	const pids: number[] = [];
+	const seen = new Set<number>();
+	for (const line of (output ?? "").split(/\r?\n/)) {
+		const pid = Number(line.trim());
+		if (Number.isInteger(pid) && pid > 0 && !seen.has(pid) && isPidAlive(pid)) {
+			seen.add(pid);
+			pids.push(pid);
+		}
+	}
+	return pids;
+}
+
 async function looksLikeDs4Server(pid: number): Promise<boolean> {
 	const args = await processArgs(pid);
 	return !!args && /(^|[/\s])ds4-server(\s|$)/.test(args);
 }
 
 async function findListeningDs4ServerPid(): Promise<number | undefined> {
-	const output = await execCapture("lsof", ["-nP", "-tiTCP:8000", "-sTCP:LISTEN"], 2_000);
-	for (const line of (output ?? "").split(/\r?\n/)) {
-		const pid = Number(line.trim());
-		if (Number.isInteger(pid) && isPidAlive(pid) && (await looksLikeDs4Server(pid))) return pid;
+	for (const pid of await findListeningPidsOnPort(DS4_PORT)) {
+		if (await looksLikeDs4Server(pid)) return pid;
 	}
 	return undefined;
 }
@@ -698,7 +715,7 @@ async function cleanupOldNodeWatchdogs(): Promise<void> {
 	await cleanupLegacyWatchdogStateFiles();
 }
 
-async function hasRunningWatchdog(): Promise<boolean> {
+async function findRunningWatchdogPid(): Promise<number | undefined> {
 	const output = await execCapture("ps", ["axww", "-o", "pid=,args="], 2_000);
 	const invocation = `${WATCHDOG_SCRIPT_NAME} ${DS4_DIR}`;
 	for (const line of (output ?? "").split(/\r?\n/)) {
@@ -706,19 +723,31 @@ async function hasRunningWatchdog(): Promise<boolean> {
 		if (!match) continue;
 		const pid = Number(match[1]);
 		const args = match[2] ?? "";
-		if (pid !== process.pid && args.includes(invocation)) return true;
+		if (pid !== process.pid && args.includes(invocation)) return pid;
 	}
-	return false;
+	return undefined;
 }
 
 async function ensureWatchdog(): Promise<void> {
-	if (watchdogStarted) return;
+	// Re-verify watchdog liveness instead of trusting a latched flag: ds4-watchdog.sh
+	// exits cleanly when all leases are removed (e.g. during /ds4-agent), so returning
+	// to chat must respawn it when needed.
+	if (watchdogPid && isPidAlive(watchdogPid)) {
+		const args = await processArgs(watchdogPid);
+		if (args?.includes(`${WATCHDOG_SCRIPT_NAME} ${DS4_DIR}`)) return;
+	}
+	watchdogPid = undefined;
+
 	await mkdir(DS4_DIR, { recursive: true });
-	await cleanupOldNodeWatchdogs();
+	if (!legacyWatchdogsCleaned) {
+		await cleanupOldNodeWatchdogs();
+		legacyWatchdogsCleaned = true;
+	}
 	const watchdogScript = await resolveWatchdogScript();
 
-	if (await hasRunningWatchdog()) {
-		watchdogStarted = true;
+	const existingPid = await findRunningWatchdogPid();
+	if (existingPid) {
+		watchdogPid = existingPid;
 		return;
 	}
 
@@ -740,7 +769,7 @@ async function ensureWatchdog(): Promise<void> {
 			},
 		});
 		child.unref();
-		watchdogStarted = true;
+		watchdogPid = child.pid;
 	} finally {
 		closeSync(logFd);
 	}
@@ -882,7 +911,7 @@ async function runLogged(command: string, args: string[], cwd: string, label: st
 				cwd,
 				detached: process.platform !== "win32",
 				stdio: ["ignore", "pipe", "pipe"],
-				env: process.env,
+				env: options.env ?? process.env,
 			});
 		} catch (error) {
 			progress?.flush();
@@ -1933,7 +1962,10 @@ async function checkHttpReady(): Promise<boolean> {
 	const controller = new AbortController();
 	const timeout = setTimeout(() => controller.abort(), HTTP_CHECK_TIMEOUT_MS);
 	try {
-		const response = await fetch(`${API_BASE_URL}/models`, { signal: controller.signal });
+		const response = await fetch(`${API_BASE_URL}/models`, {
+			headers: { Connection: "close" },
+			signal: controller.signal,
+		});
 		return response.ok;
 	} catch {
 		return false;
@@ -1978,6 +2010,51 @@ async function waitForServerReady(onStatus?: StatusCallback): Promise<void> {
 	}
 
 	throw new Error(`Timed out waiting for ds4-server at ${API_BASE_URL}; see ${LOG_FILE}`);
+}
+
+async function stopOwnedDs4ServerLocked(
+	serverPid: number,
+	state: ServerState | undefined,
+	reason: string,
+	onStatus?: StatusCallback,
+): Promise<void> {
+	onStatus?.(reason);
+	stopHeartbeat();
+	await removeOwnLease();
+
+	const now = Date.now();
+	await writeJsonAtomic(STATE_FILE, {
+		managedBy: MANAGED_BY,
+		pid: serverPid,
+		baseUrl: API_BASE_URL,
+		cwd: state?.cwd ?? SUPPORT_DIR,
+		binary: state?.binary ?? "ds4-server",
+		args: state?.args ?? [],
+		startedAt: state?.startedAt ?? now,
+		startedAtIso: state?.startedAtIso ?? new Date(now).toISOString(),
+		stopping: true,
+		stoppingAt: now,
+		stoppingAtIso: new Date(now).toISOString(),
+	} satisfies ServerState);
+	await appendLog(`\n[${new Date().toISOString()}] ${reason} pid=${serverPid}\n`);
+
+	try {
+		process.kill(serverPid, "SIGTERM");
+	} catch (error: any) {
+		if (error?.code !== "ESRCH") throw error;
+	}
+
+	if (!(await waitForPidExit(serverPid, SHUTDOWN_GRACE_MS))) {
+		await appendLog(`[${new Date().toISOString()}] ds4-server pid=${serverPid} still alive; sending SIGKILL\n`);
+		try {
+			process.kill(serverPid, "SIGKILL");
+		} catch {}
+		if (!(await waitForPidExit(serverPid, 5_000))) {
+			throw new Error(`ds4-server pid ${serverPid} did not exit; see ${LOG_FILE}`);
+		}
+	}
+
+	await clearState();
 }
 
 async function stopManagedServerForAgent(onStatus?: StatusCallback): Promise<void> {
@@ -2031,43 +2108,7 @@ async function stopManagedServerForAgent(onStatus?: StatusCallback): Promise<voi
 			throw new Error(`ds4-server pid ${serverPid} still has active HTTP clients; run /ds4-agent after those requests finish.`);
 		}
 
-		onStatus?.("stopping ds4-server before ds4-agent");
-		stopHeartbeat();
-		await removeOwnLease();
-
-		const now = Date.now();
-		await writeJsonAtomic(STATE_FILE, {
-			managedBy: MANAGED_BY,
-			pid: serverPid,
-			baseUrl: API_BASE_URL,
-			cwd: state?.cwd ?? SUPPORT_DIR,
-			binary: state?.binary ?? "ds4-server",
-			args: state?.args ?? [],
-			startedAt: state?.startedAt ?? now,
-			startedAtIso: state?.startedAtIso ?? new Date(now).toISOString(),
-			stopping: true,
-			stoppingAt: now,
-			stoppingAtIso: new Date(now).toISOString(),
-		} satisfies ServerState);
-		await appendLog(`\n[${new Date().toISOString()}] stop ds4-server before ds4-agent pid=${serverPid}\n`);
-
-		try {
-			process.kill(serverPid, "SIGTERM");
-		} catch (error: any) {
-			if (error?.code !== "ESRCH") throw error;
-		}
-
-		if (!(await waitForPidExit(serverPid, SHUTDOWN_GRACE_MS))) {
-			await appendLog(`[${new Date().toISOString()}] ds4-server pid=${serverPid} still alive; sending SIGKILL\n`);
-			try {
-				process.kill(serverPid, "SIGKILL");
-			} catch {}
-			if (!(await waitForPidExit(serverPid, 5_000))) {
-				throw new Error(`ds4-server pid ${serverPid} did not exit; see ${LOG_FILE}`);
-			}
-		}
-
-		await clearState();
+		await stopOwnedDs4ServerLocked(serverPid, state, "stopping ds4-server before ds4-agent", onStatus);
 		await writeAgentRunState();
 	}, LOCK_TIMEOUT_MS);
 }
@@ -2115,48 +2156,54 @@ async function startServerLocked(runtimeDir: string): Promise<void> {
 
 async function ensureServerManagedInner(onStatus?: StatusCallback): Promise<void> {
 	if (runtimeDisposed || shuttingDown) return;
+	// Validate host memory and wired limit before touching Kapitsa or acquiring locks.
+	selectedModelQuant();
 	let stoppingPid: number | undefined;
 
-	await withLock(async () => {
-		const activeAgent = await readActiveAgentState();
-		if (activeAgent) {
-			throw new Error(`ds4-agent is running in pi process ${activeAgent.pid}; wait for it to exit before starting ds4-server`);
-		}
-		let runtimeDir = await resolveRuntimeDirLocked(onStatus);
-		await activateLease();
-		if (runtimeDisposed || shuttingDown) return;
-		await touchLease();
-		await pruneLeases();
-
-		const state = await readState();
-		if (state?.pid && isPidAlive(state.pid) && (await looksLikeDs4Server(state.pid))) {
-			if (state.stopping) stoppingPid = state.pid;
-			return;
-		}
-
-		if (state?.pid) await clearState();
-		if (await checkHttpReady()) {
-			const pid = await findListeningDs4ServerPid();
-			// Adopt only a ds4-server. Anything else here would answer the model
-			// request with its own errors, and returning would skip the memory and
-			// model checks in ensureRuntimeReadyLocked.
-			if (!pid) {
-				throw new Error(
-					`Something is already answering at ${API_BASE_URL}, but pi-kami could not identify it as a ds4-server. ` +
-						`Find it with \`lsof -nP -iTCP:8000 -sTCP:LISTEN\`, stop it, then retry.`,
-				);
+	// Lock order invariant: withKamiLock is always outer, withLock is always inner.
+	await withKamiLock(async () => {
+		await makeRoomForDs4(onStatus);
+		await withLock(async () => {
+			const activeAgent = await readActiveAgentState();
+			if (activeAgent) {
+				throw new Error(`ds4-agent is running in pi process ${activeAgent.pid}; wait for it to exit before starting ds4-server`);
 			}
-			await writeAdoptedServerStateLocked(pid);
-			return;
-		}
-		if (runtimeDisposed || shuttingDown) return;
+			let runtimeDir = await resolveRuntimeDirLocked(onStatus);
+			await activateLease();
+			if (runtimeDisposed || shuttingDown) return;
+			await touchLease();
+			await pruneLeases();
 
-		runtimeDir = await ensureRuntimeReadyLocked(onStatus);
-		if (runtimeDisposed || shuttingDown) return;
+			const state = await readState();
+			if (state?.pid && isPidAlive(state.pid) && (await looksLikeDs4Server(state.pid))) {
+				if (state.stopping) stoppingPid = state.pid;
+				return;
+			}
 
-		onStatus?.("starting ds4-server");
-		await startServerLocked(runtimeDir);
-	}, STARTUP_LOCK_TIMEOUT_MS, true);
+			if (state?.pid) await clearState();
+			if (await checkHttpReady()) {
+				const pid = await findListeningDs4ServerPid();
+				// Adopt only a ds4-server. Anything else here would answer the model
+				// request with its own errors, and returning would skip the memory and
+				// model checks in ensureRuntimeReadyLocked.
+				if (!pid) {
+					throw new Error(
+						`Something is already answering at ${API_BASE_URL}, but pi-kami could not identify it as a ds4-server. ` +
+							`Find it with \`lsof -nP -iTCP:${DS4_PORT} -sTCP:LISTEN\`, stop it, then retry.`,
+					);
+				}
+				await writeAdoptedServerStateLocked(pid);
+				return;
+			}
+			if (runtimeDisposed || shuttingDown) return;
+
+			runtimeDir = await ensureRuntimeReadyLocked(onStatus);
+			if (runtimeDisposed || shuttingDown) return;
+
+			onStatus?.("starting ds4-server");
+			await startServerLocked(runtimeDir);
+		}, STARTUP_LOCK_TIMEOUT_MS, true);
+	}, true);
 
 	if (runtimeDisposed || shuttingDown) return;
 
@@ -2185,8 +2232,13 @@ function ensureServerManaged(onStatus?: StatusCallback): Promise<void> {
 }
 
 async function stopServerIfUnused(): Promise<void> {
-	// The watchdog owns lease refcounting and server shutdown.  Keep /quit fast:
-	// removing our lease is enough for it to stop ds4-server when nobody else is using it.
+	// Ensure a watchdog is running before dropping our lease: if an earlier
+	// watchdog exited after /ds4-agent or an idle gap, quitting still tears down
+	// the owned ds4-server once no leases remain.
+	const state = await readState();
+	if (state?.pid && isPidAlive(state.pid) && (await looksLikeDs4Server(state.pid))) {
+		await ensureWatchdog().catch(() => {});
+	}
 	await removeOwnLease();
 }
 
@@ -2231,6 +2283,8 @@ async function launchDs4Agent(args: string, ctx: ExtensionCommandContext): Promi
 	let agentRunMarked = false;
 	try {
 		notifyStatus("preparing ds4-agent");
+		selectedModelQuant();
+		await withKamiLock(() => makeRoomForDs4(notifyStatus));
 		const runtimeDir = await ensureAgentRuntimeReady(notifyStatus);
 		const binary = process.env.DS4_AGENT_BINARY ? resolve(process.env.DS4_AGENT_BINARY) : join(runtimeDir, "ds4-agent");
 		try {
@@ -2239,7 +2293,10 @@ async function launchDs4Agent(args: string, ctx: ExtensionCommandContext): Promi
 			throw new Error(`Cannot execute ds4-agent at ${binary}`);
 		}
 
-		await stopManagedServerForAgent(notifyStatus);
+		await withKamiLock(async () => {
+			await makeRoomForDs4(notifyStatus);
+			await stopManagedServerForAgent(notifyStatus);
+		});
 		agentRunMarked = true;
 		const agentArgs = buildAgentArgs(args);
 
@@ -2312,12 +2369,61 @@ function registerDs4AgentCommand(pi: ExtensionAPI): void {
 	});
 }
 
+type PiAiApiProvider = {
+	streamSimple: (model: any, context: any, options?: any) => any;
+};
+
+type PiAiCompatModule = {
+	getApiProvider?: (api: string) => PiAiApiProvider | undefined;
+	streamSimple?: (model: any, context: any, options?: any) => any;
+};
+
+let piAiModulePromise: Promise<PiAiCompatModule> | undefined;
+let ds4PendingStartupError: Error | undefined;
+let kapitsaPendingStartupError: Error | undefined;
+
+async function loadPiAiModule(): Promise<PiAiCompatModule> {
+	if (!piAiModulePromise) {
+		piAiModulePromise = (async () => {
+			const candidates = ["@earendil-works/pi-ai", "@mariozechner/pi-ai"];
+			let lastError: unknown;
+			for (const spec of candidates) {
+				try {
+					return (await import(spec)) as PiAiCompatModule;
+				} catch (error) {
+					lastError = error;
+				}
+			}
+			piAiModulePromise = undefined;
+			throw lastError ?? new Error("Could not load pi-ai streaming runtime");
+		})();
+	}
+	return piAiModulePromise;
+}
+
+async function delegatePiStreamSimple(model: any, context: any, options?: any): Promise<any> {
+	const mod = await loadPiAiModule();
+	const apiProvider = mod.getApiProvider?.(model.api);
+	if (apiProvider) return apiProvider.streamSimple(model, context, options);
+	if (mod.streamSimple) return mod.streamSimple(model, context, options);
+	throw new Error(`No API provider registered for api: ${model.api}`);
+}
+
 function registerDs4Provider(pi: ExtensionAPI): void {
 	pi.registerProvider(PROVIDER_ID, {
 		name: "ds4.c local",
 		baseUrl: PROVIDER_BASE_URL,
 		api: PROVIDER_API,
 		apiKey: "dsv4-local",
+		streamSimple: (async (model: any, context: any, options?: any) => {
+			if (ds4PendingStartupError) {
+				const err = ds4PendingStartupError;
+				ds4PendingStartupError = undefined;
+				throw err;
+			}
+			await ensureServerManaged();
+			return delegatePiStreamSimple(model, context, options);
+		}) as any,
 		compat: {
 			supportsStore: false,
 			supportsDeveloperRole: false,
@@ -2428,31 +2534,28 @@ async function otherLiveLeases(clientDir: string): Promise<number> {
 }
 
 // The server pi-kami started, if it is still running; otherwise the stale record is removed.
-async function ownedServer(stateFile: string): Promise<EngineServerState | undefined> {
-	const state = await readJson<EngineServerState>(stateFile);
+async function ownedServer<T extends EngineServerState = EngineServerState>(stateFile: string): Promise<T | undefined> {
+	const state = await readJson<T>(stateFile);
 	if (!state) return undefined;
 	if (isPidAlive(state.pid) && (await processStart(state.pid)) === state.processStart) return state;
 	await removeFile(stateFile);
 	return undefined;
 }
 
-async function recordStartedServer(stateFile: string, child: ChildProcess): Promise<void> {
+async function recordStartedServer<T extends EngineServerState>(
+	stateFile: string,
+	child: ChildProcess,
+	extra?: Omit<T, keyof EngineServerState>,
+): Promise<void> {
 	if (!child.pid) throw new Error("the engine server did not start");
 	const state: EngineServerState = {
 		pid: child.pid,
 		processStart: await processStart(child.pid),
 		startedAt: Date.now(),
 		startedAtIso: new Date().toISOString(),
+		...(extra as object),
 	};
 	await writeJsonAtomic(stateFile, state);
-}
-
-async function makeRoomForKapitsa(): Promise<void> {
-	if (soldMemoryGb() < 192 && (await findListeningDs4ServerPid())) {
-		throw new Error(
-			"ds4-server is running, and DeepSeek V4.1 keeps about 107 GiB resident, so Arete-27B-pi would not fit beside it. Quit the pi windows using ds4/deepseek-v4-flash, then try again.",
-		);
-	}
 }
 
 const KAPITSA_PROVIDER_ID = "kapitsa";
@@ -2463,24 +2566,97 @@ const KAPITSA_TARBALL_URL = `https://github.com/nace-ai/kapitsa/releases/downloa
 const KAPITSA_TARBALL_SHA256 = "a8fc2f85c98fe04276e9f80d4a356420054da4ab38fe7f393ed50bc4e5a98431";
 const KAPITSA_MODEL_REPO = "audreyt/Arete-27B-pi-MLX-4bit";
 const KAPITSA_MODEL_REV = "1e17dd1312614dbc21234fa19b5e6cc4bcc30b3c";
-const KAPITSA_PORT = 11505;
+const KAPITSA_DFLASH_REPO = "nace-ai/Qwen3.8-27B-DFlash2-Kapitsa";
+const KAPITSA_DFLASH_REV = "4f950469095a4c799ca2297b1f444b349e672b71";
+const KAPITSA_DFLASH_CONFIG_SIZE = 1_240;
+const KAPITSA_DFLASH_CONFIG_SHA256 = "20ba4168f8e4048db318359dab061ddde3e59636d44738840f6009420bd0a1b4";
+const KAPITSA_DFLASH_WEIGHTS_SIZE = 3_848_817_920;
+const KAPITSA_DFLASH_WEIGHTS_SHA256 = "d76cee298a985b9a58dfb1987c3b9ec30d3c3efd257356e0ed304492b03024ef";
+const KAPITSA_VISION_REPO = "NousResearch/Arete-27B";
+const KAPITSA_VISION_REV = "108f0afbdcfaa1ceeda4a635004304dfff6d4da2";
+const KAPITSA_VISION_SHARD = "model-00001-of-00018.safetensors";
+const KAPITSA_VISION_HEADER_LEN = 45_360;
+const KAPITSA_VISION_HEADER_SHA256 = "e5a5668c237564782706ee714413007e7614d692f25dca9820fe6a98762e7927";
+const KAPITSA_VISION_PAYLOAD_OFFSET = 3_045_224_960;
+const KAPITSA_VISION_PAYLOAD_END = 3_966_685_152;
+const KAPITSA_VISION_PAYLOAD_BYTES = 921_460_192;
+const KAPITSA_VISION_PAYLOAD_SHA256 = "c623c5ec68429f48689a011872157782c85508517faaa66de38250e0ad4b145b";
+const KAPITSA_VISION_PREPROC_SIZE = 443;
+const KAPITSA_VISION_PREPROC_SHA256 = "3a159dfec9978a186a72ba085e0ad6a050f3968d8b364218d7bd13f5c89381f2";
+const KAPITSA_VISION_CONFIG = {
+	deepstack_visual_indexes: [],
+	depth: 27,
+	dtype: "bfloat16",
+	hidden_act: "gelu_pytorch_tanh",
+	hidden_size: 1152,
+	in_channels: 3,
+	initializer_range: 0.02,
+	intermediate_size: 4304,
+	model_type: "qwen3_5_vision",
+	num_heads: 16,
+	num_position_embeddings: 2304,
+	out_hidden_size: 5120,
+	patch_size: 16,
+	spatial_merge_size: 2,
+	temporal_patch_size: 2,
+} as const;
+const KAPITSA_PORT = Number(process.env.PI_KAMI_KAPITSA_PORT ?? 11505) || 11505;
 const KAPITSA_HOST = "127.0.0.1";
 const KAPITSA_BASE_URL = `http://${KAPITSA_HOST}:${KAPITSA_PORT}/v1`;
 const KAPITSA_HEALTH_URL = `http://${KAPITSA_HOST}:${KAPITSA_PORT}/health`;
-const KAPITSA_CONTEXT = 262_144;
 const KAPITSA_MAX_TOKENS = 8_192;
-const KAPITSA_MIN_RAM_GB = 24;
+const KAPITSA_MIN_RAM_GB = 32;
+const KAPITSA_MIN_MACOS_MAJOR = 14;
 const KAPITSA_UNPINNED = envFlagEnabled(process.env.PI_KAMI_KAPITSA_UNPINNED, false);
+const KAPITSA_ALLOW_EXTERNAL = envFlagEnabled(process.env.PI_KAMI_KAPITSA_EXTERNAL, false);
 const KAPITSA_DIR = join(KAMI_DIR, "kapitsa");
 const KAPITSA_HOME = join(KAPITSA_DIR, "home");
 const KAPITSA_UNPACK_DIR = join(KAPITSA_DIR, `kapitsa-${KAPITSA_VERSION}-darwin-arm64`);
 const KAPITSA_BIN = join(KAPITSA_UNPACK_DIR, "kapitsa");
+const KAPITSA_DFLASH_DIR = join(
+	KAPITSA_DIR,
+	"drafters",
+	`${KAPITSA_DFLASH_REPO.replace(/\//g, "--")}@${KAPITSA_DFLASH_REV}`,
+);
+const KAPITSA_VISION_DIR = join(
+	KAPITSA_DIR,
+	"vision",
+	`${KAPITSA_VISION_REPO.replace(/\//g, "--")}@${KAPITSA_VISION_REV}`,
+);
+const KAPITSA_OVERLAY_DIR = join(
+	KAPITSA_DIR,
+	"models",
+	`arete-27b-pi-complete@${KAPITSA_MODEL_REV.slice(0, 8)}-${KAPITSA_VISION_REV.slice(0, 8)}`,
+);
 const KAPITSA_CLIENT_DIR = join(KAPITSA_DIR, "clients");
 const KAPITSA_STATE_FILE = join(KAPITSA_DIR, "server.json");
 const KAPITSA_LOG_FILE = join(KAPITSA_DIR, "server.log");
 const KAPITSA_LEASE_FILE = join(KAPITSA_CLIENT_DIR, `${process.pid}.json`);
 
+type KapitsaServerState = EngineServerState & {
+	version?: string;
+	modelDir?: string;
+	dflashDir?: string;
+	context?: number;
+};
+
+type KapitsaModelInfo = {
+	id?: string;
+	display_name?: string;
+	owned_by?: string;
+	active?: boolean;
+	context_length?: number;
+	context_fit?: number;
+};
+
+type KapitsaProbe = {
+	ok: boolean;
+	model?: KapitsaModelInfo;
+	summary?: string;
+};
+
 let kapitsaLeaseHeld = false;
+let kapitsaUsingExternal = false;
 
 function isKapitsaModel(model: { provider?: string; id?: string } | undefined): boolean {
 	return model?.provider === KAPITSA_PROVIDER_ID && model?.id === KAPITSA_MODEL_ID;
@@ -2490,29 +2666,174 @@ function kapitsaModelSpec(): string {
 	return KAPITSA_MODEL_REV ? `${KAPITSA_MODEL_REPO}@${KAPITSA_MODEL_REV}` : KAPITSA_MODEL_REPO;
 }
 
+function macOsVersion(): { full: string; major: number } | undefined {
+	if (process.platform !== "darwin") return undefined;
+	try {
+		const full = execSync("/usr/bin/sw_vers -productVersion", {
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+		}).trim();
+		const major = Number.parseInt(full.split(".")[0] ?? "", 10);
+		if (Number.isFinite(major)) return { full, major };
+	} catch {}
+	return undefined;
+}
+
+function kapitsaDefaultContext(): number {
+	const rawOverride = process.env.PI_KAMI_KAPITSA_CONTEXT?.trim();
+	if (rawOverride && /^\d+$/.test(rawOverride)) {
+		const parsed = Number(rawOverride);
+		if (parsed >= 8_192 && parsed <= 262_144) return parsed;
+	}
+	const soldGb = soldMemoryGb();
+	if (soldGb >= 48) return 262_144;
+	if (soldGb >= 36) return 131_072;
+	return 65_536;
+}
+
 function kapitsaHardwareProblem(): string | undefined {
 	if (process.platform !== "darwin" || process.arch !== "arm64") {
 		return "Arete-27B-pi through Kapitsa runs only on Apple Silicon Macs.";
 	}
+	const osVer = macOsVersion();
+	if (osVer && osVer.major < KAPITSA_MIN_MACOS_MAJOR) {
+		return `Arete-27B-pi through Kapitsa ${KAPITSA_VERSION} requires macOS ${KAPITSA_MIN_MACOS_MAJOR}.0 or later; this Mac is running macOS ${osVer.full}.`;
+	}
 	const soldGb = soldMemoryGb();
 	if (soldGb < KAPITSA_MIN_RAM_GB) {
-		return `Arete-27B-pi (4-bit) needs at least ${KAPITSA_MIN_RAM_GB} GB of unified memory; this Mac has ${soldGb} GB.`;
+		return `Arete-27B-pi (4-bit) with DFlash2 and vision needs at least ${KAPITSA_MIN_RAM_GB} GB of unified memory; this Mac has ${soldGb} GB.`;
 	}
 	return undefined;
 }
 
-async function kapitsaHealthOk(): Promise<boolean> {
+async function looksLikeKapitsaServer(pid: number): Promise<boolean> {
+	const args = await processArgs(pid);
+	return !!args && /(?:^|[/\s])kapitsa\s+serve(?:\s|$)/.test(args);
+}
+
+async function anyListeningKapitsaPid(pids: number[]): Promise<number | undefined> {
+	for (const pid of pids) {
+		if (await looksLikeKapitsaServer(pid)) return pid;
+	}
+	return undefined;
+}
+
+async function probeKapitsaEndpoint(): Promise<KapitsaProbe> {
 	try {
-		const res = await fetch(KAPITSA_HEALTH_URL, { signal: AbortSignal.timeout(2_000) });
-		return res.ok;
+		const health = await fetch(KAPITSA_HEALTH_URL, {
+			headers: { Connection: "close" },
+			signal: AbortSignal.timeout(2_000),
+		});
+		if (!health.ok) return { ok: false };
 	} catch {
-		return false;
+		return { ok: false };
+	}
+	try {
+		const modelsRes = await fetch(`${KAPITSA_BASE_URL}/models`, {
+			headers: { Connection: "close" },
+			signal: AbortSignal.timeout(2_000),
+		});
+		if (!modelsRes.ok) return { ok: false };
+		const body = (await modelsRes.json()) as { data?: unknown };
+		if (!Array.isArray(body?.data)) return { ok: false };
+		const activeModels = body.data.filter(
+			(item): item is KapitsaModelInfo =>
+				typeof item === "object" && item !== null && (item as KapitsaModelInfo).active === true,
+		);
+		const matched = activeModels.find(
+			(item) => item.id === KAPITSA_MODEL_ID && item.owned_by === "nace",
+		);
+		const summary = activeModels.map((item) => item.id ?? "unknown").join(", ") || "none";
+		return { ok: true, model: matched ?? activeModels[0], summary };
+	} catch {
+		return { ok: false };
 	}
 }
 
-async function sha256OfFile(filePath: string): Promise<string> {
-	const data = await readFile(filePath);
-	return createHash("sha256").update(data).digest("hex");
+function isVerifiedKapitsaModel(probe: KapitsaProbe): boolean {
+	return (
+		probe.ok &&
+		probe.model?.active === true &&
+		probe.model.id === KAPITSA_MODEL_ID &&
+		probe.model.owned_by === "nace"
+	);
+}
+
+async function sha256OfFile(filePath: string, start = 0): Promise<string> {
+	const hash = createHash("sha256");
+	await new Promise<void>((resolvePromise, reject) => {
+		const stream = createReadStream(filePath, start > 0 ? { start } : undefined);
+		stream.on("data", (chunk) => hash.update(chunk));
+		stream.on("error", reject);
+		stream.on("end", () => resolvePromise());
+	});
+	return hash.digest("hex");
+}
+
+async function resolvePathSafe(targetPath: string): Promise<string> {
+	return realpath(targetPath).catch(() => resolve(targetPath));
+}
+
+async function modelDisplayMatchesDir(displayName: string | undefined, expectedDir: string): Promise<boolean> {
+	if (!displayName) return true;
+	return (await resolvePathSafe(displayName)) === (await resolvePathSafe(expectedDir));
+}
+
+async function downloadPinnedFile(options: {
+	url: string;
+	dest: string;
+	size: number;
+	sha256: string;
+	label: string;
+	cwd: string;
+	resume?: boolean;
+	onStatus?: StatusCallback;
+}): Promise<void> {
+	const { url, dest, size, sha256, label, cwd, resume = true, onStatus } = options;
+	const existing = await stat(dest).catch(() => undefined);
+	if (existing && existing.size === size) {
+		const stampFile = `${dest}.sha256`;
+		const stamped = await readJson<{ size?: number; mtimeMs?: number; sha256?: string }>(stampFile);
+		if (stamped?.size === existing.size && stamped.mtimeMs === existing.mtimeMs && stamped.sha256 === sha256) {
+			return;
+		}
+		if ((await sha256OfFile(dest)) === sha256) {
+			await writeJsonAtomic(stampFile, { size: existing.size, mtimeMs: existing.mtimeMs, sha256 });
+			return;
+		}
+		await removeFile(dest);
+		await removeFile(stampFile);
+	}
+
+	await mkdir(dirname(dest), { recursive: true });
+	const part = `${dest}.part`;
+	const partStat = await stat(part).catch(() => undefined);
+	if (partStat && partStat.size > size) await removeFile(part);
+
+	onStatus?.(`downloading ${label}`);
+	const curlArgs = ["-fL", "--retry", "3", ...(resume ? ["-C", "-"] : []), "-o", part, url];
+	await runLogged("/usr/bin/curl", curlArgs, cwd, `download ${label}`, {
+		onStatus,
+		progressPrefix: `downloading ${label}`,
+	});
+
+	const downloadedStat = await stat(part).catch(() => undefined);
+	if (!downloadedStat || downloadedStat.size !== size) {
+		await removeFile(part);
+		throw new Error(`${label} size mismatch: expected ${size} B, got ${downloadedStat?.size ?? 0} B`);
+	}
+	const digest = await sha256OfFile(part);
+	if (digest !== sha256) {
+		await removeFile(part);
+		throw new Error(`${label} SHA-256 mismatch: expected ${sha256}, got ${digest}`);
+	}
+	await rename(part, dest);
+	const finalStat = await stat(dest);
+	await writeJsonAtomic(`${dest}.sha256`, { size: finalStat.size, mtimeMs: finalStat.mtimeMs, sha256 });
+}
+
+function hfResolveUrl(repo: string, rev: string, filename: string): string {
+	return `https://huggingface.co/${repo}/resolve/${rev}/${filename}`;
 }
 
 async function resolveKapitsaBinary(onStatus?: StatusCallback): Promise<string> {
@@ -2554,20 +2875,350 @@ async function resolveKapitsaBinary(onStatus?: StatusCallback): Promise<string> 
 	return KAPITSA_BIN;
 }
 
-async function waitForKapitsaReady(child: ChildProcess): Promise<void> {
+async function ensureKapitsaDFlash(onStatus?: StatusCallback): Promise<string> {
+	await mkdir(KAPITSA_DFLASH_DIR, { recursive: true });
+	await downloadPinnedFile({
+		url: hfResolveUrl(KAPITSA_DFLASH_REPO, KAPITSA_DFLASH_REV, "config.json"),
+		dest: join(KAPITSA_DFLASH_DIR, "config.json"),
+		size: KAPITSA_DFLASH_CONFIG_SIZE,
+		sha256: KAPITSA_DFLASH_CONFIG_SHA256,
+		label: "Arete DFlash2 config",
+		cwd: KAPITSA_DFLASH_DIR,
+		resume: false,
+		onStatus,
+	});
+	await downloadPinnedFile({
+		url: hfResolveUrl(KAPITSA_DFLASH_REPO, KAPITSA_DFLASH_REV, "model.safetensors"),
+		dest: join(KAPITSA_DFLASH_DIR, "model.safetensors"),
+		size: KAPITSA_DFLASH_WEIGHTS_SIZE,
+		sha256: KAPITSA_DFLASH_WEIGHTS_SHA256,
+		label: "Arete DFlash2 drafter (3.85 GB)",
+		cwd: KAPITSA_DFLASH_DIR,
+		resume: true,
+		onStatus,
+	});
+	return KAPITSA_DFLASH_DIR;
+}
+
+type SafetensorHeaderEntry = {
+	dtype?: string;
+	shape?: number[];
+	data_offsets?: [number, number];
+};
+
+async function readSafetensorHeader(filePath: string): Promise<{ headerLen: number; entries: Record<string, SafetensorHeaderEntry> }> {
+	const handle = await openFile(filePath, "r");
+	try {
+		const lenBuf = Buffer.alloc(8);
+		const lenRead = await handle.read(lenBuf, 0, 8, 0);
+		if (lenRead.bytesRead !== 8) throw new Error(`Truncated safetensors header in ${filePath}`);
+		const headerLen = Number(lenBuf.readBigUInt64LE(0));
+		if (!Number.isSafeInteger(headerLen) || headerLen <= 2 || headerLen > 16 * 1024 * 1024) {
+			throw new Error(`Invalid safetensors header length ${headerLen} in ${filePath}`);
+		}
+		const hdrBuf = Buffer.alloc(headerLen);
+		const hdrRead = await handle.read(hdrBuf, 0, headerLen, 8);
+		if (hdrRead.bytesRead !== headerLen) throw new Error(`Truncated safetensors metadata in ${filePath}`);
+		const parsed = JSON.parse(hdrBuf.toString("utf8")) as Record<string, SafetensorHeaderEntry>;
+		return { headerLen, entries: parsed };
+	} finally {
+		await handle.close();
+	}
+}
+
+async function verifyExistingVisionSafetensors(visionPath: string): Promise<string[] | undefined> {
+	const info = await stat(visionPath).catch(() => undefined);
+	if (!info || info.size <= 8 + KAPITSA_VISION_PAYLOAD_BYTES) return undefined;
+	try {
+		const { headerLen, entries } = await readSafetensorHeader(visionPath);
+		if (info.size !== 8 + headerLen + KAPITSA_VISION_PAYLOAD_BYTES) return undefined;
+		const visualEntries = Object.entries(entries)
+			.filter(([key, val]) => key.startsWith("model.visual.") && Array.isArray(val?.data_offsets))
+			.sort((a, b) => (a[1].data_offsets![0] - b[1].data_offsets![0]) || a[0].localeCompare(b[0]));
+		if (visualEntries.length === 0) return undefined;
+		let expectedOffset = 0;
+		for (const [, val] of visualEntries) {
+			const [start, end] = val.data_offsets!;
+			if (start !== expectedOffset || end < start) return undefined;
+			expectedOffset = end;
+		}
+		if (expectedOffset !== KAPITSA_VISION_PAYLOAD_BYTES) return undefined;
+		const payloadOffset = 8 + headerLen;
+		const stampFile = `${visionPath}.sha256`;
+		const stamped = await readJson<{ size?: number; mtimeMs?: number; payloadSha256?: string }>(stampFile);
+		if (
+			stamped?.size !== info.size ||
+			stamped.mtimeMs !== info.mtimeMs ||
+			stamped.payloadSha256 !== KAPITSA_VISION_PAYLOAD_SHA256
+		) {
+			if ((await sha256OfFile(visionPath, payloadOffset)) !== KAPITSA_VISION_PAYLOAD_SHA256) return undefined;
+			await writeJsonAtomic(stampFile, {
+				size: info.size,
+				mtimeMs: info.mtimeMs,
+				payloadSha256: KAPITSA_VISION_PAYLOAD_SHA256,
+			});
+		}
+		return visualEntries.map(([key]) => key);
+	} catch {
+		return undefined;
+	}
+}
+
+async function ensureKapitsaVision(onStatus?: StatusCallback): Promise<{ dir: string; visualKeys: string[] }> {
+	await mkdir(KAPITSA_VISION_DIR, { recursive: true });
+	await downloadPinnedFile({
+		url: hfResolveUrl(KAPITSA_VISION_REPO, KAPITSA_VISION_REV, "preprocessor_config.json"),
+		dest: join(KAPITSA_VISION_DIR, "preprocessor_config.json"),
+		size: KAPITSA_VISION_PREPROC_SIZE,
+		sha256: KAPITSA_VISION_PREPROC_SHA256,
+		label: "Arete vision preprocessor",
+		cwd: KAPITSA_VISION_DIR,
+		resume: false,
+		onStatus,
+	});
+
+	const visionPath = join(KAPITSA_VISION_DIR, "vision.safetensors");
+	const existingKeys = await verifyExistingVisionSafetensors(visionPath);
+	if (existingKeys) return { dir: KAPITSA_VISION_DIR, visualKeys: existingKeys };
+
+	const shardUrl = hfResolveUrl(KAPITSA_VISION_REPO, KAPITSA_VISION_REV, KAPITSA_VISION_SHARD);
+	const headerFile = join(KAPITSA_VISION_DIR, "shard-header.bin");
+	const expectedHdrEnd = 8 + KAPITSA_VISION_HEADER_LEN - 1;
+	onStatus?.("reading Arete vision header");
+	await runLogged(
+		"/usr/bin/curl",
+		["-fL", "--retry", "3", "--range", `0-${expectedHdrEnd}`, "-o", headerFile, shardUrl],
+		KAPITSA_VISION_DIR,
+		"fetch Arete vision header",
+		{ onStatus },
+	);
+	const headerBytes = await stat(headerFile).catch(() => undefined);
+	if (!headerBytes || headerBytes.size !== 8 + KAPITSA_VISION_HEADER_LEN) {
+		await removeFile(headerFile);
+		throw new Error(`Unexpected Arete vision header size: ${headerBytes?.size ?? 0}`);
+	}
+	if ((await sha256OfFile(headerFile)) !== KAPITSA_VISION_HEADER_SHA256) {
+		await removeFile(headerFile);
+		throw new Error(`Arete vision header SHA-256 mismatch (expected ${KAPITSA_VISION_HEADER_SHA256})`);
+	}
+
+	const { headerLen, entries } = await readSafetensorHeader(headerFile);
+	if (headerLen !== KAPITSA_VISION_HEADER_LEN) {
+		await removeFile(headerFile);
+		throw new Error(`Unexpected Arete vision header length: ${headerLen}`);
+	}
+	const visualEntries = Object.entries(entries)
+		.filter(([key, val]) => key.startsWith("model.visual.") && Array.isArray(val?.data_offsets))
+		.sort((a, b) => (a[1].data_offsets![0] - b[1].data_offsets![0]) || a[0].localeCompare(b[0]));
+
+	let cursor = KAPITSA_VISION_PAYLOAD_OFFSET;
+	const rebasedHeader: Record<string, SafetensorHeaderEntry> = {};
+	for (const [key, val] of visualEntries) {
+		const [start, end] = val.data_offsets!;
+		if (start !== cursor || end < start) {
+			throw new Error(`Arete vision tensor ${key} is not contiguous at ${cursor} (got [${start}, ${end}))`);
+		}
+		cursor = end;
+		rebasedHeader[key] = {
+			...val,
+			data_offsets: [start - KAPITSA_VISION_PAYLOAD_OFFSET, end - KAPITSA_VISION_PAYLOAD_OFFSET],
+		};
+	}
+	if (cursor !== KAPITSA_VISION_PAYLOAD_END) {
+		throw new Error(`Arete vision span mismatch: ended at ${cursor}, expected ${KAPITSA_VISION_PAYLOAD_END}`);
+	}
+
+	const absStart = 8 + headerLen + KAPITSA_VISION_PAYLOAD_OFFSET;
+	const absEnd = 8 + headerLen + KAPITSA_VISION_PAYLOAD_END - 1;
+	const payloadPart = join(KAPITSA_VISION_DIR, "vision.payload.part");
+	let have = (await stat(payloadPart).catch(() => undefined))?.size ?? 0;
+	if (have > KAPITSA_VISION_PAYLOAD_BYTES) {
+		await removeFile(payloadPart);
+		have = 0;
+	}
+	if (have < KAPITSA_VISION_PAYLOAD_BYTES) {
+		onStatus?.("downloading Arete vision encoder (921 MB)");
+		if (have === 0) {
+			await runLogged(
+				"/usr/bin/curl",
+				["-fL", "--retry", "3", "--range", `${absStart}-${absEnd}`, "-o", payloadPart, shardUrl],
+				KAPITSA_VISION_DIR,
+				"download Arete vision payload",
+				{ onStatus, progressPrefix: "downloading Arete vision encoder" },
+			);
+		} else {
+			// curl rejects -C - paired with --range; fetch the remaining suffix cleanly and append.
+			const resumeChunk = join(KAPITSA_VISION_DIR, "vision.payload.resume");
+			await removeFile(resumeChunk);
+			await runLogged(
+				"/usr/bin/curl",
+				["-fL", "--retry", "3", "--range", `${absStart + have}-${absEnd}`, "-o", resumeChunk, shardUrl],
+				KAPITSA_VISION_DIR,
+				"resume Arete vision payload",
+				{ onStatus, progressPrefix: "downloading Arete vision encoder" },
+			);
+			await pipeline(createReadStream(resumeChunk), createWriteStream(payloadPart, { flags: "a" }));
+			await removeFile(resumeChunk);
+		}
+	}
+
+	const payloadStat = await stat(payloadPart).catch(() => undefined);
+	if (!payloadStat || payloadStat.size !== KAPITSA_VISION_PAYLOAD_BYTES) {
+		await removeFile(payloadPart);
+		throw new Error(`Arete vision payload size mismatch: expected ${KAPITSA_VISION_PAYLOAD_BYTES}, got ${payloadStat?.size ?? 0}`);
+	}
+	if ((await sha256OfFile(payloadPart)) !== KAPITSA_VISION_PAYLOAD_SHA256) {
+		await removeFile(payloadPart);
+		throw new Error(`Arete vision payload SHA-256 mismatch (expected ${KAPITSA_VISION_PAYLOAD_SHA256})`);
+	}
+
+	const rawJson = Buffer.from(JSON.stringify(rebasedHeader), "utf8");
+	const pad = (8 - (rawJson.length % 8)) % 8;
+	const paddedHeader = Buffer.concat([rawJson, Buffer.alloc(pad, 0x20)]);
+	const lenPrefix = Buffer.alloc(8);
+	lenPrefix.writeBigUInt64LE(BigInt(paddedHeader.length), 0);
+
+	const visionPart = join(KAPITSA_VISION_DIR, "vision.safetensors.part");
+	await removeFile(visionPart);
+	await writeFile(visionPart, Buffer.concat([lenPrefix, paddedHeader]));
+	await pipeline(createReadStream(payloadPart), createWriteStream(visionPart, { flags: "a" }));
+	await rename(visionPart, visionPath);
+	await removeFile(payloadPart);
+	await removeFile(headerFile);
+
+	const finalStat = await stat(visionPath);
+	await writeJsonAtomic(`${visionPath}.sha256`, {
+		size: finalStat.size,
+		mtimeMs: finalStat.mtimeMs,
+		payloadSha256: KAPITSA_VISION_PAYLOAD_SHA256,
+	});
+	return { dir: KAPITSA_VISION_DIR, visualKeys: visualEntries.map(([key]) => key) };
+}
+
+function kapitsaBaseModelDir(): string {
+	return join(KAPITSA_HOME, "models", `${KAPITSA_MODEL_REPO.replace(/\//g, "--")}@${KAPITSA_MODEL_REV}`);
+}
+
+async function isBaseModelComplete(baseDir: string): Promise<boolean> {
+	const manifest = await readJson<{
+		commit?: string;
+		completed_at?: string;
+		files?: Array<{ path?: string; size?: number }>;
+	}>(join(baseDir, ".kapitsa", "manifest.json"));
+	if (!manifest || manifest.commit !== KAPITSA_MODEL_REV || !manifest.completed_at || !Array.isArray(manifest.files) || manifest.files.length === 0) {
+		return false;
+	}
+	for (const entry of manifest.files) {
+		if (!entry.path || typeof entry.size !== "number") return false;
+		const info = await stat(join(baseDir, entry.path)).catch(() => undefined);
+		if (!info || info.size !== entry.size) return false;
+	}
+	return true;
+}
+
+async function ensureKapitsaBaseModel(bin: string, onStatus?: StatusCallback): Promise<string> {
+	const baseDir = kapitsaBaseModelDir();
+	if (await isBaseModelComplete(baseDir)) return baseDir;
+	await mkdir(KAPITSA_HOME, { recursive: true });
+	onStatus?.("downloading Arete-27B-pi weights (15.15 GB)");
+	await runLogged(bin, ["pull", kapitsaModelSpec()], KAPITSA_DIR, "pull Arete-27B-pi", {
+		onStatus,
+		progressPrefix: "downloading Arete-27B-pi",
+		env: { ...process.env, KAPITSA_HOME, KAPITSA_NO_PROMPT: "1", NO_COLOR: "1" },
+	});
+	if (!(await isBaseModelComplete(baseDir))) {
+		throw new Error(`Kapitsa finished pulling ${kapitsaModelSpec()}, but model files are incomplete in ${baseDir}`);
+	}
+	return baseDir;
+}
+
+async function ensureSymlinkTarget(target: string, linkPath: string): Promise<void> {
+	const resolvedTarget = resolve(target);
+	const current = await readlink(linkPath).catch(() => undefined);
+	if (current && resolve(current) === resolvedTarget) return;
+	await rm(linkPath, { recursive: true, force: true });
+	await symlink(resolvedTarget, linkPath);
+}
+
+async function writeTextIfChanged(filePath: string, nextContent: string): Promise<void> {
+	const current = await readFile(filePath, "utf8").catch(() => undefined);
+	if (current === nextContent) return;
+	await rm(filePath, { recursive: true, force: true });
+	const tmp = `${filePath}.${process.pid}.${writeSeq++}.tmp`;
+	await writeFile(tmp, nextContent, "utf8");
+	await rename(tmp, filePath);
+}
+
+async function ensureKapitsaOverlayModel(baseDir: string, visionDir: string, visualKeys: string[]): Promise<string> {
+	await mkdir(KAPITSA_OVERLAY_DIR, { recursive: true });
+	const expectedEntries = new Set<string>(["config.json", "model.safetensors.index.json", "vision.safetensors", "preprocessor_config.json"]);
+
+	for (const entry of await readdir(baseDir)) {
+		if (entry === ".kapitsa" || entry === "config.json" || entry === "model.safetensors.index.json") continue;
+		expectedEntries.add(entry);
+		await ensureSymlinkTarget(join(baseDir, entry), join(KAPITSA_OVERLAY_DIR, entry));
+	}
+	await ensureSymlinkTarget(join(visionDir, "vision.safetensors"), join(KAPITSA_OVERLAY_DIR, "vision.safetensors"));
+	await ensureSymlinkTarget(join(visionDir, "preprocessor_config.json"), join(KAPITSA_OVERLAY_DIR, "preprocessor_config.json"));
+
+	for (const existing of await readdir(KAPITSA_OVERLAY_DIR)) {
+		if (!expectedEntries.has(existing)) {
+			await rm(join(KAPITSA_OVERLAY_DIR, existing), { recursive: true, force: true });
+		}
+	}
+
+	const baseCfg = JSON.parse(await readFile(join(baseDir, "config.json"), "utf8")) as Record<string, unknown>;
+	baseCfg.vision_config = KAPITSA_VISION_CONFIG;
+	await writeTextIfChanged(join(KAPITSA_OVERLAY_DIR, "config.json"), `${JSON.stringify(baseCfg, null, 4)}\n`);
+
+	const baseIndex = JSON.parse(await readFile(join(baseDir, "model.safetensors.index.json"), "utf8")) as {
+		metadata?: Record<string, unknown>;
+		weight_map?: Record<string, string>;
+	};
+	const weightMap: Record<string, string> = { ...(baseIndex.weight_map ?? {}) };
+	for (const key of visualKeys) weightMap[key] = "vision.safetensors";
+	await writeTextIfChanged(
+		join(KAPITSA_OVERLAY_DIR, "model.safetensors.index.json"),
+		`${JSON.stringify({ ...baseIndex, weight_map: weightMap }, null, 2)}\n`,
+	);
+
+	return KAPITSA_OVERLAY_DIR;
+}
+
+async function waitForKapitsaReady(child: ChildProcess, logOffset: number): Promise<void> {
 	const deadline = Date.now() + READY_TIMEOUT_MS;
 	while (Date.now() < deadline) {
-		if (await kapitsaHealthOk()) return;
 		if (child.exitCode !== null || child.signalCode !== null) {
 			throw new Error(`kapitsa serve exited before it was ready; see ${KAPITSA_LOG_FILE}`);
 		}
 		if (runtimeDisposed || shuttingDown) throw new Error("kapitsa startup cancelled");
+		const probe = await probeKapitsaEndpoint();
+		if (isVerifiedKapitsaModel(probe)) {
+			const raw = await readFile(KAPITSA_LOG_FILE).catch(() => Buffer.alloc(0));
+			const logSlice = raw.subarray(logOffset).toString("utf8");
+			if (logSlice.includes("engine ready:")) {
+				if (/DFlash2:[^\n]*(?:left out:|does not fit|no drafter found)/i.test(logSlice)) {
+					await stopOwnedKapitsa();
+					throw new Error(`Kapitsa started without DFlash2 speculative decoding; see ${KAPITSA_LOG_FILE}`);
+				}
+				if (!/DFlash2:[^\n]*allocated at load|KFlash \(DFlash2\)/.test(logSlice)) {
+					await stopOwnedKapitsa();
+					throw new Error(`Kapitsa startup log did not confirm DFlash2 drafter load; see ${KAPITSA_LOG_FILE}`);
+				}
+				if (!/engine ready:[^\n]*images on/.test(logSlice)) {
+					await stopOwnedKapitsa();
+					throw new Error(`Kapitsa startup log did not confirm Qwen3.5 ViT image encoder; see ${KAPITSA_LOG_FILE}`);
+				}
+				return;
+			}
+		}
 		await sleep(LOG_POLL_MS);
 	}
+	await stopOwnedKapitsa();
 	throw new Error(`kapitsa serve was not ready after ${Math.round(READY_TIMEOUT_MS / 1000)}s; see ${KAPITSA_LOG_FILE}`);
 }
 
-async function startKapitsaServer(bin: string, onStatus?: StatusCallback): Promise<void> {
+async function startKapitsaServer(bin: string, modelDir: string, dflashDir: string, onStatus?: StatusCallback): Promise<void> {
 	await mkdir(KAPITSA_HOME, { recursive: true });
 	const env: NodeJS.ProcessEnv = {
 		...process.env,
@@ -2575,8 +3226,9 @@ async function startKapitsaServer(bin: string, onStatus?: StatusCallback): Promi
 		KAPITSA_NO_PROMPT: "1",
 		NO_COLOR: "1",
 	};
-	const modelSpec = kapitsaModelSpec();
-	onStatus?.(`starting Kapitsa (${KAPITSA_MODEL_ID})`);
+	const contextSize = kapitsaDefaultContext();
+	onStatus?.(`starting Kapitsa (${KAPITSA_MODEL_ID}, ${(contextSize / 1024).toFixed(0)}K ctx)`);
+	const logOffset = (await stat(KAPITSA_LOG_FILE).catch(() => undefined))?.size ?? 0;
 	const logFd = openSync(KAPITSA_LOG_FILE, "a");
 	let child: ChildProcess;
 	try {
@@ -2585,7 +3237,7 @@ async function startKapitsaServer(bin: string, onStatus?: StatusCallback): Promi
 			[
 				"serve",
 				"--model",
-				modelSpec,
+				modelDir,
 				"--model-id",
 				KAPITSA_MODEL_ID,
 				"--private",
@@ -2595,11 +3247,11 @@ async function startKapitsaServer(bin: string, onStatus?: StatusCallback): Promi
 				"--port",
 				String(KAPITSA_PORT),
 				"--context",
-				String(KAPITSA_CONTEXT),
+				String(contextSize),
 				"--slots",
 				"1",
 				"--dflash",
-				"auto",
+				dflashDir,
 				"--profile",
 				"fast",
 				"--disk-cache",
@@ -2613,12 +3265,17 @@ async function startKapitsaServer(bin: string, onStatus?: StatusCallback): Promi
 		closeSync(logFd);
 	}
 	child.unref();
-	await recordStartedServer(KAPITSA_STATE_FILE, child);
-	await waitForKapitsaReady(child);
+	await recordStartedServer<KapitsaServerState>(KAPITSA_STATE_FILE, child, {
+		version: KAPITSA_VERSION,
+		modelDir,
+		dflashDir,
+		context: contextSize,
+	});
+	await waitForKapitsaReady(child, logOffset);
 }
 
 async function stopOwnedKapitsa(): Promise<void> {
-	const state = await ownedServer(KAPITSA_STATE_FILE);
+	const state = await ownedServer<KapitsaServerState>(KAPITSA_STATE_FILE);
 	if (state) {
 		try {
 			process.kill(state.pid, "SIGTERM");
@@ -2627,21 +3284,186 @@ async function stopOwnedKapitsa(): Promise<void> {
 		while (Date.now() < deadline && isPidAlive(state.pid)) {
 			await sleep(200);
 		}
+		if (isPidAlive(state.pid)) {
+			try {
+				process.kill(state.pid, "SIGKILL");
+			} catch {}
+		}
 	}
 	await removeFile(KAPITSA_STATE_FILE);
+}
+
+async function makeRoomForDs4(onStatus?: StatusCallback): Promise<void> {
+	if (soldMemoryGb() >= 192) return;
+	const state = await ownedServer<KapitsaServerState>(KAPITSA_STATE_FILE);
+	const listeningPids = await findListeningPidsOnPort(KAPITSA_PORT);
+	const kapitsaPid = await anyListeningKapitsaPid(listeningPids);
+	if (!state && !kapitsaPid) return;
+
+	const otherLeases = await otherLiveLeases(KAPITSA_CLIENT_DIR);
+	if (otherLeases > 0) {
+		throw new Error(
+			"Arete-27B-pi (Kapitsa) is running in another pi session and keeps ~19 GB resident, so DeepSeek V4.1 (~107 GiB) would not fit beside it. Close the other pi windows using kapitsa/arete-27b-pi, then try again.",
+		);
+	}
+	if (state && kapitsaPid && state.pid !== kapitsaPid) {
+		throw new Error(
+			`An external Kapitsa server (pid ${kapitsaPid}) is running on ${KAPITSA_HOST}:${KAPITSA_PORT}, so DeepSeek V4.1 (~107 GiB) would not fit beside it. Stop that Kapitsa process, then try again.`,
+		);
+	}
+	if (!state && kapitsaPid) {
+		throw new Error(
+			`An external Kapitsa server (pid ${kapitsaPid}) is running on ${KAPITSA_HOST}:${KAPITSA_PORT}, so DeepSeek V4.1 (~107 GiB) would not fit beside it. Stop that Kapitsa process, then try again.`,
+		);
+	}
+	if (state && (!kapitsaPid || state.pid === kapitsaPid)) {
+		onStatus?.("stopping idle Kapitsa server before DeepSeek V4.1");
+		await removeFile(KAPITSA_LEASE_FILE);
+		kapitsaLeaseHeld = false;
+		await stopOwnedKapitsa();
+	}
+}
+
+async function makeRoomForKapitsa(onStatus?: StatusCallback): Promise<void> {
+	if (soldMemoryGb() >= 192) return;
+	// Lock order invariant: withKamiLock is already held; withLock is acquired inner.
+	await withLock(async () => {
+		const activeAgent = await readActiveAgentState();
+		if (activeAgent) {
+			throw new Error(
+				`ds4-agent is running in pi process ${activeAgent.pid} (~107 GiB resident), so Arete-27B-pi would not fit beside it. Exit ds4-agent, then try again.`,
+			);
+		}
+		await pruneLeases();
+		const ownStart = await getOwnProcessStart();
+		const otherLeases = (await readActiveLeases()).filter(
+			(lease) => lease.pid !== process.pid || lease.processStart !== ownStart,
+		);
+		const state = await readState();
+		const statePid = state?.pid && isPidAlive(state.pid) && (await looksLikeDs4Server(state.pid)) ? state.pid : undefined;
+		const listeningPid = await findListeningDs4ServerPid();
+		const serverPid = statePid ?? listeningPid;
+		if (!serverPid) {
+			if (state?.pid) await clearState();
+			return;
+		}
+		if (otherLeases.length > 0) {
+			throw new Error(
+				"ds4-server is in use by another pi session, and DeepSeek V4.1 keeps about 107 GiB resident, so Arete-27B-pi would not fit beside it. Quit the other pi windows using ds4/deepseek-v4-flash, then try again.",
+			);
+		}
+		if (listeningPid && (!statePid || listeningPid !== statePid)) {
+			throw new Error(
+				`An external ds4-server (pid ${listeningPid}) is running on ${API_BASE_URL}, and DeepSeek V4.1 keeps about 107 GiB resident, so Arete-27B-pi would not fit beside it. Stop that ds4-server, then try again.`,
+			);
+		}
+		if (await serverHasClients(serverPid)) {
+			throw new Error(`ds4-server pid ${serverPid} still has active HTTP clients; try again once those requests finish.`);
+		}
+		await stopOwnedDs4ServerLocked(serverPid, state, "stopping idle ds4-server for Arete-27B-pi", onStatus);
+	}, LOCK_TIMEOUT_MS);
+}
+
+async function kapitsaSessionHealthy(): Promise<boolean> {
+	const probe = await probeKapitsaEndpoint();
+	if (!isVerifiedKapitsaModel(probe)) return false;
+	if (kapitsaUsingExternal) return KAPITSA_ALLOW_EXTERNAL;
+	if (!kapitsaLeaseHeld) return false;
+	const state = await ownedServer<KapitsaServerState>(KAPITSA_STATE_FILE);
+	if (!state) return false;
+	const listening = await findListeningPidsOnPort(KAPITSA_PORT);
+	return listening.includes(state.pid) && (await looksLikeKapitsaServer(state.pid));
 }
 
 async function ensureKapitsaReady(onStatus?: StatusCallback): Promise<void> {
 	const problem = KAPITSA_UNPINNED ? undefined : kapitsaHardwareProblem();
 	if (problem) throw new Error(problem);
+
 	await withKamiLock(async () => {
-		const bin = await resolveKapitsaBinary(onStatus);
-		if (!(await kapitsaHealthOk())) {
-			await makeRoomForKapitsa();
-			await startKapitsaServer(bin, onStatus);
+		const state = await ownedServer<KapitsaServerState>(KAPITSA_STATE_FILE);
+		const listeningPids = await findListeningPidsOnPort(KAPITSA_PORT);
+		const probe = listeningPids.length > 0 || !state ? await probeKapitsaEndpoint() : { ok: false };
+
+		// Explicit external opt-in: validate endpoint serves arete-27b-pi via Kapitsa and never own/stop it.
+		if (KAPITSA_ALLOW_EXTERNAL) {
+			const isManagedState = !!(state && listeningPids.includes(state.pid) && (await looksLikeKapitsaServer(state.pid)));
+			if (!isManagedState) {
+				if (listeningPids.length === 0 && !probe.ok) {
+					throw new Error(
+						`PI_KAMI_KAPITSA_EXTERNAL=1 is set, but nothing is reachable on http://${KAPITSA_HOST}:${KAPITSA_PORT}. ` +
+							`Start your external Kapitsa server with \`--model-id ${KAPITSA_MODEL_ID} --host ${KAPITSA_HOST} --port ${KAPITSA_PORT}\`, or unset PI_KAMI_KAPITSA_EXTERNAL.`,
+					);
+				}
+				if (!isVerifiedKapitsaModel(probe)) {
+					throw new Error(
+						`PI_KAMI_KAPITSA_EXTERNAL=1 is set, but http://${KAPITSA_HOST}:${KAPITSA_PORT}/v1/models does not report an active Kapitsa model with id "${KAPITSA_MODEL_ID}" (found ${probe.summary ?? "none"}).`,
+					);
+				}
+				kapitsaUsingExternal = true;
+				kapitsaLeaseHeld = false;
+				return;
+			}
 		}
+
+		// Refuse any unowned / unverified listener on port 11505 when PI_KAMI_KAPITSA_EXTERNAL is unset.
+		if (!state && (listeningPids.length > 0 || probe.ok)) {
+			const pidNote = listeningPids.length > 0 ? ` (pid ${listeningPids.join(", ")})` : "";
+			if (isVerifiedKapitsaModel(probe) || (await anyListeningKapitsaPid(listeningPids))) {
+				throw new Error(
+					`An unowned Kapitsa server is already listening on http://${KAPITSA_HOST}:${KAPITSA_PORT}${pidNote}${probe.model?.id ? ` serving "${probe.model.id}"` : ""}. ` +
+						`Stop it, or set PI_KAMI_KAPITSA_EXTERNAL=1 to intentionally reuse an external ${KAPITSA_MODEL_ID} server.`,
+				);
+			}
+			throw new Error(
+				`Port ${KAPITSA_HOST}:${KAPITSA_PORT} is already in use${pidNote}, and it is not a verified pi-kami Kapitsa instance. ` +
+					`Stop it with \`lsof -nP -iTCP:${KAPITSA_PORT} -sTCP:LISTEN\`, then retry.`,
+			);
+		}
+
+		const bin = await resolveKapitsaBinary(onStatus);
+		const dflashDir = await ensureKapitsaDFlash(onStatus);
+		const baseDir = await ensureKapitsaBaseModel(bin, onStatus);
+		const { dir: visionDir, visualKeys } = await ensureKapitsaVision(onStatus);
+		const overlayDir = await ensureKapitsaOverlayModel(baseDir, visionDir, visualKeys);
+
+		if (state) {
+			const expectedContext = kapitsaDefaultContext();
+			const matchesOwned =
+				listeningPids.includes(state.pid) &&
+				(await looksLikeKapitsaServer(state.pid)) &&
+				isVerifiedKapitsaModel(probe) &&
+				state.version === KAPITSA_VERSION &&
+				state.dflashDir === dflashDir &&
+				state.modelDir === overlayDir &&
+				state.context === expectedContext &&
+				(await modelDisplayMatchesDir(probe.model?.display_name, overlayDir));
+			if (matchesOwned) {
+				await writeEngineLease(KAPITSA_LEASE_FILE);
+				kapitsaLeaseHeld = true;
+				kapitsaUsingExternal = false;
+				return;
+			}
+			const otherLeases = await otherLiveLeases(KAPITSA_CLIENT_DIR);
+			if (otherLeases > 0) {
+				throw new Error(
+					`Existing Kapitsa server pid ${state.pid} is out of date or serving a different configuration while ${otherLeases} other pi session(s) still hold a lease. Quit those sessions and retry.`,
+				);
+			}
+			onStatus?.("restarting outdated Kapitsa server");
+			await stopOwnedKapitsa();
+			const remainingPids = await findListeningPidsOnPort(KAPITSA_PORT);
+			if (remainingPids.length > 0) {
+				throw new Error(
+					`Port ${KAPITSA_HOST}:${KAPITSA_PORT} is still in use (pid ${remainingPids.join(", ")}) after stopping outdated Kapitsa pid ${state.pid}. Stop it with \`lsof -nP -iTCP:${KAPITSA_PORT} -sTCP:LISTEN\`, then retry.`,
+				);
+			}
+		}
+
+		await makeRoomForKapitsa(onStatus);
+		await startKapitsaServer(bin, overlayDir, dflashDir, onStatus);
 		await writeEngineLease(KAPITSA_LEASE_FILE);
 		kapitsaLeaseHeld = true;
+		kapitsaUsingExternal = false;
 	});
 }
 
@@ -2651,7 +3473,11 @@ function kapitsaPayload(payload: unknown): unknown | undefined {
 }
 
 async function releaseKapitsa(): Promise<void> {
-	if (!kapitsaLeaseHeld) return;
+	if (!kapitsaLeaseHeld || kapitsaUsingExternal) {
+		kapitsaLeaseHeld = false;
+		kapitsaUsingExternal = false;
+		return;
+	}
 	kapitsaLeaseHeld = false;
 	await withKamiLock(async () => {
 		await removeFile(KAPITSA_LEASE_FILE);
@@ -2660,7 +3486,7 @@ async function releaseKapitsa(): Promise<void> {
 	}, false);
 }
 
-// Suggest the default 24 GB+ Arete-27B-pi tier when a smaller Mac tries the 128 GB ds4 tier.
+// Suggest the default 32 GB+ Arete-27B-pi tier when a smaller Mac tries the 128 GB ds4 tier.
 function smallMacAlternative(): string {
 	if (!kapitsaHardwareProblem()) return "Use the default kapitsa/arete-27b-pi model to run Arete-27B-pi through Kapitsa instead, or use";
 	return "";
@@ -2668,11 +3494,23 @@ function smallMacAlternative(): string {
 
 function registerKapitsaProvider(pi: ExtensionAPI): void {
 	if (process.platform !== "darwin" || (!KAPITSA_UNPINNED && kapitsaHardwareProblem())) return;
+	const contextWindow = kapitsaDefaultContext();
 	pi.registerProvider(KAPITSA_PROVIDER_ID, {
 		name: "Arete-27B-pi (Kapitsa local)",
 		baseUrl: KAPITSA_BASE_URL,
 		api: "openai-completions",
 		apiKey: "local",
+		streamSimple: (async (model: any, context: any, options?: any) => {
+			if (kapitsaPendingStartupError) {
+				const err = kapitsaPendingStartupError;
+				kapitsaPendingStartupError = undefined;
+				throw err;
+			}
+			if (!(await kapitsaSessionHealthy())) {
+				await ensureKapitsaReady();
+			}
+			return delegatePiStreamSimple(model, context, options);
+		}) as any,
 		models: [
 			{
 				id: KAPITSA_MODEL_ID,
@@ -2686,8 +3524,8 @@ function registerKapitsaProvider(pi: ExtensionAPI): void {
 					xhigh: "xhigh",
 					max: null,
 				},
-				input: ["text"],
-				contextWindow: KAPITSA_CONTEXT,
+				input: ["text", "image"],
+				contextWindow,
 				maxTokens: KAPITSA_MAX_TOKENS,
 				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 				compat: {
@@ -2730,30 +3568,71 @@ export default function (pi: ExtensionAPI) {
 	shuttingDown = false;
 	leaseStartedAt = Date.now();
 	leaseActive = false;
-	watchdogStarted = false;
+	watchdogPid = undefined;
+	legacyWatchdogsCleaned = false;
+	kapitsaLeaseHeld = false;
+	kapitsaUsingExternal = false;
+	ds4PendingStartupError = undefined;
+	kapitsaPendingStartupError = undefined;
 	startupPromise = undefined;
 	activeSetupChild = undefined;
 	resolvedRuntimeDir = undefined;
 
-	// Register Arete-27B-pi (Kapitsa, 24 GB+ Apple Silicon) first as the default tier,
+	// Register Arete-27B-pi (Kapitsa, 32 GB+ Apple Silicon / macOS 14.0+) first as the default tier,
 	// keeping DeepSeek V4.1 Flash (ds4, 128 GB Apple Silicon) intact as the heavy tier.
 	registerKapitsaProvider(pi);
 	registerDs4Provider(pi);
 	registerDs4Command(pi);
 	registerDs4AgentCommand(pi);
 
+	const runDs4StartupWithNotify = async (notifyUi: (message: string, level: "info" | "error") => void) => {
+		const alreadyReady = await checkHttpReady();
+		let lastNotification: string | undefined;
+		const notifyStatus: StatusCallback | undefined = alreadyReady
+			? undefined
+			: (message) => {
+					if (!message || message === lastNotification) return;
+					if (/^ds4-server starting \(\d+s\)$/.test(message)) return;
+					lastNotification = message;
+					notifyUi(message, "info");
+				};
+
+		try {
+			notifyStatus?.("preparing ds4-server");
+			await ensureServerManaged(notifyStatus);
+			if (!alreadyReady) notifyUi("ds4-server ready", "info");
+		} catch (error) {
+			notifyUi(`ds4-server startup failed: ${describeError(error)}`, "error");
+			throw error;
+		}
+	};
+
 	pi.on("before_agent_start", async (_event, ctx) => {
 		const notify = (message: string | undefined) => {
 			if (message) ctx.ui.notify(message, "info");
 		};
 		if (isKapitsaModel(ctx.model)) {
-			if (kapitsaLeaseHeld && (await kapitsaHealthOk())) return;
+			kapitsaPendingStartupError = undefined;
+			if (await kapitsaSessionHealthy()) return;
 			try {
 				await ensureKapitsaReady(notify);
 				ctx.ui.notify("Arete-27B-pi ready", "info");
 			} catch (error) {
-				ctx.ui.notify(`Arete-27B-pi startup failed: ${describeError(error)}`, "error");
-				throw error;
+				const err = error instanceof Error ? error : new Error(describeError(error));
+				kapitsaPendingStartupError = err;
+				ctx.ui.notify(`Arete-27B-pi startup failed: ${describeError(err)}`, "error");
+				throw err;
+			}
+			return;
+		}
+		if (ctx.model?.provider === PROVIDER_ID && ctx.model?.id === MODEL_ID) {
+			ds4PendingStartupError = undefined;
+			try {
+				await runDs4StartupWithNotify((msg, level) => ctx.ui.notify(msg, level));
+			} catch (error) {
+				const err = error instanceof Error ? error : new Error(describeError(error));
+				ds4PendingStartupError = err;
+				throw err;
 			}
 		}
 	});
@@ -2765,27 +3644,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("before_provider_request", async (event, ctx) => {
 		if (ctx.model?.provider !== PROVIDER_ID || ctx.model?.id !== MODEL_ID) return;
 		const seededPayload = withReproducibleSeed(event.payload);
-
-		const alreadyReady = await checkHttpReady();
-		let lastNotification: string | undefined;
-		const notifyStatus: StatusCallback | undefined = alreadyReady
-			? undefined
-			: (message) => {
-					if (!message || message === lastNotification) return;
-					if (/^ds4-server starting \(\d+s\)$/.test(message)) return;
-					lastNotification = message;
-					ctx.ui.notify(message, "info");
-				};
-
-		try {
-			notifyStatus?.("preparing ds4-server");
-			await ensureServerManaged(notifyStatus);
-			if (!alreadyReady) ctx.ui.notify("ds4-server ready", "info");
-		} catch (error) {
-			ctx.ui.notify(`ds4-server startup failed: ${describeError(error)}`, "error");
-			throw error;
-		}
-
+		await runDs4StartupWithNotify((msg, level) => ctx.ui.notify(msg, level));
 		return seededPayload;
 	});
 
