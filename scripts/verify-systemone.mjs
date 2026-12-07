@@ -352,6 +352,67 @@ try {
 		},
 	});
 	assert.deepEqual(minCommands.sort(), ["kami-decide", "kami-extract"]);
+
+	// 4g. Cancellation before and during ensureReady() wait
+	{
+		let ensureReadyCalls = 0;
+		const preAborted = new AbortController();
+		preAborted.abort();
+		const decPre = await sys1.runKamiDecide(
+			{ state: "hi", questions: { paid: { type: "noul", instructions: "Paid?" } } },
+			{
+				env: {},
+				signal: preAborted.signal,
+				ensureReady: async () => {
+					ensureReadyCalls += 1;
+				},
+			},
+		);
+		assert.equal(decPre.isError, true);
+		assert.equal(decPre.details.kind, "aborted");
+
+		const extPre = await sys1.runKamiExtract(
+			{ state: "hi", fields: { due: { type: "date", instructions: "Due date" } } },
+			{
+				env: {},
+				signal: preAborted.signal,
+				ensureReady: async () => {
+					ensureReadyCalls += 1;
+				},
+			},
+		);
+		assert.equal(extPre.isError, true);
+		assert.equal(extPre.details.kind, "aborted");
+		assert.equal(ensureReadyCalls, 0, "pre-aborted call must return before calling ensureReady");
+
+		let settleShared;
+		const sharedStartup = new Promise((_resolve, reject) => {
+			settleShared = reject;
+		});
+		const acDec = new AbortController();
+		const pendingDec = sys1.runKamiDecide(
+			{ state: "hi", questions: { paid: { type: "noul", instructions: "Paid?" } } },
+			{ env: {}, signal: acDec.signal, ensureReady: () => sharedStartup },
+		);
+		acDec.abort();
+		const resDec = await pendingDec;
+		assert.equal(resDec.isError, true);
+		assert.equal(resDec.details.kind, "aborted");
+
+		const acExt = new AbortController();
+		const pendingExt = sys1.runKamiExtract(
+			{ state: "hi", fields: { due: { type: "date", instructions: "Due date" } } },
+			{ env: {}, signal: acExt.signal, ensureReady: () => sharedStartup },
+		);
+		acExt.abort();
+		const resExt = await pendingExt;
+		assert.equal(resExt.isError, true);
+		assert.equal(resExt.details.kind, "aborted");
+
+		// Reject shared startup later without triggering an unhandled rejection
+		settleShared(new Error("shared startup failed later"));
+		await new Promise((r) => setTimeout(r, 10));
+	}
 } finally {
 	await Promise.all([patchedMock.close(), unpatchedSplashMock.close()]);
 }

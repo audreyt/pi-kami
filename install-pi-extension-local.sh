@@ -49,7 +49,9 @@ if [ -L "$EXTENSION_LINK" ]; then
     fi
 elif [ -e "$EXTENSION_LINK" ]; then
     if [ "$FORCE" -eq 1 ]; then
-        ext_backup="$EXTENSION_LINK.backup.$(date +%Y%m%d%H%M%S)"
+        backup_dir="$PI_AGENT_DIR/extensions-backups"
+        mkdir -p "$backup_dir"
+        ext_backup="$backup_dir/pi-kami.backup.$(date +%Y%m%d%H%M%S)"
         if [ -e "$ext_backup" ] || [ -L "$ext_backup" ]; then
             ext_backup="$ext_backup.$$"
         fi

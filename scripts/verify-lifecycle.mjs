@@ -40,9 +40,14 @@ async function freePort() {
 }
 
 async function runCmd(cmd, args, env = {}) {
+	const cleanEnv = { ...process.env };
+	delete cleanEnv.PI_CODING_AGENT_DIR;
+	for (const key of Object.keys(cleanEnv)) {
+		if (/^(?:PI_KAMI_|DS4_)/.test(key)) delete cleanEnv[key];
+	}
 	const child = Bun.spawn([cmd, ...args], {
 		cwd: root,
-		env: { ...process.env, ...env },
+		env: { ...cleanEnv, ...env },
 		stdout: "pipe",
 		stderr: "pipe",
 	});
@@ -89,12 +94,16 @@ async function testLocalInstaller() {
 		res = await runCmd(installScript, [], { HOME: home });
 		assert.notEqual(res.status, 0, "real directory must fail without --force");
 
-		// With --force -> backs up real directory and links checkout
+		// With --force -> backs up real directory outside extensions/ and links checkout
 		res = await runCmd(installScript, ["--force"], { HOME: home });
 		assert.equal(res.status, 0, res.stderr);
 		assert.equal((await lstat(linkPath)).isSymbolicLink(), true);
-		const entries = await readdir(join(home, ".pi", "agent", "extensions"));
-		assert.ok(entries.some((e) => e.startsWith("pi-kami.backup.")), "expected backup directory");
+		assert.deepEqual(await readdir(join(home, ".pi", "agent", "extensions")), ["pi-kami"]);
+		const backupDir = join(home, ".pi", "agent", "extensions-backups");
+		const backups = await readdir(backupDir);
+		const backupName = backups.find((e) => e.startsWith("pi-kami.backup."));
+		assert.ok(backupName, "expected backup directory outside extensions/");
+		assert.equal(await readFile(join(backupDir, backupName, "marker.txt"), "utf8"), "keep-me");
 	} finally {
 		await rm(home, { recursive: true, force: true });
 	}

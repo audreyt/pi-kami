@@ -108,8 +108,7 @@ warning at startup.
 
 1. Verifies Apple M3+ silicon, macOS 26.4+ and at least 32 GB unified memory
    (unless `PI_KAMI_SPLASH_UNPINNED=1` is set).
-2. Downloads and SHA-256 verifies the pinned Splash runtime archive into
-   `~/.pi/kami/splash/runtime/` (or uses `PI_KAMI_SPLASH_BIN` / `PATH`).
+2. Resolves a patched Splash binary via `PI_KAMI_SPLASH_BIN=/path/to/splash` or `splash` on `PATH` with `PI_KAMI_SPLASH_UNPINNED=1`. Automatic download of `SPLASH_TARBALL_SHA256` into `~/.pi/kami/splash/runtime/` stays unpinned (empty in `index.ts`) until an upstream or fork Splash release with PRs `#846`, `#998`, `#1032`, and `#1035` is published, so fresh installs without `PI_KAMI_SPLASH_BIN` or `PATH` fail before downloading.
 3. Downloads and SHA-256 verifies the pinned `.steer.safetensors` banks
    (`dongfangshuo-qwen4-abliterated.steer.safetensors` +
    `arete-cast-only-L16_39.steer.safetensors`) into `~/.pi/kami/splash/assets/`
@@ -120,8 +119,10 @@ warning at startup.
 5. Spawns Splash in the background with `--model mlx-community/Qwen4-35B-A3B-4bit`,
    pinned revision, pinned `RadixArk/Qwen4-35B-A3B-Dflash2` drafter,
    `--default-seed 42`, `--verify-rows all`, `--steer ...` (refusal + CAST) and
-   `--opencc s2tw`. On the first run, Splash pulls the
-   32.18 GB model and 0.79 GB draft into
+   `--opencc s2tw` (requires system `libopencc` + dictionaries via `brew install opencc`
+   on macOS or system `libopencc` on Linux, or `pip install opencc-python-reimplemented`;
+   Splash raises `OpenCCError` if missing unless `PI_KAMI_OPENCC=off`). On the first
+   run, Splash pulls the 32.18 GB model and 0.79 GB draft into
    `~/Library/Application Support/Splash/models` and compiles Metal pipelines.
 6. Waits for `/ready` (`200 OK`) and `/v1/models`, writes a per-process lease
    under `~/.pi/kami/splash/clients/<pid>.json` and launches detached
@@ -177,9 +178,13 @@ and YASAKANI (LNORD v2):
   Traditional (`s2tw`), preserving context-sensitive distinctions
   (`皇后`/`太后`/`王后`/`母后`/`影后`/`歌后`/`后羿` vs `後山`/`後來`, plus
   `白衣勝雪`/`碎髮`/`極好`), bypassing pure-ASCII spans with zero overhead and
-  passing `<tool_call>` JSON arguments through verbatim. Set `PI_KAMI_OPENCC=off`
-  when intentionally writing Simplified Chinese or unedited Japanese, or opt back
-  into the static 32,211-ID [`mask_zh-TW_t1.json`](https://huggingface.co/ThakiCloud/Qwen3.8-27B-zhTW-cjk-suppressed)
+  passing `<tool_call>` JSON arguments through verbatim. Patched Splash requires
+  system `libopencc` and dictionaries (`brew install opencc` on macOS; system
+  `libopencc` / data files on Linux) or `pip install opencc-python-reimplemented`;
+  without one, Splash raises `OpenCCError` unless `PI_KAMI_OPENCC=off` is set.
+  Set `PI_KAMI_OPENCC=off` when intentionally writing Simplified Chinese or
+  unedited Japanese, or opt back into the static 32,211-ID
+  [`mask_zh-TW_t1.json`](https://huggingface.co/ThakiCloud/Qwen3.8-27B-zhTW-cjk-suppressed)
   logit mask (`PI_KAMI_SUPPRESS_TOKENS=default` / `./download_assets.sh --with-mask`).
 
 Disable steering temporarily with `PI_KAMI_STEER=off`, switch to `steer_v1`-only

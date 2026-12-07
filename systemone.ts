@@ -282,6 +282,43 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 	});
 }
 
+async function awaitWithAbort<T>(
+	promise: Promise<T>,
+	signal?: AbortSignal,
+): Promise<{ aborted: true } | { aborted: false; value: T }> {
+	if (signal?.aborted) {
+		promise.catch(() => {});
+		return { aborted: true };
+	}
+	if (!signal) {
+		return { aborted: false, value: await promise };
+	}
+	return await new Promise((resolve, reject) => {
+		let settled = false;
+		const onAbort = () => {
+			if (settled) return;
+			settled = true;
+			promise.catch(() => {});
+			resolve({ aborted: true });
+		};
+		signal.addEventListener("abort", onAbort, { once: true });
+		promise.then(
+			(value) => {
+				if (settled) return;
+				settled = true;
+				signal.removeEventListener("abort", onAbort);
+				resolve({ aborted: false, value });
+			},
+			(err) => {
+				if (settled) return;
+				settled = true;
+				signal.removeEventListener("abort", onAbort);
+				reject(err);
+			},
+		);
+	});
+}
+
 function extractErrorMessage(body: any, raw: string): string {
 	const errObj = body?.error;
 	if (typeof errObj?.message === "string" && errObj.message) {
@@ -452,9 +489,15 @@ export async function runKamiDecide(params: any, opts: RunKamiOptions = {}): Pro
 		});
 	}
 
+	if (signal?.aborted) {
+		return fail(`${KAMI_DECIDE_TOOL_NAME} cancelled.`, { kind: "aborted", endpoint });
+	}
 	if (opts.ensureReady && !opts.baseUrl && !hasExplicitKamiBaseUrl(env)) {
 		try {
-			await opts.ensureReady();
+			const ready = await awaitWithAbort(opts.ensureReady(), signal);
+			if (ready.aborted) {
+				return fail(`${KAMI_DECIDE_TOOL_NAME} cancelled.`, { kind: "aborted", endpoint });
+			}
 		} catch (err) {
 			return fail(`${KAMI_DECIDE_TOOL_NAME}: backend startup failed: ${(err as Error).message}`, {
 				kind: "startup_error",
@@ -621,9 +664,15 @@ export async function runKamiExtract(params: any, opts: RunKamiOptions = {}): Pr
 		return fail(`${KAMI_EXTRACT_TOOL_NAME}: fields must be a non-empty object.`, { kind: "invalid_params" });
 	}
 
+	if (signal?.aborted) {
+		return fail(`${KAMI_EXTRACT_TOOL_NAME} cancelled.`, { kind: "aborted", endpoint });
+	}
 	if (opts.ensureReady && !opts.baseUrl && !hasExplicitKamiBaseUrl(env)) {
 		try {
-			await opts.ensureReady();
+			const ready = await awaitWithAbort(opts.ensureReady(), signal);
+			if (ready.aborted) {
+				return fail(`${KAMI_EXTRACT_TOOL_NAME} cancelled.`, { kind: "aborted", endpoint });
+			}
 		} catch (err) {
 			return fail(`${KAMI_EXTRACT_TOOL_NAME}: backend startup failed: ${(err as Error).message}`, {
 				kind: "startup_error",
