@@ -196,6 +196,9 @@ if [ "$WITH_ERASURE" = "1" ]; then
 fi
 
 if [ "$WITH_DS4_MODEL" = "1" ]; then
+    while [ "$DEST_DIR" != "/" ] && [ "${DEST_DIR%/}" != "$DEST_DIR" ]; do
+        DEST_DIR="${DEST_DIR%/}"
+    done
     case "$DEST_DIR" in
         */assets) MODEL_DIR="${DEST_DIR%/assets}/models" ;;
         *) MODEL_DIR="$DEST_DIR/models" ;;

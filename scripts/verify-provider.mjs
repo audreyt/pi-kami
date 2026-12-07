@@ -72,6 +72,10 @@ function runProbe(extraEnv = {}) {
 	return JSON.parse(res.stdout.trim());
 }
 
+for (const k of Object.keys(process.env)) {
+	if (k.startsWith("PI_KAMI_") || k.startsWith("DS4_")) delete process.env[k];
+}
+
 const { mod } = await registeredExtension();
 
 // 1. Constants & variant identity (ds4 default + splash opt-in compatibility)

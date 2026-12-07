@@ -86,11 +86,15 @@ esac
 }
 
 async function runScript(cwd, extraArgs = [], targetArg = join(cwd, "dest")) {
+	const cleanEnv = { ...process.env };
+	for (const key of Object.keys(cleanEnv)) {
+		if (/^(?:PI_KAMI_|DS4_)/.test(key)) delete cleanEnv[key];
+	}
 	const child = Bun.spawn(["./download_assets.sh", ...extraArgs, targetArg], {
 		cwd,
 		env: {
-			...process.env,
-			PATH: `${join(cwd, "bin")}:${process.env.PATH}`,
+			...cleanEnv,
+			PATH: `${join(cwd, "bin")}:${cleanEnv.PATH ?? ""}`,
 			CURL_CALLS: join(cwd, "calls"),
 			REFUSAL_PAYLOAD: join(cwd, "refusal.bin"),
 			CAST_PAYLOAD: join(cwd, "cast.bin"),
@@ -188,8 +192,17 @@ try {
 		ds4DraftWtBuf,
 	);
 
+	// 8. --with-ds4-model strips trailing slashes on .../assets/ when resolving sibling models/
+	res = await runScript(valid, ["--with-ds4-model"], `${join(valid, "ds4-slash", "assets")}/`);
+	assert.equal(res.status, 0, res.stderr);
+	assert.deepEqual(
+		await readFile(join(valid, "ds4-slash", "models", "Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf")),
+		ds4ModelBuf,
+	);
+	await assert.rejects(stat(join(valid, "ds4-slash", "assets", "models")));
+
 	console.log(
-		"Downloader verified (CAST ds4-primary): SHA-256, cached reuse, --with-erasure, --with-mask, --with-ds4-model, fail-closed corruption handling",
+		"Downloader verified (CAST ds4-primary): SHA-256, cached reuse, --with-erasure, --with-mask, --with-ds4-model, trailing-slash assets path, fail-closed corruption handling",
 	);
 } finally {
 	await Promise.all([valid, invalid, stale].map((dir) => rm(dir, { recursive: true, force: true })));

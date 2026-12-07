@@ -27,6 +27,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT_PHYS=$(CDPATH= cd -- "$ROOT" && pwd -P)
 PI_AGENT_DIR=${PI_CODING_AGENT_DIR:-"$HOME/.pi/agent"}
 EXTENSION_DIR="$PI_AGENT_DIR/extensions"
 EXTENSION_LINK="$EXTENSION_DIR/pi-kami"
@@ -48,6 +49,21 @@ if [ -L "$EXTENSION_LINK" ]; then
         ln -s "$ROOT" "$EXTENSION_LINK"
     fi
 elif [ -e "$EXTENSION_LINK" ]; then
+    if [ -d "$EXTENSION_LINK" ]; then
+        ext_phys=$(CDPATH= cd -- "$EXTENSION_LINK" && pwd -P)
+        if [ "$ext_phys" = "$ROOT_PHYS" ]; then
+            echo "pi-kami extension already installed in place:"
+            echo "  $EXTENSION_LINK"
+            if [ -e "$LEGACY_LINK" ] || [ -L "$LEGACY_LINK" ]; then
+                echo
+                echo "Note: legacy extension entry still exists at $LEGACY_LINK."
+                echo "Remove it (rm -rf \"$LEGACY_LINK\") to avoid duplicate pi-kami load warnings."
+            fi
+            echo
+            echo "Reload pi with /reload or start pi normally; the extension is auto-discovered."
+            exit 0
+        fi
+    fi
     if [ "$FORCE" -eq 1 ]; then
         backup_dir="$PI_AGENT_DIR/extensions-backups"
         mkdir -p "$backup_dir"

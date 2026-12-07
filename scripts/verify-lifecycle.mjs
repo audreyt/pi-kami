@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { constants } from "node:fs";
 import {
 	access,
+	copyFile,
 	lstat,
 	mkdir,
 	mkdtemp,
@@ -106,6 +107,29 @@ async function testLocalInstaller() {
 		assert.equal(await readFile(join(backupDir, backupName, "marker.txt"), "utf8"), "keep-me");
 	} finally {
 		await rm(home, { recursive: true, force: true });
+	}
+
+	// In-place real checkout directly at ~/.pi/agent/extensions/pi-kami must succeed without --force or self-moving on --force
+	const inPlaceHome = await mkdtemp(join(tmpdir(), "pi-kami-inplace-"));
+	try {
+		const inPlaceDir = join(inPlaceHome, ".pi", "agent", "extensions", "pi-kami");
+		await mkdir(inPlaceDir, { recursive: true });
+		for (const f of ["index.ts", "kami-watchdog.sh", "download_assets.sh", "install-pi-extension-local.sh"]) {
+			await copyFile(join(root, f), join(inPlaceDir, f));
+		}
+		await writeFile(join(inPlaceDir, "marker.txt"), "in-place");
+
+		for (const args of [[], ["--force"]]) {
+			const res = await runCmd(join(inPlaceDir, "install-pi-extension-local.sh"), args, { HOME: inPlaceHome });
+			assert.equal(res.status, 0, res.stderr);
+			const st = await lstat(inPlaceDir);
+			assert.equal(st.isDirectory(), true, "in-place checkout must stay a real directory");
+			assert.equal(st.isSymbolicLink(), false, "in-place checkout must not become a self-symlink");
+			assert.equal(await readFile(join(inPlaceDir, "marker.txt"), "utf8"), "in-place");
+			await assert.rejects(stat(join(inPlaceHome, ".pi", "agent", "extensions-backups")));
+		}
+	} finally {
+		await rm(inPlaceHome, { recursive: true, force: true });
 	}
 }
 
