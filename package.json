@@ -1,7 +1,7 @@
 {
   "name": "pi-kami",
-  "version": "0.8.2",
-  "description": "Pi provider for deterministic local inference on Apple Silicon: Arete-27B-pi through Kapitsa (DFlash2 + vision) on 32 GB+ Macs (macOS 14.0+), and DeepSeek V4.1 Flash Maya-XS with vision and steering through ds4 on 128 GB Macs. Formerly pi-ds4.",
+  "version": "0.9.0",
+  "description": "Pi provider for deterministic local Qwen4-35B-A3B inference on Apple Silicon (M3+, 32 GB+, macOS 26.4+) through Splash: 1M context, native vision, DFlash2, stackable --steer (including steer_v2 CAST), and zh-TW script suppression.",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -10,20 +10,23 @@
     "og:verify": "node scripts/verify-og-image.mjs",
     "provider:verify": "bun scripts/verify-provider.mjs",
     "download:verify": "bun scripts/verify-download.mjs",
-    "lifecycle:verify": "bun scripts/verify-lifecycle.mjs"
+    "lifecycle:verify": "bun scripts/verify-lifecycle.mjs",
+    "systemone:verify": "bun scripts/verify-systemone.mjs"
   },
   "keywords": [
     "pi-package",
     "pi-extension",
-    "arete",
-    "kapitsa",
-    "ds4",
-    "deepseek",
-    "deepseek-v4-flash",
-    "deepseek-v4.1-flash",
+    "splash",
+    "qwen4",
+    "qwen4-35b-a3b",
+    "dflash2",
+    "steering",
+    "cast",
     "vision",
-    "abliterated",
-    "m5"
+    "zh-tw",
+    "apple-silicon",
+    "systemone",
+    "clairic"
   ],
   "pi": {
     "extensions": [
@@ -32,9 +35,10 @@
   },
   "files": [
     "index.ts",
-    "ds4-watchdog.sh",
+    "systemone.ts",
+    "kami-watchdog.sh",
     "install-pi-extension-local.sh",
-    "download_model.sh",
+    "download_assets.sh",
     "README.md",
     "LICENSE"
   ],

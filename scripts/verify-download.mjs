@@ -1,34 +1,45 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { access, mkdtemp, mkdir, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
+import { access, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-await access(join(root, "download_model.sh"), constants.X_OK);
-const source = await readFile(join(root, "download_model.sh"), "utf8");
-const languageFile = source.match(/^LANG_FILE="([^"]+)"$/m)[1];
-const visionFile = source.match(/^ENC_FILE="([^"]+)"$/m)[1];
-const language = Buffer.from("model\n");
-const vision = Buffer.from("vis");
-const digest = createHash("sha256").update(language).digest("hex");
-const script = source
-  .replace(/^LANG_BYTES=\d+$/m, `LANG_BYTES=${language.length}`)
-  .replace(/^ENC_BYTES=\d+$/m, `ENC_BYTES=${vision.length}`)
-  .replace(/^LANG_SHA256="[^"]+"$/m, `LANG_SHA256="${digest}"`);
+const scriptPath = join(root, "download_assets.sh");
+await access(scriptPath, constants.X_OK);
+const source = await readFile(scriptPath, "utf8");
 
-async function fixture(corrupt = false) {
-  const cwd = await mkdtemp(join(tmpdir(), "pi-ds4-download-"));
-  await mkdir(join(cwd, "bin"));
-  await mkdir(join(cwd, "gguf"));
-  await writeFile(join(cwd, "download.sh"), script, { mode: 0o755 });
-  await writeFile(join(cwd, "language"), corrupt ? Buffer.from("broken") : language);
-  await writeFile(join(cwd, "vision"), vision);
-  await writeFile(join(cwd, "old.gguf"), "old");
-  await symlink("old.gguf", join(cwd, "ds4flash.gguf"));
-  await writeFile(join(cwd, "bin", "curl"), `#!/bin/sh
+const refusalBuf = Buffer.from("refusal-steer-payload\n");
+const castBuf = Buffer.from("cast-steer-payload\n");
+const erasureBuf = Buffer.from("erasure-steer-payload\n");
+const maskBuf = Buffer.from("[1,2,3]\n");
+
+const sha = (buf) => createHash("sha256").update(buf).digest("hex");
+
+const patchedScript = source
+	.replace(/^BASE_BYTES=\d+$/m, `BASE_BYTES=${refusalBuf.length}`)
+	.replace(/^BASE_SHA256="[^"]+"$/m, `BASE_SHA256="${sha(refusalBuf)}"`)
+	.replace(/^CAST_BYTES=\d+$/m, `CAST_BYTES=${castBuf.length}`)
+	.replace(/^CAST_SHA256="[^"]+"$/m, `CAST_SHA256="${sha(castBuf)}"`)
+	.replace(/^ERASURE_BYTES=\d+$/m, `ERASURE_BYTES=${erasureBuf.length}`)
+	.replace(/^ERASURE_SHA256="[^"]+"$/m, `ERASURE_SHA256="${sha(erasureBuf)}"`)
+	.replace(/^MASK_BYTES=\d+$/m, `MASK_BYTES=${maskBuf.length}`)
+	.replace(/^MASK_SHA256="[^"]+"$/m, `MASK_SHA256="${sha(maskBuf)}"`);
+
+async function makeFixture(corruptCast = false) {
+	const cwd = await mkdtemp(join(tmpdir(), "pi-kami-assets-"));
+	await mkdir(join(cwd, "bin"));
+	await mkdir(join(cwd, "dest"));
+	await writeFile(join(cwd, "download_assets.sh"), patchedScript, { mode: 0o755 });
+	await writeFile(join(cwd, "refusal.bin"), refusalBuf);
+	await writeFile(join(cwd, "cast.bin"), corruptCast ? Buffer.from("CORRUPT-CAST-PAYLOAD!") : castBuf);
+	await writeFile(join(cwd, "erasure.bin"), erasureBuf);
+	await writeFile(join(cwd, "mask.bin"), maskBuf);
+	await writeFile(
+		join(cwd, "bin", "curl"),
+		`#!/bin/sh
 set -eu
 dest=""
 url=""
@@ -41,57 +52,89 @@ while [ "$#" -gt 0 ]; do
 done
 printf '%s\\n' "$url" >> "$CURL_CALLS"
 case "$url" in
-  *Vision.gguf) cp "$ENC_PAYLOAD" "$dest" ;;
-  *) cp "$LANG_PAYLOAD" "$dest" ;;
+  *dongfangshuo-qwen4-abliterated.steer.safetensors) cp "$REFUSAL_PAYLOAD" "$dest" ;;
+  *arete-cast-only-L16_39.steer.safetensors) cp "$CAST_PAYLOAD" "$dest" ;;
+  *arete-erasure-L16_39-k4.steer.safetensors) cp "$ERASURE_PAYLOAD" "$dest" ;;
+  *mask_zh-TW_t1.json) cp "$MASK_PAYLOAD" "$dest" ;;
+  *) echo "unexpected URL: $url" >&2; exit 22 ;;
 esac
-`, { mode: 0o755 });
-  return cwd;
+`,
+		{ mode: 0o755 },
+	);
+	return cwd;
 }
 
-async function run(cwd, selector = "maya-xs") {
-  const child = Bun.spawn(["./download.sh", selector], {
-    cwd,
-    env: {
-      ...process.env,
-      PATH: `${join(cwd, "bin")}:${process.env.PATH}`,
-      CURL_CALLS: join(cwd, "calls"),
-      LANG_PAYLOAD: join(cwd, "language"),
-      ENC_PAYLOAD: join(cwd, "vision"),
-    },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [status, stdout, stderr] = await Promise.all([
-    child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
-  ]);
-  return { status, stdout, stderr };
+async function runScript(cwd, extraArgs = []) {
+	const child = Bun.spawn(["./download_assets.sh", ...extraArgs, join(cwd, "dest")], {
+		cwd,
+		env: {
+			...process.env,
+			PATH: `${join(cwd, "bin")}:${process.env.PATH}`,
+			CURL_CALLS: join(cwd, "calls"),
+			REFUSAL_PAYLOAD: join(cwd, "refusal.bin"),
+			CAST_PAYLOAD: join(cwd, "cast.bin"),
+			ERASURE_PAYLOAD: join(cwd, "erasure.bin"),
+			MASK_PAYLOAD: join(cwd, "mask.bin"),
+		},
+		stdout: "pipe",
+		stderr: "pipe",
+	});
+	const [status, stdout, stderr] = await Promise.all([
+		child.exited,
+		new Response(child.stdout).text(),
+		new Response(child.stderr).text(),
+	]);
+	return { status, stdout, stderr };
 }
 
-const valid = await fixture();
-const invalid = await fixture(true);
-const stale = await fixture();
+const valid = await makeFixture(false);
+const invalid = await makeFixture(true);
+const stale = await makeFixture(false);
+
 try {
-  let result = await run(valid);
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(await readlink(join(valid, "ds4flash.gguf")), `gguf/${languageFile}`);
-  assert.deepEqual(await readFile(join(valid, "gguf", languageFile)), language);
-  assert.deepEqual(await readFile(join(valid, "gguf", visionFile)), vision);
-  assert.equal((await readFile(join(valid, "gguf", `${languageFile}.sha256`), "utf8")).trim(), digest);
-  const calls = await readFile(join(valid, "calls"), "utf8");
-  result = await run(valid, "q1");
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(await readFile(join(valid, "calls"), "utf8"), calls);
+	// 1. Fresh download verifies all 3 default CAST assets and writes .sha256 receipts
+	let res = await runScript(valid);
+	assert.equal(res.status, 0, res.stderr);
+	assert.deepEqual(await readFile(join(valid, "dest", "dongfangshuo-qwen4-abliterated.steer.safetensors")), refusalBuf);
+	assert.deepEqual(await readFile(join(valid, "dest", "arete-cast-only-L16_39.steer.safetensors")), castBuf);
+	assert.deepEqual(await readFile(join(valid, "dest", "mask_zh-TW_t1.json")), maskBuf);
+	assert.equal(
+		(await readFile(join(valid, "dest", "arete-cast-only-L16_39.steer.safetensors.sha256"), "utf8")).trim(),
+		sha(castBuf),
+	);
+	const firstCalls = (await readFile(join(valid, "calls"), "utf8")).trim().split("\n");
+	assert.equal(firstCalls.length, 3);
 
-  result = await run(invalid);
-  assert.notEqual(result.status, 0);
-  assert.equal(await readlink(join(invalid, "ds4flash.gguf")), "old.gguf");
-  assert.equal(await readFile(join(invalid, "old.gguf"), "utf8"), "old");
+	// 2. Second run triggers zero curl calls (cached reuse)
+	res = await runScript(valid);
+	assert.equal(res.status, 0, res.stderr);
+	const secondCalls = (await readFile(join(valid, "calls"), "utf8")).trim().split("\n");
+	assert.equal(secondCalls.length, 3, "cached run must not invoke curl again");
 
-  await writeFile(join(stale, "gguf", languageFile), "broken");
-  result = await run(stale, "preferred");
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(await readFile(join(stale, "gguf", languageFile)), language);
-  console.log("Downloader verified: SHA-256, preserved fallback, alias and cached reuse");
+	// 3. --with-erasure fetches only the additional erasure pack
+	res = await runScript(valid, ["--with-erasure"]);
+	assert.equal(res.status, 0, res.stderr);
+	assert.deepEqual(await readFile(join(valid, "dest", "arete-erasure-L16_39-k4.steer.safetensors")), erasureBuf);
+	const thirdCalls = (await readFile(join(valid, "calls"), "utf8")).trim().split("\n");
+	assert.equal(thirdCalls.length, 4);
+
+	// 4. Corrupt download fails closed and preserves existing good file
+	await writeFile(join(invalid, "dest", "arete-cast-only-L16_39.steer.safetensors"), "prior-good");
+	res = await runScript(invalid);
+	assert.notEqual(res.status, 0, "corrupt payload must fail SHA-256/size verification");
+	assert.equal(
+		await readFile(join(invalid, "dest", "arete-cast-only-L16_39.steer.safetensors"), "utf8"),
+		"prior-good",
+		"failed download must not clobber previous file",
+	);
+
+	// 5. Corrupt cached file on disk triggers clean re-download
+	await writeFile(join(stale, "dest", "mask_zh-TW_t1.json"), "corrupt!");
+	res = await runScript(stale);
+	assert.equal(res.status, 0, res.stderr);
+	assert.deepEqual(await readFile(join(stale, "dest", "mask_zh-TW_t1.json")), maskBuf);
+
+	console.log("Downloader verified (CAST v0.9.0): SHA-256, cached reuse, --with-erasure, fail-closed corruption handling");
 } finally {
-  await Promise.all([valid, invalid, stale].map((path) => rm(path, { recursive: true })));
+	await Promise.all([valid, invalid, stale].map((dir) => rm(dir, { recursive: true, force: true })));
 }
