@@ -123,16 +123,22 @@ for (const required of [
   `v ${packageJson.version}`,
   "pi install https://github.com/audreyt/pi-kami",
   "Qwen4-35B-A3B",
-  "~33",
-  "256K–1M",
-  "279",
+  "~35",
+  "128K–1M",
+  "175",
   "CAST",
   "steer_v2",
   "OpenCC s2tw",
+  "ds4",
+  "DwarfStar",
+  "System One",
+  "M1+",
+  "macOS 14+",
+  "Linux CUDA",
   "Splash",
-  "M3+",
-  "macOS 26.4+",
   "YASAKANI",
+  "716",
+  "v0.7.2",
 ]) {
   if (!ogText.includes(required)) fail(`og-image.html is missing current fact: ${required}`);
 }
@@ -141,10 +147,14 @@ for (const stale of [
   "DeepSeek V4.1 Flash",
   "Kapitsa",
   "0.2.37",
-  "macOS 14+",
+  "macOS 26.4+",
+  "M3+",
   "~20",
+  "~33",
   "64–256",
+  "256K–1M",
   "271",
+  "279",
   "v 0.8.2",
   "v 0.8.1",
   "v 0.7.",
@@ -171,11 +181,29 @@ if (!indexHtml.includes('property="og:image:height" content="630"')) fail("index
 const alt = indexHtml.match(/<meta property="og:image:alt" content="([^"]+)"/);
 if (!alt) fail("index.html is missing og:image:alt");
 const decodedAlt = decodeEntities(alt[1]);
-for (const required of ["Qwen4-35B-A3B", "~33 GB", "256K–1M", "279 t/s", "CAST", "OpenCC s2tw", "Splash", "YASAKANI", "macOS 26.4+"]) {
+for (const required of [
+  "Qwen4-35B-A3B",
+  "~35 GB",
+  "128K–1M",
+  "175 t/s",
+  "CAST",
+  "steer_v2",
+  "OpenCC s2tw",
+  "System One",
+  "DwarfStar",
+  "ds4",
+  "M1+",
+  "macOS 14+",
+  "Linux CUDA",
+  "Splash",
+  "YASAKANI",
+  "716",
+  "v0.7.2",
+]) {
   if (!decodedAlt.includes(required)) fail(`og:image:alt is missing current fact: ${required}`);
 }
-for (const stale of ["Arete-27B-pi", "DeepSeek V4.1 Flash", "Kapitsa", "~20 GB", "64–256k", "271 t/s", "macOS 14+", "zh-TW mask", "⟦"]) {
+for (const stale of ["Arete-27B-pi", "DeepSeek V4.1 Flash", "Kapitsa", "~20 GB", "~33 GB", "64–256k", "256K–1M", "271 t/s", "279 t/s", "macOS 26.4+", "zh-TW mask", "⟦"]) {
   if (decodedAlt.includes(stale)) fail(`og:image:alt still contains stale OG text: ${stale}`);
 }
 
-console.log(`OG image verified (CAST v0.9.0): ${width}×${height}, source facts, and metadata are current.`);
+console.log(`OG image verified (ds4 CAST v0.9.0): ${width}×${height}, source facts, and metadata are current.`);

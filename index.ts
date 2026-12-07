@@ -96,7 +96,7 @@ const LOG_FILE = join(SERVER_DIR, "server.log");
 const LEASE_FILE = join(CLIENT_DIR, `${process.pid}.json`);
 
 export const DS4_FORK_REPO = process.env.PI_KAMI_DS4_REPO?.trim() || "https://github.com/audreyt/ds4.git";
-export const DS4_FORK_REF = process.env.PI_KAMI_DS4_REF?.trim() || "feat/qwen4-pi-kami-parity";
+export const DS4_FORK_REF = process.env.PI_KAMI_DS4_REF?.trim() || "main";
 export const DS4_MODEL_REPO = process.env.PI_KAMI_DS4_MODEL_REPO?.trim() || "audreyt/Qwen4-35B-A3B-DS4-GGUF";
 export const DS4_MODEL_REV = process.env.PI_KAMI_DS4_MODEL_REV?.trim() || "92c5a28e5797e3482f8306e9d5d40768d7a05ec1";
 export const DS4_DRAFT_REPO = "RadixArk/Qwen4-35B-A3B-Dflash2";
