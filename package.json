@@ -1,7 +1,7 @@
 {
   "name": "pi-kami",
-  "version": "0.8.1",
-  "description": "Pi provider for deterministic local inference on Apple Silicon: DeepSeek V4.1 Flash Maya-XS through ds4 on 128 GB Macs and Recursive's Flint through rec on M4 Pro, M5 Pro and M5 Max Macs with 48 GB or more. Formerly pi-ds4.",
+  "version": "0.9.0",
+  "description": "Pi provider for deterministic local Qwen4-35B-A3B inference (default DwarfStar audreyt/ds4 on Apple Silicon M1+/macOS 14+/32 GB+ & Linux CUDA, with Splash opt-in): up to 1M context, native vision, DFlash2, stackable --steer (including steer_v2 CAST), native /v1/systemone & /v1/clairic, and streaming OpenCC s2tw Traditional Mandarin output conversion.",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -9,20 +9,27 @@
     "og:check-render": "node scripts/render-og-image.mjs --check",
     "og:verify": "node scripts/verify-og-image.mjs",
     "provider:verify": "bun scripts/verify-provider.mjs",
-    "download:verify": "bun scripts/verify-download.mjs"
+    "download:verify": "bun scripts/verify-download.mjs",
+    "lifecycle:verify": "bun scripts/verify-lifecycle.mjs",
+    "systemone:verify": "bun scripts/verify-systemone.mjs"
   },
   "keywords": [
     "pi-package",
     "pi-extension",
     "ds4",
-    "deepseek",
-    "deepseek-v4-flash",
-    "deepseek-v4.1-flash",
+    "dwarfstar",
+    "splash",
+    "qwen4",
+    "qwen4-35b-a3b",
+    "dflash2",
+    "steering",
+    "cast",
+    "opencc",
     "vision",
-    "abliterated",
-    "flint",
-    "rec",
-    "m5"
+    "zh-tw",
+    "apple-silicon",
+    "systemone",
+    "clairic"
   ],
   "pi": {
     "extensions": [
@@ -31,9 +38,10 @@
   },
   "files": [
     "index.ts",
-    "ds4-watchdog.sh",
+    "systemone.ts",
+    "kami-watchdog.sh",
     "install-pi-extension-local.sh",
-    "download_model.sh",
+    "download_assets.sh",
     "README.md",
     "LICENSE"
   ],

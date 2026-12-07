@@ -31,7 +31,14 @@ function decodeEntities(text) {
 }
 
 function textContent(html) {
-  return decodeEntities(html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+  return decodeEntities(
+    html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
 }
 
 function jpegSize(buffer) {
@@ -43,7 +50,12 @@ function jpegSize(buffer) {
     if (marker === 0xd9 || marker === 0xda) break;
     const length = buffer.readUInt16BE(offset);
     if (length < 2) fail(`invalid JPEG marker length at offset ${offset}`);
-    if ((marker >= 0xc0 && marker <= 0xc3) || (marker >= 0xc5 && marker <= 0xc7) || (marker >= 0xc9 && marker <= 0xcb) || (marker >= 0xcd && marker <= 0xcf)) {
+    if (
+      (marker >= 0xc0 && marker <= 0xc3) ||
+      (marker >= 0xc5 && marker <= 0xc7) ||
+      (marker >= 0xc9 && marker <= 0xcb) ||
+      (marker >= 0xcd && marker <= 0xcf)
+    ) {
       return {
         height: buffer.readUInt16BE(offset + 3),
         width: buffer.readUInt16BE(offset + 5),
@@ -82,7 +94,9 @@ function verifyCacheBustedOgImageUrl(label, rawUrl, expectedVersion) {
   }
   if (url.origin !== "https://pi.audreyt.org") fail(`${label} must use https://pi.audreyt.org, got ${url.origin}`);
   if (url.pathname !== "/og-pi-ds4.jpg") fail(`${label} must point at /og-pi-ds4.jpg, got ${url.pathname}`);
-  if (url.searchParams.get("v") !== expectedVersion) fail(`${label} cache-busting v= must equal current JPEG hash ${expectedVersion}`);
+  if (url.searchParams.get("v") !== expectedVersion) {
+    fail(`${label} cache-busting v= must equal current JPEG hash ${expectedVersion}`);
+  }
   if ([...url.searchParams.keys()].length !== 1) fail(`${label} must only carry the v= cache-busting query`);
   if (url.hash) fail(`${label} must not include a fragment`);
 }
@@ -104,10 +118,43 @@ if (!existsSync(ogHtmlPath)) fail("og-image.html source page is missing");
 
 const ogHtml = readUtf8(ogHtmlPath);
 const ogText = textContent(ogHtml);
-for (const required of ["pi-kami Guide", `v ${packageJson.version}`, "pi install https://github.com/audreyt/pi-kami", "128 GB", "107.35", "V4.1", "37.2 t/s", "0dff39f"]) {
+for (const required of [
+  "pi-kami Guide",
+  `v ${packageJson.version}`,
+  "pi install https://github.com/audreyt/pi-kami",
+  "Qwen4-35B-A3B",
+  "~33",
+  "256K–1M",
+  "279",
+  "CAST",
+  "steer_v2",
+  "OpenCC s2tw",
+  "Splash",
+  "M3+",
+  "macOS 26.4+",
+  "YASAKANI",
+]) {
   if (!ogText.includes(required)) fail(`og-image.html is missing current fact: ${required}`);
 }
-for (const stale of ["Q2_K", "~99 GB", "87/91", "87/98", "1M", "360 tok/s", "33 tok/s", "xhigh", "99 commits", "152 commits", "239 commits", "265 commits", "275 commits", "545 t/s", "35 t/s", "638 t/s", "37 t/s", "622 t/s", "v 0.5.1", "v 0.5.2", "v 0.5.3", "v 0.5.4", "v 0.7.0", "v 0.7.1", "v 0.7.2", "v 0.7.3", "pi-ds4 Guide", "audreyt/pi-ds4", "d6d6320", "37.9 t/s", "~106", "256 k", "abliterated Q1", "d3f4cd6", "2026-07", "Headroom128", "Jun–Aug 2026", "v 0.6.1", "96+ GB", "~81", "Vision-Exp", "286 t/s", "45 t/s", "d0c2b43", "⟦"]) {
+for (const stale of [
+  "Arete-27B-pi",
+  "DeepSeek V4.1 Flash",
+  "Kapitsa",
+  "0.2.37",
+  "macOS 14+",
+  "~20",
+  "64–256",
+  "271",
+  "v 0.8.2",
+  "v 0.8.1",
+  "v 0.7.",
+  "v 0.6.",
+  "pi-ds4 Guide",
+  "audreyt/pi-ds4",
+  "zh-TW mask",
+  "0dff39f",
+  "⟦",
+]) {
   if (ogText.includes(stale)) fail(`og-image.html still contains stale OG text: ${stale}`);
 }
 
@@ -124,11 +171,11 @@ if (!indexHtml.includes('property="og:image:height" content="630"')) fail("index
 const alt = indexHtml.match(/<meta property="og:image:alt" content="([^"]+)"/);
 if (!alt) fail("index.html is missing og:image:alt");
 const decodedAlt = decodeEntities(alt[1]);
-for (const required of ["107.35 GiB", "V4.1", "37.2 t/s", "128k"]) {
+for (const required of ["Qwen4-35B-A3B", "~33 GB", "256K–1M", "279 t/s", "CAST", "OpenCC s2tw", "Splash", "YASAKANI", "macOS 26.4+"]) {
   if (!decodedAlt.includes(required)) fail(`og:image:alt is missing current fact: ${required}`);
 }
-for (const stale of ["Q2_K", "~99 GB", "87/91", "87/98", "1M", "360 tok/s", "33 tok/s", "xhigh", "545 t/s", "35 t/s", "638 t/s", "37 t/s", "622 t/s", "Headroom128", "~81 GiB", "Vision-Exp", "286 t/s", "45 t/s", "37.9 t/s", "~106 GiB", "256k", "abliterated Q1", "⟦"]) {
+for (const stale of ["Arete-27B-pi", "DeepSeek V4.1 Flash", "Kapitsa", "~20 GB", "64–256k", "271 t/s", "macOS 14+", "zh-TW mask", "⟦"]) {
   if (decodedAlt.includes(stale)) fail(`og:image:alt still contains stale OG text: ${stale}`);
 }
 
-console.log(`OG image verified: ${width}×${height}, source facts, and metadata are current.`);
+console.log(`OG image verified (CAST v0.9.0): ${width}×${height}, source facts, and metadata are current.`);

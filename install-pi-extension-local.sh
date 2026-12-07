@@ -1,159 +1,102 @@
 #!/bin/sh
+# Local development installer for audreyt/pi-kami v0.9.0+.
+# Symlinks this checkout into ~/.pi/agent/extensions/pi-kami.
+# Pass --force to move an existing real directory aside before symlinking.
 set -eu
 
 usage() {
-    echo "usage: $0 [--force] /path/to/ds4-server-checkout" >&2
-}
-
-copy_file_cow() {
-    src=$1
-    dst=$2
-    tmp="$dst.tmp.$$"
-
-    rm -f "$tmp"
-    if [ "$(uname -s)" = "Darwin" ] && cp -c -p "$src" "$tmp" 2>/dev/null; then
-        mv -f "$tmp" "$dst"
-        return 0
-    fi
-
-    rm -f "$tmp"
-    cp -p "$src" "$tmp"
-    mv -f "$tmp" "$dst"
-}
-
-copy_existing_models() {
-    src_root=$1
-    dst_root=$2
-    src_gguf="$src_root/gguf"
-    dst_gguf="$dst_root/gguf"
-    copied=0
-    skipped=0
-
-    if [ ! -d "$src_gguf" ]; then
-        return 0
-    fi
-
-    mkdir -p "$dst_gguf"
-
-    for src in "$src_gguf"/*.gguf "$src_gguf"/*.gguf.part; do
-        [ -f "$src" ] || continue
-        name=$(basename -- "$src")
-        dst="$dst_gguf/$name"
-        if [ -e "$dst" ] || [ -L "$dst" ]; then
-            skipped=$((skipped + 1))
-            continue
-        fi
-        echo "Copying existing model with APFS clone/copy fallback:"
-        echo "  $src"
-        echo "  -> $dst"
-        copy_file_cow "$src" "$dst"
-        copied=$((copied + 1))
-    done
-
-    if [ ! -e "$dst_root/ds4flash.gguf" ] && [ ! -L "$dst_root/ds4flash.gguf" ]; then
-        if [ -L "$src_root/ds4flash.gguf" ]; then
-            link_target=$(readlink "$src_root/ds4flash.gguf")
-            ln -s "$link_target" "$dst_root/ds4flash.gguf"
-        elif [ -f "$src_root/ds4flash.gguf" ]; then
-            copy_file_cow "$src_root/ds4flash.gguf" "$dst_root/ds4flash.gguf"
-            copied=$((copied + 1))
-        fi
-    fi
-
-    if [ "$copied" -gt 0 ] || [ "$skipped" -gt 0 ]; then
-        echo "Preserved existing model files from old support checkout: copied $copied, skipped $skipped."
-    fi
+    echo "usage: $0 [--force]" >&2
 }
 
 FORCE=0
-if [ "${1:-}" = "--force" ]; then
-    FORCE=1
-    shift
-fi
-
-if [ "$#" -ne 1 ] || [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
-    usage
-    exit 1
-fi
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --force)
+            FORCE=1
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            usage
+            exit 1
+            ;;
+    esac
+done
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT_PHYS=$(CDPATH= cd -- "$ROOT" && pwd -P)
 PI_AGENT_DIR=${PI_CODING_AGENT_DIR:-"$HOME/.pi/agent"}
 EXTENSION_DIR="$PI_AGENT_DIR/extensions"
-EXTENSION_LINK="$EXTENSION_DIR/pi-ds4"
-DS4_DIR="$HOME/.pi/ds4"
-SUPPORT_LINK="$DS4_DIR/support"
+EXTENSION_LINK="$EXTENSION_DIR/pi-kami"
+LEGACY_LINK="$EXTENSION_DIR/pi-ds4"
 
-DS4_CHECKOUT_INPUT=$1
-if [ ! -d "$DS4_CHECKOUT_INPUT" ]; then
-    echo "error: ds4 checkout does not exist: $DS4_CHECKOUT_INPUT" >&2
-    exit 1
-fi
-DS4_CHECKOUT=$(CDPATH= cd -- "$DS4_CHECKOUT_INPUT" && pwd)
-
-if [ ! -f "$ROOT/index.ts" ]; then
-    echo "error: $ROOT/index.ts not found" >&2
-    exit 1
-fi
-
-if [ ! -f "$ROOT/ds4-watchdog.sh" ]; then
-    echo "error: $ROOT/ds4-watchdog.sh not found" >&2
-    exit 1
-fi
-
-for file in download_model.sh Makefile ds4_server.c; do
-    if [ ! -f "$DS4_CHECKOUT/$file" ]; then
-        echo "error: $DS4_CHECKOUT does not look like a ds4 server checkout (missing $file)" >&2
+for required in index.ts kami-watchdog.sh download_assets.sh; do
+    if [ ! -f "$ROOT/$required" ]; then
+        echo "error: $ROOT/$required not found" >&2
         exit 1
     fi
 done
 
-mkdir -p "$EXTENSION_DIR" "$DS4_DIR"
-ln -sfn "$ROOT" "$EXTENSION_LINK"
+mkdir -p "$EXTENSION_DIR"
 
-installed_support=0
-if [ -L "$SUPPORT_LINK" ]; then
-    current=$(CDPATH= cd -- "$SUPPORT_LINK" 2>/dev/null && pwd || true)
-    if [ "$current" = "$DS4_CHECKOUT" ]; then
-        installed_support=1
-    else
-        if [ "$FORCE" -eq 1 ]; then
-            copy_existing_models "$SUPPORT_LINK" "$DS4_CHECKOUT"
-        fi
-        rm -f "$SUPPORT_LINK"
-        ln -s "$DS4_CHECKOUT" "$SUPPORT_LINK"
-        installed_support=1
+if [ -L "$EXTENSION_LINK" ]; then
+    current_ext=$(readlink "$EXTENSION_LINK" 2>/dev/null || true)
+    if [ "$current_ext" != "$ROOT" ]; then
+        rm -f "$EXTENSION_LINK"
+        ln -s "$ROOT" "$EXTENSION_LINK"
     fi
-elif [ -e "$SUPPORT_LINK" ]; then
-    current=$(CDPATH= cd -- "$SUPPORT_LINK" 2>/dev/null && pwd || true)
-    if [ "$current" = "$DS4_CHECKOUT" ]; then
-        installed_support=1
-    elif [ "$FORCE" -eq 1 ]; then
-        copy_existing_models "$SUPPORT_LINK" "$DS4_CHECKOUT"
-        backup="$SUPPORT_LINK.backup.$(date +%Y%m%d%H%M%S)"
-        mv "$SUPPORT_LINK" "$backup"
-        ln -s "$DS4_CHECKOUT" "$SUPPORT_LINK"
-        installed_support=1
-        echo "Moved existing ds4 support checkout aside:"
-        echo "  $backup"
+elif [ -e "$EXTENSION_LINK" ]; then
+    if [ -d "$EXTENSION_LINK" ]; then
+        ext_phys=$(CDPATH= cd -- "$EXTENSION_LINK" && pwd -P)
+        if [ "$ext_phys" = "$ROOT_PHYS" ]; then
+            echo "pi-kami extension already installed in place:"
+            echo "  $EXTENSION_LINK"
+            if [ -e "$LEGACY_LINK" ] || [ -L "$LEGACY_LINK" ]; then
+                echo
+                echo "Note: legacy extension entry still exists at $LEGACY_LINK."
+                echo "Remove it (rm -rf \"$LEGACY_LINK\") to avoid duplicate pi-kami load warnings."
+            fi
+            echo
+            echo "Reload pi with /reload or start pi normally; the extension is auto-discovered."
+            exit 0
+        fi
+    fi
+    if [ "$FORCE" -eq 1 ]; then
+        backup_dir="$PI_AGENT_DIR/extensions-backups"
+        mkdir -p "$backup_dir"
+        ext_backup="$backup_dir/pi-kami.backup.$(date +%Y%m%d%H%M%S)"
+        if [ -e "$ext_backup" ] || [ -L "$ext_backup" ]; then
+            ext_backup="$ext_backup.$$"
+        fi
+        mv "$EXTENSION_LINK" "$ext_backup"
+        ln -s "$ROOT" "$EXTENSION_LINK"
+        echo "Moved existing pi extension entry aside:"
+        echo "  $ext_backup"
     else
-        echo "error: $SUPPORT_LINK already exists and is not this checkout" >&2
+        echo "error: $EXTENSION_LINK already exists and is not a symlink" >&2
         echo "       rerun with --force to move it aside and install a symlink" >&2
         exit 1
     fi
 else
-    ln -s "$DS4_CHECKOUT" "$SUPPORT_LINK"
-    installed_support=1
+    ln -s "$ROOT" "$EXTENSION_LINK"
 fi
 
-if [ "$installed_support" -ne 1 ]; then
-    echo "error: failed to install ds4 support checkout symlink" >&2
+if [ ! -L "$EXTENSION_LINK" ] || [ "$(readlink "$EXTENSION_LINK" 2>/dev/null || true)" != "$ROOT" ]; then
+    echo "error: failed to install pi extension symlink at $EXTENSION_LINK" >&2
     exit 1
 fi
 
-echo "Installed pi extension package symlink:"
+echo "Installed pi-kami extension package symlink:"
 echo "  $EXTENSION_LINK -> $ROOT"
-echo
-echo "Installed ds4 runtime checkout symlink:"
-echo "  $SUPPORT_LINK -> $DS4_CHECKOUT"
+
+if [ -e "$LEGACY_LINK" ] || [ -L "$LEGACY_LINK" ]; then
+    echo
+    echo "Note: legacy extension entry still exists at $LEGACY_LINK."
+    echo "Remove it (rm -rf \"$LEGACY_LINK\") to avoid duplicate pi-kami load warnings."
+fi
+
 echo
 echo "Reload pi with /reload or start pi normally; the extension is auto-discovered."

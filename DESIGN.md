@@ -14,7 +14,7 @@ The guide at `index.html` is a letter set on pi.dev's graph paper. This file nam
 | `--accent` | `#4b607c` (tidal blue) | `#6a9fcc` | reading thread, focus ring, glossed-term underline, active rail number |
 | `--seal` | `#8f3222` (rust) | `#e8704f` | copy confirmations only |
 | `--term` | `#142433` | `#0d1116` | terminal blocks |
-| `--grid-minor` / `--grid-major` | 4 px / 20 px lines | same, fainter | body background grid |
+| `--grid-cell` / `--grid-minor` / `--grid-major` / `--grid-cross` / `--page-vignette` | `20px` cell, `rgba(37, 47, 61, 0.02)` / `0.045` / `0.075`, `rgba(235, 231, 228, 0.24)` | `20px` cell, `hsl(218 60% 80% / 0.0065)` / `0.018` / `0.052`, `rgba(13, 17, 22, 0.16)` | fainter `pi.dev`-style crosshair graph paper (4 px minor lines, 20 px major lines, intersection ticks) fading to `--paper` toward the bottom |
 
 ## Type
 

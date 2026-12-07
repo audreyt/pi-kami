@@ -1,78 +1,310 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { execSync, spawn, spawnSync } from "node:child_process";
+import { execSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { closeSync, constants, openSync, writeSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { closeSync, constants, createReadStream, openSync } from "node:fs";
 import {
 	access,
 	appendFile,
-	lstat,
 	mkdir,
-	readdir,
 	open as openFile,
+	readdir,
 	readFile,
-	realpath,
 	rename,
 	rm,
 	stat,
 	unlink,
 	writeFile,
 } from "node:fs/promises";
-import { homedir, totalmem } from "node:os";
+import { cpus, homedir, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { realpath } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import {
+	CLAIRIC_PARAMETERS,
+	KAMI_DECIDE_COMMAND_NAME,
+	KAMI_DECIDE_PARAMETERS,
+	KAMI_DECIDE_TOOL_NAME,
+	KAMI_ENDPOINT_PRESETS,
+	KAMI_EXTRACT_COMMAND_NAME,
+	KAMI_EXTRACT_PARAMETERS,
+	KAMI_EXTRACT_TOOL_NAME,
+	SNAP_PARAMETERS,
+	isUnsupportedSystemOneResponse,
+	normalizeKamiBaseUrl,
+	probeKamiDecide,
+	probeKamiExtract,
+	registerSystemOne,
+	resolveClairicEndpoint,
+	resolveKamiBaseUrl,
+	resolveSystemOneEndpoint,
+	runKamiDecide,
+	runKamiExtract,
+} from "./systemone.ts";
+
+export {
+	CLAIRIC_PARAMETERS,
+	KAMI_DECIDE_COMMAND_NAME,
+	KAMI_DECIDE_PARAMETERS,
+	KAMI_DECIDE_TOOL_NAME,
+	KAMI_ENDPOINT_PRESETS,
+	KAMI_EXTRACT_COMMAND_NAME,
+	KAMI_EXTRACT_PARAMETERS,
+	KAMI_EXTRACT_TOOL_NAME,
+	SNAP_PARAMETERS,
+	isUnsupportedSystemOneResponse,
+	normalizeKamiBaseUrl,
+	probeKamiDecide,
+	probeKamiExtract,
+	registerSystemOne,
+	resolveClairicEndpoint,
+	resolveKamiBaseUrl,
+	resolveSystemOneEndpoint,
+	runKamiDecide,
+	runKamiExtract,
+};
 
 const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));
 
-const PROVIDER_ID = "ds4";
-const MODEL_ID = "deepseek-v4-flash";
-// Keep the historical typo for on-disk lease/state compatibility with older installs.
-const MANAGED_BY = "pi-sd4-provider";
+export type KamiBackend = "ds4" | "splash";
+export const DEFAULT_BACKEND: KamiBackend = "ds4";
 
-const DS4_DIR = join(homedir(), ".pi", "ds4");
-const KV_DIR = join(DS4_DIR, "kv");
-const SUPPORT_DIR = join(DS4_DIR, "support");
-const CLIENT_DIR = join(DS4_DIR, "clients");
-const LOCK_DIR = join(DS4_DIR, "lock");
-const STATE_FILE = join(DS4_DIR, "server.json");
-const AGENT_FILE = join(DS4_DIR, "agent.json");
-const LOG_FILE = join(DS4_DIR, "log");
+export function selectedBackend(rawValue: string | undefined = process.env.PI_KAMI_BACKEND): KamiBackend {
+	const raw = rawValue?.trim().toLowerCase();
+	if (!raw || raw === "ds4" || raw === "ds4-server") return "ds4";
+	if (raw === "splash" || raw === "mlx") return "splash";
+	throw new Error(`Invalid PI_KAMI_BACKEND=${rawValue}; expected ds4 or splash`);
+}
+
+export const BACKEND: KamiBackend = selectedBackend();
+export const PROVIDER_ID = BACKEND;
+export const MODEL_ID = "qwen4-35b-a3b";
+export const MANAGED_BY = BACKEND === "ds4" ? "pi-kami-ds4" : "pi-kami-splash";
+export const STEERING_VARIANT = "cast" as const;
+
+const KAMI_DIR = join(homedir(), ".pi", "kami");
+const KAMI_LOCK_DIR = join(KAMI_DIR, "lock");
+const SPLASH_DIR = join(KAMI_DIR, "splash");
+const DS4_DIR = join(KAMI_DIR, "ds4");
+const SERVER_DIR = BACKEND === "ds4" ? DS4_DIR : SPLASH_DIR;
+const RUNTIME_DIR = join(SERVER_DIR, "runtime");
+const MODELS_DIR = join(SERVER_DIR, "models");
+const ASSETS_DIR = join(SERVER_DIR, "assets");
+const CLIENT_DIR = join(SERVER_DIR, "clients");
+const STATE_FILE = join(SERVER_DIR, "server.json");
+const LOG_FILE = join(SERVER_DIR, "server.log");
 const LEASE_FILE = join(CLIENT_DIR, `${process.pid}.json`);
-const BUILD_RECORD_FILE = join(DS4_DIR, "build.json");
 
+export const DS4_FORK_REPO = process.env.PI_KAMI_DS4_REPO?.trim() || "https://github.com/audreyt/ds4.git";
+export const DS4_FORK_REF = process.env.PI_KAMI_DS4_REF?.trim() || "feat/qwen4-pi-kami-parity";
+export const DS4_MODEL_REPO = process.env.PI_KAMI_DS4_MODEL_REPO?.trim() || "audreyt/Qwen4-35B-A3B-DS4-GGUF";
+export const DS4_MODEL_REV = process.env.PI_KAMI_DS4_MODEL_REV?.trim() || "92c5a28e5797e3482f8306e9d5d40768d7a05ec1";
+export const DS4_DRAFT_REPO = "RadixArk/Qwen4-35B-A3B-Dflash2";
+export const DS4_DRAFT_REV = "cb9d9b21871526620506c9a6fb4d3f5ffff1bdc7";
 
-// audreyt/pi-ds4 fork: pull the audreyt/ds4 main branch by default. That
-// branch carries the merged DwarfStar/upstream runtime, Metal 4 M5 MPP +
-// Tensor matmul fast paths, deterministic tool-call ID derivation from
-// seeded requests (what makes the seed=42 traces stable end-to-end), and
-// optional directional steering for contested-question framing. Override with
-// DS4_SUPPORT_REPO / DS4_SUPPORT_BRANCH if you want a different ds4 build.
-//
-// SUPPORT_PIN is the exact audreyt/ds4 commit this version of pi-ds4 was
-// tested against. On every launch, if the local support checkout exists but
-// does not match the pin, the extension fetches the pin, hard-resets to it,
-// and deletes the cached ds4-server binary so ensureBuilt rebuilds. This is
-// what propagates ds4-server fixes to existing installs without a manual
-// `rm -rf ~/.pi/ds4/support` dance. Bump this when you ship a new ds4-server
-// or ds4-agent fix you want existing users to pick up. Set DS4_SUPPORT_PIN= (empty) to
-// disable the pin and freeze the local checkout where it is.
-const SUPPORT_REPO = process.env.DS4_SUPPORT_REPO ?? "https://github.com/audreyt/ds4";
-const SUPPORT_BRANCH = process.env.DS4_SUPPORT_BRANCH ?? "main";
-const SUPPORT_PIN = (process.env.DS4_SUPPORT_PIN ?? "0dff39f91721bcf3472813c6d2bebf9353df2a1a").trim();
+export const DS4_PINNED_FILES = {
+	model: {
+		file: "Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf",
+		size: 33_249_570_816,
+		sha256: process.env.PI_KAMI_DS4_MODEL_SHA256?.trim() || "2910e7a4b82ebeb7503a9e0696bf039d74fea4e4039b6a59ef60e3c5429a7b60",
+		label: "Qwen4-35B-A3B compact Q4_K+Q8_0+PLE4 GGUF (30.97 GiB)",
+	},
+	vision: {
+		file: "mmproj-BF16.gguf",
+		size: 902_822_144,
+		sha256: "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e",
+		label: "Qwen4 BF16 vision mmproj (861 MiB)",
+	},
+	draftConfig: {
+		file: "config.json",
+		size: 2_072,
+		sha256: "62812584d0cb5a1824a8141d7996cd546a97df952fe785a8e6e0c07e96a0801f",
+		label: "DFlash2 upstream config.json",
+	},
+	draftWeights: {
+		file: "model.safetensors",
+		size: 790_326_352,
+		sha256: "50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d",
+		label: "DFlash2 upstream weights (754 MiB)",
+	},
+} as const;
 
-const DOWNLOAD_SCRIPT = process.env.DS4_DOWNLOAD_SCRIPT
-	? resolve(process.env.DS4_DOWNLOAD_SCRIPT)
-	: join(EXTENSION_DIR, "download_model.sh");
+// Pinned Splash runtime release (opt-in via PI_KAMI_BACKEND=splash). Override binary with
+// PI_KAMI_SPLASH_BIN, PI_KAMI_SPLASH_TARBALL_URL + PI_KAMI_SPLASH_TARBALL_SHA256, or PI_KAMI_SPLASH_UNPINNED=1.
+const SPLASH_VERSION = process.env.PI_KAMI_SPLASH_VERSION?.trim() || "1.7.8-cast";
+const SPLASH_TARBALL_NAME = `splash-${SPLASH_VERSION}-arm64-macos26.tar.gz`;
+const SPLASH_TARBALL_URL =
+	process.env.PI_KAMI_SPLASH_TARBALL_URL?.trim() ||
+	`https://github.com/incoai/splash/releases/download/${SPLASH_VERSION}/${SPLASH_TARBALL_NAME}`;
+const SPLASH_TARBALL_SHA256 = (process.env.PI_KAMI_SPLASH_TARBALL_SHA256 ?? "").trim();
+const SPLASH_UNPACK_DIR = join(RUNTIME_DIR, `splash-${SPLASH_VERSION}-arm64-macos26`);
+const SPLASH_RUNTIME_DIR = RUNTIME_DIR;
+const SPLASH_ASSETS_DIR = ASSETS_DIR;
+const SPLASH_CLIENT_DIR = CLIENT_DIR;
+const SPLASH_STATE_FILE = STATE_FILE;
+const SPLASH_LOG_FILE = LOG_FILE;
+const SPLASH_LEASE_FILE = LEASE_FILE;
 
-const BASE_URL = "http://127.0.0.1:8000";
+export const SPLASH_MODEL_REPO = "mlx-community/Qwen4-35B-A3B-4bit";
+export const SPLASH_MODEL_REV = "8f55c0174eea7d6ee46ccaefdc1b59b219800209";
+export const SPLASH_DRAFT_REPO = DS4_DRAFT_REPO;
+export const SPLASH_DRAFT_REV = DS4_DRAFT_REV;
+
+export const STEERING_REPO = process.env.PI_KAMI_STEERING_REPO?.trim() || "audreyt/Qwen4-35B-A3B-Steering";
+export const STEERING_REV = process.env.PI_KAMI_STEERING_REV?.trim() || "main";
+export const DEFAULT_OPENCC_CONFIG = "s2tw";
+
+export const PINNED_ASSETS = {
+	refusalSteer: {
+		file: "dongfangshuo-qwen4-abliterated.steer.safetensors",
+		size: 7_866_934,
+		sha256: "23158675f443548bf6a4a57e3a78ec01d73b5c0f15381bc4ed5f38fbaf44d285",
+		label: "Qwen4 refusal steering pack (7.87 MB)",
+		modifier: "",
+	},
+	castSteer: {
+		file: "arete-cast-only-L16_39.steer.safetensors",
+		size: 1_312_591,
+		sha256: "5761f859793806cf40515f76a9db3d54914f2ff5f75ad49f7fe1a8d0e015388b",
+		label: "Arete CAST steer_v2 pack (1.31 MB)",
+		modifier: ":alpha=0.50,norm=0",
+	},
+	zhTwMask: {
+		file: "mask_zh-TW_t1.json",
+		size: 256_255,
+		sha256: "d25f30d31fcd32c3f67a2e79b52f9ed47c98f516ab93fd82fe868c96f4dc1051",
+		label: "zh-TW output token mask (256 KB, opt-in)",
+	},
+} as const;
+
+const SPLASH_HOST = "127.0.0.1";
+const SPLASH_PORT = Number(process.env.PI_KAMI_DS4_PORT ?? process.env.PI_KAMI_SPLASH_PORT ?? 11508) || 11508;
+const BASE_URL = `http://${SPLASH_HOST}:${SPLASH_PORT}`;
 const API_BASE_URL = `${BASE_URL}/v1`;
+const HEALTH_URL = `${BASE_URL}/health`;
+const READY_URL = `${BASE_URL}/ready`;
+const STATUS_URL = `${BASE_URL}/status`;
 
-// audreyt/ds4 serves /v1/chat/completions, /v1/responses, and /v1/messages.
-// DS4_PROTOCOL picks which one Pi talks to; the watchdog and state-file
-// `baseUrl` stay at API_BASE_URL because /v1/models is shared across protocols.
-type ProviderProtocol = "openai-completions" | "openai-responses" | "anthropic-messages";
+const DS4_MIN_RAM_GB = 32;
+const DS4_MIN_MACOS_MAJOR = 14;
+const SPLASH_MIN_RAM_GB = 32;
+const SPLASH_MIN_MACOS_MAJOR = 26;
+const SPLASH_MIN_MACOS_MINOR = 4;
+const SPLASH_MIN_APPLE_GEN = 3;
 
-function selectedProtocol(): ProviderProtocol {
-	const raw = process.env.DS4_PROTOCOL?.toLowerCase() ?? "openai";
+const DS4_UNPINNED = envFlagEnabled(process.env.PI_KAMI_DS4_UNPINNED ?? process.env.PI_KAMI_SPLASH_UNPINNED, false);
+const SPLASH_UNPINNED = envFlagEnabled(process.env.PI_KAMI_SPLASH_UNPINNED, false);
+const SPLASH_ALLOW_EXTERNAL = envFlagEnabled(
+	process.env.PI_KAMI_DS4_EXTERNAL ?? process.env.PI_KAMI_SPLASH_EXTERNAL ?? process.env.PI_KAMI_EXTERNAL,
+	false,
+);
+const REPRODUCIBLE = envFlagEnabled(process.env.PI_KAMI_REPRODUCIBLE, true);
+const REPRODUCIBLE_SEED = REPRODUCIBLE ? parseReproducibleSeed(process.env.PI_KAMI_REPRODUCIBLE_SEED) : 42;
+
+const WATCHDOG_SCRIPT_NAME = "kami-watchdog.sh";
+const WATCHDOG_SCRIPT = process.env.PI_KAMI_WATCHDOG_SCRIPT
+	? resolve(process.env.PI_KAMI_WATCHDOG_SCRIPT)
+	: join(EXTENSION_DIR, WATCHDOG_SCRIPT_NAME);
+
+const HEARTBEAT_MS = 10_000;
+const LEASE_TTL_MS = 45_000;
+const READY_TIMEOUT_MS = Number(process.env.PI_KAMI_READY_TIMEOUT_MS ?? 10 * 60_000) || 10 * 60_000;
+const HTTP_CHECK_TIMEOUT_MS = 2_000;
+const SHUTDOWN_GRACE_MS = 30_000;
+const LOG_TAIL_BYTES = 256 * 1024;
+const LOG_MAX_LINES = 2_000;
+const LOG_POLL_MS = 1_000;
+const WATCHDOG_POLL_MS = 2_000;
+const PROGRESS_NOTIFY_MS = 750;
+const PROGRESS_MAX_CHARS = 160;
+
+export type ProviderProtocol = "openai-completions" | "openai-responses" | "anthropic-messages";
+
+export type HostInfo = {
+	platform: NodeJS.Platform;
+	arch: string;
+	macOs?: { full: string; major: number; minor: number };
+	chip: string;
+	memoryGb: number;
+};
+
+type SplashServerState = {
+	managedBy: string;
+	pid: number;
+	processStart: string;
+	baseUrl: string;
+	version: string;
+	context: number;
+	args: string[];
+	startedAt: number;
+	startedAtIso: string;
+	stopping?: boolean;
+};
+
+type SplashLease = {
+	managedBy: string;
+	usesServer?: boolean;
+	usesSplash?: boolean;
+	pid: number;
+	processStart: string;
+	cwd: string;
+	startedAt: number;
+	updatedAt: number;
+	updatedAtIso: string;
+};
+
+type SplashModelInfo = {
+	id?: string;
+	owned_by?: string;
+	active?: boolean;
+};
+
+type SplashProbe = {
+	ok: boolean;
+	ready: boolean;
+	modelId?: string;
+	summary?: string;
+	maxContextTokens?: number;
+};
+
+type StatusCallback = (message: string | undefined) => void;
+type RunLoggedOptions = { onStatus?: StatusCallback; progressPrefix?: string; env?: NodeJS.ProcessEnv };
+type LogTui = { terminal: { rows: number }; requestRender: (force?: boolean) => void };
+type LogTheme = { fg: (color: any, text: string) => string };
+type Component = { render(width: number): string[]; handleInput?(data: string): void; invalidate(): void };
+
+type PiAiApiProvider = {
+	streamSimple: (model: any, context: any, options?: any) => any;
+};
+
+type PiAiCompatModule = {
+	getApiProvider?: (api: string) => PiAiApiProvider | undefined;
+	streamSimple?: (model: any, context: any, options?: any) => any;
+};
+
+let heartbeat: ReturnType<typeof setInterval> | undefined;
+let startupPromise: Promise<void> | undefined;
+let activeSetupChild: ChildProcess | undefined;
+let leaseStartedAt = Date.now();
+let ownProcessStart: string | undefined;
+let leaseHeld = false;
+let usingExternal = false;
+let watchdogPid: number | undefined;
+let runtimeDisposed = false;
+let shuttingDown = false;
+let writeSeq = 0;
+let pendingStartupError: Error | undefined;
+let piAiModulePromise: Promise<PiAiCompatModule> | undefined;
+
+const sleep = (ms: number) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
+
+export function envFlagEnabled(value: string | undefined, defaultValue: boolean): boolean {
+	if (value === undefined || value.trim() === "") return defaultValue;
+	return !/^(?:0|false|no|off)$/i.test(value.trim());
+}
+
+export function selectedProtocol(rawValue: string | undefined = process.env.PI_KAMI_PROTOCOL): ProviderProtocol {
+	const raw = rawValue?.trim().toLowerCase() || "openai";
 	switch (raw) {
 		case "openai":
 		case "openai-completions":
@@ -87,181 +319,171 @@ function selectedProtocol(): ProviderProtocol {
 		case "messages":
 			return "anthropic-messages";
 		default:
-			throw new Error(`Invalid DS4_PROTOCOL=${raw}; expected openai, openai-responses, or anthropic`);
+			throw new Error(`Invalid PI_KAMI_PROTOCOL=${raw}; expected openai, openai-responses, or anthropic`);
 	}
 }
 
-const PROVIDER_API = selectedProtocol();
-const PROVIDER_BASE_URL = PROVIDER_API === "anthropic-messages" ? BASE_URL : API_BASE_URL;
-
-// DS4_CONTEXT_KB sets the server context window in *kilotokens* (the only
-// supported knob for context size).
-//
-//   Default: 128  → 128 000 tokens.
-//   100 k cannot host senpi/omo's start budget: with maxTokens ≥ half the
-//   window, admission reserves output 50k + compaction 16k + speculation 8k
-//   + DeepSeek safety 12k + system/tools (~25k on a full omo prompt) = 112k
-//   (reproduced 2026-09-27: ModelUsabilityBudgetError, 12174 short of 112174).
-//   Maya-XS keeps ~107.35 GiB of weights resident under ds4's 112 GiB budget.
-//   The managed path always loads the 0.9 GiB vision sidecar: 128 k fits with
-//   512-row prefill on a 128 GB M5 Max. A text-only CLI can allocate 262144,
-//   but that does not establish that the same window fits with vision.
-//
-// When raising DS4_CONTEXT_KB you should normally also raise
-// DS4_KV_DISK_SPACE_MB so the on-disk KV cache can hold a full working set.
-//
-// Default KV disk budget is RAM-tiered when DS4_KV_DISK_SPACE_MB is unset:
-//   128 GB+  → 65536 MiB (64 GB) — keeps long agent-session prefixes on disk
-//              so turns reuse incremental prefill instead of re-reading ~60k+
-//              tokens every time (@tjansn reported the 8 GB cap pain on long runs).
-//   96–127 GB → 32768 MiB (32 GB)
-//   else      → 8192 MiB (legacy 8 GB floor)
-//
-const CONTEXT_KB = (process.env.DS4_CONTEXT_KB ?? "128").trim();
-const CTX_SIZE = /^\d+$/.test(CONTEXT_KB)
-	? String(Number(CONTEXT_KB) * 1000)
-	: "128000";
-
-/** Senpi/omo start-budget: min(maxTokens, floor(ctx/2)) plus ~62k of prompt/tools/reserves. */
-function advertisedMaxTokens(contextWindow: number): number {
-	const senpiFixedOverhead = 64_000;
-	const halfWindow = Math.floor(contextWindow * 0.5);
-	const room = contextWindow - senpiFixedOverhead;
-	return Math.max(16_384, Math.min(65_536, halfWindow, room));
-}
-
-function defaultKvDiskSpaceMb(): string {
-	const ramGb = totalmem() / 1_000_000_000;
-	if (ramGb >= 128) return "65536";
-	if (ramGb >= 96) return "32768";
-	return "8192";
-}
-
-const KV_DISK_SPACE_MB = process.env.DS4_KV_DISK_SPACE_MB?.trim() || defaultKvDiskSpaceMb();
-// Directional steering is opt-in. V4.1 needs one f32 direction per layer at
-// its own width (40 x 5120); V4 vectors (43 x 4096) do not fit it. The pinned
-// engine bundles dir-steering/out/candor-v41.f32, measured at FFN 1. Set
-// DS4_DIR_STEERING_FILE to a V4.1 .f32 to enable at FFN 0.5 by default;
-// DS4_DIR_STEERING_FFN and DS4_DIR_STEERING_ATTN override the strengths. The
-// pinned engine edits every token (prompt, thinking, answer and tool calls)
-// and rejects --dir-steering-policy, so server and agent get the same flags.
-//
-// When enabled, keep FFN-only for tool-enabled agent runs. On V4, seeded
-// OpenClaw/Codex-harness replays showed ffn=-2, attn=-0.5 can over-amplify the
-// direction into DSML/tool-call leakage on long 50k+ tool prompts.
-const STEERING_FILE = process.env.DS4_DIR_STEERING_FILE ?? "";
-const STEERING_FFN = process.env.DS4_DIR_STEERING_FFN ?? "0.5";
-const STEERING_ATTN = process.env.DS4_DIR_STEERING_ATTN ?? "0";
-const STEERING_ARGS = STEERING_FILE && (Number(STEERING_FFN) !== 0 || Number(STEERING_ATTN) !== 0)
-	? [
-		"--dir-steering-file", STEERING_FILE,
-		"--dir-steering-ffn", STEERING_FFN,
-		"--dir-steering-attn", STEERING_ATTN,
-	]
-	: [];
-const VISION_ENCODER_REL = "gguf/DeepSeek-V4.1-Flash-1017-Vision.gguf";
-const SERVER_ARGS = ["--ctx", CTX_SIZE, "--kv-disk-dir", KV_DIR, "--kv-disk-space-mb", KV_DISK_SPACE_MB, "--vision", VISION_ENCODER_REL, ...STEERING_ARGS];
-
-
-const REPRODUCIBLE = envFlagEnabled(process.env.DS4_REPRODUCIBLE, true);
-const REPRODUCIBLE_SEED = REPRODUCIBLE ? parseReproducibleSeed(process.env.DS4_REPRODUCIBLE_SEED) : 42;
-const AGENT_TOKENS = process.env.DS4_AGENT_TOKENS?.trim() || "50000";
-
-const HEARTBEAT_MS = 10_000;
-const LEASE_TTL_MS = 45_000;
-const LOCK_STALE_MS = 60_000;
-const LOCK_TIMEOUT_MS = 30_000;
-const STARTUP_LOCK_TIMEOUT_MS = 24 * 60 * 60_000;
-const READY_TIMEOUT_MS = Number(process.env.DS4_READY_TIMEOUT_MS ?? 10 * 60_000);
-const HTTP_CHECK_TIMEOUT_MS = 1_500;
-const SHUTDOWN_GRACE_MS = 60_000;
-const LOG_TAIL_BYTES = 256 * 1024;
-const LOG_MAX_LINES = 2_000;
-const LOG_POLL_MS = 1_000;
-const WATCHDOG_POLL_MS = 2_000;
-const PROGRESS_NOTIFY_MS = 750;
-const PROGRESS_MAX_CHARS = 160;
-
-// pi-ds4 runs DeepSeek V4.1 Flash 1017 Maya-XS abliterated from
-// audreyt/DeepSeek-V4.1-Flash-Abliterated-GGUF (365.7 GB file: ~107.35 GiB of
-// weights resident on Metal, Engram tables read from disk) with the 1017
-// vision sidecar. Historical "q1" selectors also resolve to this release's pin.
-type ModelQuant = "maya-xs";
-
-type ServerState = {
-	managedBy: string;
-	pid: number;
-	baseUrl: string;
-	cwd: string;
-	binary: string;
-	args: string[];
-	startedAt: number;
-	startedAtIso: string;
-	stopping?: boolean;
-	stoppingAt?: number;
-	stoppingAtIso?: string;
-};
-
-type Lease = {
-	managedBy: string;
-	usesDs4: true;
-	pid: number;
-	processStart: string;
-	cwd: string;
-	startedAt: number;
-	updatedAt: number;
-	updatedAtIso: string;
-};
-
-type AgentRunState = {
-	managedBy: string;
-	pid: number;
-	processStart: string;
-	cwd: string;
-	startedAt: number;
-	startedAtIso: string;
-};
-
-type StatusCallback = (message: string | undefined) => void;
-type RunLoggedOptions = { onStatus?: StatusCallback; progressPrefix?: string };
-
-type LogTui = { terminal: { rows: number }; requestRender: (force?: boolean) => void };
-type ForegroundTui = LogTui & { start: () => void; stop: () => void };
-type LogTheme = { fg: (color: any, text: string) => string };
-type Component = { render(width: number): string[]; handleInput?(data: string): void; invalidate(): void };
-
-const WATCHDOG_SCRIPT_NAME = "ds4-watchdog.sh";
-const WATCHDOG_SCRIPT = process.env.DS4_WATCHDOG_SCRIPT
-	? resolve(process.env.DS4_WATCHDOG_SCRIPT)
-	: join(EXTENSION_DIR, WATCHDOG_SCRIPT_NAME);
-
-let heartbeat: ReturnType<typeof setInterval> | undefined;
-let startupPromise: Promise<void> | undefined;
-let activeSetupChild: ChildProcess | undefined;
-let resolvedRuntimeDir: string | undefined;
-let leaseStartedAt = Date.now();
-let ownProcessStart: string | undefined;
-let leaseActive = false;
-let watchdogStarted = false;
-let runtimeDisposed = false;
-let shuttingDown = false;
-let writeSeq = 0;
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function envFlagEnabled(value: string | undefined, defaultValue: boolean): boolean {
-	if (value === undefined || value.trim() === "") return defaultValue;
-	return !/^(?:0|false|no|off)$/i.test(value.trim());
-}
-
-function parseReproducibleSeed(value: string | undefined): number {
+export function parseReproducibleSeed(value: string | undefined): number {
 	const raw = value?.trim() || "42";
-	if (!/^\d+$/.test(raw)) throw new Error(`DS4_REPRODUCIBLE_SEED must be a positive integer, got ${raw}`);
+	if (!/^\d+$/.test(raw)) throw new Error(`PI_KAMI_REPRODUCIBLE_SEED must be a positive integer, got ${raw}`);
 	const seed = Number(raw);
 	if (!Number.isSafeInteger(seed) || seed < 1) {
-		throw new Error(`DS4_REPRODUCIBLE_SEED must be a positive safe integer, got ${raw}`);
+		throw new Error(`PI_KAMI_REPRODUCIBLE_SEED must be a positive safe integer, got ${raw}`);
 	}
 	return seed;
+}
+
+export function parseContextTokens(raw: string | undefined): number | undefined {
+	const text = raw?.trim();
+	if (!text) return undefined;
+	const match = /^(\d+)\s*([kKmM])?$/.exec(text);
+	if (!match) {
+		throw new Error(`Invalid PI_KAMI_MAX_CONTEXT=${text}; expected integer tokens or <N>K / <N>M (e.g. 262144, 256K, 1M)`);
+	}
+	const base = Number(match[1]);
+	const unit = match[2]?.toLowerCase();
+	const tokens = unit === "m" ? base * 1_048_576 : unit === "k" ? base * 1_024 : base;
+	if (!Number.isSafeInteger(tokens) || tokens < 16_384 || tokens > 1_048_576) {
+		throw new Error(`PI_KAMI_MAX_CONTEXT=${text} (${tokens}) must be between 16384 and 1048576`);
+	}
+	return tokens;
+}
+
+export function soldMemoryGb(): number {
+	return Math.round(totalmem() / 2 ** 30);
+}
+
+export function splashDefaultContext(memoryGb: number = soldMemoryGb(), rawOverride: string | undefined = process.env.PI_KAMI_MAX_CONTEXT): number {
+	const override = parseContextTokens(rawOverride);
+	if (override !== undefined) return override;
+	if (memoryGb >= 96) return 1_048_576;
+	if (memoryGb >= 48) return 524_288;
+	return 262_144;
+}
+
+export function ds4DefaultContext(memoryGb: number = soldMemoryGb(), rawOverride: string | undefined = process.env.PI_KAMI_MAX_CONTEXT): number {
+	const override = parseContextTokens(rawOverride);
+	if (override !== undefined) return override;
+	if (memoryGb >= 96) return 1_048_576;
+	if (memoryGb >= 48) return 524_288;
+	return 131_072;
+}
+
+export function defaultContextForBackend(
+	backend: KamiBackend = BACKEND,
+	memoryGb: number = soldMemoryGb(),
+	rawOverride: string | undefined = process.env.PI_KAMI_MAX_CONTEXT,
+): number {
+	return backend === "splash" ? splashDefaultContext(memoryGb, rawOverride) : ds4DefaultContext(memoryGb, rawOverride);
+}
+
+export function advertisedMaxTokens(contextWindow: number): number {
+	return Math.min(65_536, Math.floor(contextWindow * 0.25));
+}
+
+export function macChip(): string {
+	if (process.platform !== "darwin") return "";
+	try {
+		return execSync("sysctl -n machdep.cpu.brand_string", {
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+		}).trim();
+	} catch {
+		return "";
+	}
+}
+
+export function macOsVersion(): { full: string; major: number; minor: number } | undefined {
+	if (process.platform !== "darwin") return undefined;
+	try {
+		const full = execSync("/usr/bin/sw_vers -productVersion", {
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+		}).trim();
+		const parts = full.split(".");
+		const major = Number.parseInt(parts[0] ?? "", 10);
+		const minor = Number.parseInt(parts[1] ?? "0", 10) || 0;
+		if (Number.isFinite(major)) return { full, major, minor };
+	} catch {}
+	return undefined;
+}
+
+export function appleSiliconGeneration(chip: string): number | undefined {
+	const m = /\bApple\s+M(\d+)\b/i.exec(chip);
+	if (!m) return undefined;
+	const gen = Number.parseInt(m[1], 10);
+	return Number.isFinite(gen) ? gen : undefined;
+}
+
+export function currentHostInfo(): HostInfo {
+	return {
+		platform: process.platform,
+		arch: process.arch,
+		macOs: macOsVersion(),
+		chip: macChip(),
+		memoryGb: soldMemoryGb(),
+	};
+}
+
+export function ds4HardwareProblem(host: HostInfo = currentHostInfo()): string | undefined {
+	if (host.platform === "darwin") {
+		if (host.arch !== "arm64") {
+			return "Managed pi-kami through audreyt/ds4 requires Apple Silicon (arm64, 32 GB+, macOS 14.0+).";
+		}
+		if (host.macOs && host.macOs.major < DS4_MIN_MACOS_MAJOR) {
+			return `audreyt/ds4 requires macOS ${DS4_MIN_MACOS_MAJOR}.0 or later; this Mac runs macOS ${host.macOs.full}.`;
+		}
+		if (host.memoryGb < DS4_MIN_RAM_GB) {
+			return `Qwen4-35B-A3B compact GGUF with DFlash2 and vision needs at least ${DS4_MIN_RAM_GB} GB of unified memory; this Mac has ${host.memoryGb} GB.`;
+		}
+		return undefined;
+	}
+	if (host.platform === "linux" && (host.arch === "x64" || host.arch === "arm64")) {
+		return undefined;
+	}
+	return `Managed pi-kami through audreyt/ds4 supports Apple Silicon Macs (M1+, 32 GB+, macOS 14.0+) and Linux CUDA/ROCm hosts (detected ${host.platform}/${host.arch}).`;
+}
+
+export function splashHardwareProblem(host: HostInfo = currentHostInfo()): string | undefined {
+	if (host.platform !== "darwin" || host.arch !== "arm64") {
+		return "Managed pi-kami through Splash runs on Apple Silicon Macs (M3+, 32 GB+, macOS 26.4+). On Linux or Windows with an NVIDIA GPU, use the default ds4 backend or YASAKANI.";
+	}
+	if (
+		host.macOs &&
+		(host.macOs.major < SPLASH_MIN_MACOS_MAJOR ||
+			(host.macOs.major === SPLASH_MIN_MACOS_MAJOR && host.macOs.minor < SPLASH_MIN_MACOS_MINOR))
+	) {
+		return `Qwen4-35B-A3B through Splash requires macOS ${SPLASH_MIN_MACOS_MAJOR}.${SPLASH_MIN_MACOS_MINOR} (Tahoe) or later; this Mac runs macOS ${host.macOs.full}. Omit PI_KAMI_BACKEND=splash to use audreyt/ds4 (macOS 14.0+).`;
+	}
+	const gen = appleSiliconGeneration(host.chip);
+	if (gen !== undefined && gen < SPLASH_MIN_APPLE_GEN) {
+		return `Splash requires Apple M${SPLASH_MIN_APPLE_GEN} or newer silicon; detected ${host.chip}. Omit PI_KAMI_BACKEND=splash to use audreyt/ds4 (M1+ supported).`;
+	}
+	if (host.memoryGb < SPLASH_MIN_RAM_GB) {
+		return `Qwen4-35B-A3B (4-bit) with DFlash2 and vision needs at least ${SPLASH_MIN_RAM_GB} GB of unified memory; this Mac has ${host.memoryGb} GB.`;
+	}
+	return undefined;
+}
+
+export function detectHardwareProblem(
+	backend: KamiBackend = BACKEND,
+	host: HostInfo = currentHostInfo(),
+): string | undefined {
+	return backend === "splash" ? splashHardwareProblem(host) : ds4HardwareProblem(host);
+}
+
+export function detectLegacyEnvVars(
+	env: NodeJS.ProcessEnv = process.env,
+	backend: KamiBackend = BACKEND,
+): string[] {
+	const legacy: string[] = [];
+	for (const key of Object.keys(env)) {
+		if (!env[key]) continue;
+		if (key.startsWith("PI_KAMI_KAPITSA_") || (backend === "splash" && key.startsWith("DS4_"))) {
+			legacy.push(key);
+		}
+	}
+	return legacy.sort();
 }
 
 function isProviderPayload(value: unknown): value is Record<string, unknown> {
@@ -274,21 +496,160 @@ function parsePayloadSeed(value: unknown): number | undefined {
 	return undefined;
 }
 
-function withReproducibleSeed(payload: unknown): unknown | undefined {
-	if (!REPRODUCIBLE || !isProviderPayload(payload)) return undefined;
+export function withReproducibleSeed(
+	payload: unknown,
+	reproducible: boolean = REPRODUCIBLE,
+	defaultSeed: number = REPRODUCIBLE_SEED,
+): unknown | undefined {
+	if (!reproducible || !isProviderPayload(payload)) return undefined;
 	const payloadSeed = parsePayloadSeed(payload.seed);
-	if (payloadSeed !== undefined && payloadSeed >= 1) {
+	// Respect explicit caller seed, including -1 (explicit non-deterministic opt-out).
+	if (payloadSeed === -1 || (payloadSeed !== undefined && payloadSeed >= 1)) {
 		return payload.seed === payloadSeed ? undefined : { ...payload, seed: payloadSeed };
 	}
-	return { ...payload, seed: REPRODUCIBLE_SEED };
+	return { ...payload, seed: defaultSeed };
+}
+
+function splitSemicolonSpecs(raw: string | undefined): string[] {
+	return (raw ?? "")
+		.split(";")
+		.map((s) => s.trim())
+		.filter(Boolean);
+}
+
+function buildCommonModelPolicyArgs(options: {
+	assetsDir: string;
+	env: NodeJS.ProcessEnv;
+}): string[] {
+	const { env, assetsDir } = options;
+	const verifyRows = env.PI_KAMI_VERIFY_ROWS?.trim() || "all";
+	const reproducible = envFlagEnabled(env.PI_KAMI_REPRODUCIBLE, true);
+	const defaultSeed = reproducible ? parseReproducibleSeed(env.PI_KAMI_REPRODUCIBLE_SEED) : undefined;
+
+	const steerArgs: string[] = [];
+	const rawSteer = env.PI_KAMI_STEER?.trim();
+	if (rawSteer === undefined || rawSteer === "") {
+		steerArgs.push(
+			"--steer",
+			`${join(assetsDir, PINNED_ASSETS.refusalSteer.file)}${PINNED_ASSETS.refusalSteer.modifier}`,
+			"--steer",
+			`${join(assetsDir, PINNED_ASSETS.castSteer.file)}${PINNED_ASSETS.castSteer.modifier}`,
+		);
+	} else if (!/^(?:0|false|no|off|none)$/i.test(rawSteer)) {
+		for (const spec of splitSemicolonSpecs(rawSteer)) {
+			steerArgs.push("--steer", spec);
+		}
+	}
+	for (const extra of splitSemicolonSpecs(env.PI_KAMI_STEER_EXTRA)) {
+		steerArgs.push("--steer", extra);
+	}
+
+	const openccArgs: string[] = [];
+	const rawOpencc = env.PI_KAMI_OPENCC?.trim();
+	if (rawOpencc === undefined || rawOpencc === "") {
+		openccArgs.push("--opencc", DEFAULT_OPENCC_CONFIG);
+	} else if (!/^(?:0|false|no|off|none)$/i.test(rawOpencc)) {
+		openccArgs.push("--opencc", rawOpencc);
+	}
+
+	const suppressArgs: string[] = [];
+	const rawSuppress = env.PI_KAMI_SUPPRESS_TOKENS?.trim();
+	if (rawSuppress && !/^(?:0|false|no|off|none)$/i.test(rawSuppress)) {
+		if (/^(?:1|true|yes|on|default)$/i.test(rawSuppress)) {
+			suppressArgs.push("--suppress-tokens", join(assetsDir, PINNED_ASSETS.zhTwMask.file));
+		} else {
+			suppressArgs.push("--suppress-tokens", resolve(rawSuppress));
+		}
+	}
+
+	return [
+		...(defaultSeed !== undefined ? ["--default-seed", String(defaultSeed)] : []),
+		"--verify-rows",
+		verifyRows,
+		...steerArgs,
+		...openccArgs,
+		...suppressArgs,
+	];
+}
+
+export function buildDs4ServeArgs(options: {
+	port?: number;
+	contextWindow: number;
+	assetsDir: string;
+	modelPath?: string;
+	visionPath?: string;
+	draftDir?: string;
+	memoryGb?: number;
+	platform?: NodeJS.Platform;
+	env?: NodeJS.ProcessEnv;
+}): string[] {
+	const env = options.env ?? process.env;
+	const port = options.port ?? SPLASH_PORT;
+	const memoryGb = options.memoryGb ?? soldMemoryGb();
+	const platform = options.platform ?? process.platform;
+	const modelPath = options.modelPath ?? join(MODELS_DIR, DS4_PINNED_FILES.model.file);
+	const visionPath = options.visionPath ?? join(MODELS_DIR, DS4_PINNED_FILES.vision.file);
+	const draftDir = options.draftDir ?? join(MODELS_DIR, "Qwen4-35B-A3B-Dflash2");
+
+	const defaultNgramsInRam = memoryGb >= 64;
+	const ngramsInRam = envFlagEnabled(env.PI_KAMI_NGRAMS_IN_RAM, defaultNgramsInRam);
+	const defaultSsdStreaming = platform === "darwin" && memoryGb < 48;
+	const ssdStreaming = envFlagEnabled(env.PI_KAMI_SSD_STREAMING, defaultSsdStreaming);
+	const prefillChunk = env.PI_KAMI_PREFILL_CHUNK?.trim();
+
+	return [
+		"-m",
+		modelPath,
+		...(visionPath ? ["--vision", visionPath] : []),
+		...(draftDir ? ["--dflash2", draftDir] : []),
+		"--host",
+		SPLASH_HOST,
+		"--port",
+		String(port),
+		"-c",
+		String(options.contextWindow),
+		...(ngramsInRam ? ["--ngrams-in-ram"] : []),
+		...(ssdStreaming ? ["--ssd-streaming"] : []),
+		...(prefillChunk ? ["--prefill-chunk", prefillChunk] : []),
+		...buildCommonModelPolicyArgs({ assetsDir: options.assetsDir, env }),
+	];
+}
+
+export function buildSplashServeArgs(options: {
+	port?: number;
+	contextWindow: number;
+	assetsDir: string;
+	env?: NodeJS.ProcessEnv;
+}): string[] {
+	const env = options.env ?? process.env;
+	const port = options.port ?? SPLASH_PORT;
+	const maxMemory = env.PI_KAMI_MAX_MEMORY?.trim() || "";
+	const loopAdapter = env.PI_KAMI_LOOP_ADAPTER?.trim() || "";
+
+	return [
+		"serve",
+		"--host",
+		SPLASH_HOST,
+		"--port",
+		String(port),
+		"--model",
+		SPLASH_MODEL_REPO,
+		"--revision",
+		SPLASH_MODEL_REV,
+		"--draft-model",
+		SPLASH_DRAFT_REPO,
+		"--draft-revision",
+		SPLASH_DRAFT_REV,
+		"--max-context",
+		String(options.contextWindow),
+		...(maxMemory ? ["--max-memory", maxMemory] : []),
+		...(loopAdapter ? ["--loop-adapter", loopAdapter] : []),
+		...buildCommonModelPolicyArgs({ assetsDir: options.assetsDir, env }),
+	];
 }
 
 function describeError(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
-}
-
-function isLockTimeout(error: unknown): boolean {
-	return describeError(error).includes("Timed out waiting for ds4 lifecycle lock");
 }
 
 function isPidAlive(pid: unknown): pid is number {
@@ -300,11 +661,6 @@ function isPidAlive(pid: unknown): pid is number {
 		return error?.code === "EPERM";
 	}
 }
-
-function shellQuote(value: string): string {
-	return /^[A-Za-z0-9_./:=+-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
-}
-
 
 function isKey(data: string, key: "escape" | "up" | "down" | "home" | "end" | "pageUp" | "pageDown"): boolean {
 	switch (key) {
@@ -341,60 +697,10 @@ function truncateText(value: string, width: number, ellipsis = "", pad = false):
 	return pad ? text + " ".repeat(Math.max(0, width - text.length)) : text;
 }
 
-function selectedModelQuant(): ModelQuant {
-	const forcedRaw = process.env.DS4_MODEL_QUANT?.toLowerCase();
-	const forced = forcedRaw === "preferred" || forcedRaw === "q1" || forcedRaw === "ds41f-q1-abliterated" ? "maya-xs" : forcedRaw;
-	if (forced && forced !== "maya-xs") {
-		throw new Error(
-			`DS4_MODEL_QUANT=${forcedRaw} not supported; this extension automates DeepSeek V4.1 Flash 1017 Maya-XS abliterated (selector maya-xs, aliases q1 and preferred) plus its vision sidecar. Unset DS4_MODEL_QUANT or set it to maya-xs. To run another GGUF, start ds4-server directly.`,
-		);
-	}
-
-	// ds4 runs these IQ1_S experts only on Metal; CUDA and
-	// ROCm refuse the file at open, after a 366 GB download.
-	if (process.platform !== "darwin") {
-		throw new Error(
-			"DeepSeek V4.1 Flash Maya-XS runs only on Apple Silicon (Metal). On Linux CUDA/ROCm hosts use pi-ds4 v0.6.1, or bring your own GGUF and ds4-server via DS4_RUNTIME_DIR.",
-		);
-	}
-
-	// A 128 GB Mac reports about 137 GB here; 96 GB Macs report about 103 GB.
-	// Messages print the binary size, the figure Apple sells.
-	const ramGb = totalmem() / 1_000_000_000;
-	const soldGb = Math.round(totalmem() / 2 ** 30);
-	if (ramGb < 128) {
-		throw new Error(
-			`DeepSeek V4.1 Flash Maya-XS keeps ~107.35 GiB of weights resident and needs a 128 GB Mac; this Mac has ${soldGb} GB. ${smallMacAlternative() || "Use"} pi-ds4 v0.6.1 for the smaller V4 Vision-Exp IQ2 on 96 GB Macs.`,
-		);
-	}
-	// ds4 caps its V4.1 budget at Metal's recommended working set, which a
-	// 128 GB Mac leaves at about 107.5 GiB unless iogpu.wired_limit_mb is set:
-	// less than Maya-XS plus the vision sidecar need. 114688 MiB matches ds4's own
-	// 112 GiB cap. Macs with more memory default above that.
-	const WIRED_LIMIT_MB = 114_688;
-	if (ramGb < 160 && readIogpuWiredLimitMb() < WIRED_LIMIT_MB) {
-		throw new Error(
-			`This Mac has ${soldGb} GB of unified memory. Raise Metal's wired-memory ceiling first so the ~107.35 GiB V4.1 Flash Maya-XS and its vision sidecar fit ds4's 112 GiB budget. Run:\n\n  sudo sysctl iogpu.wired_limit_mb=${WIRED_LIMIT_MB}\n\nTo persist across reboots:\n\n  echo 'iogpu.wired_limit_mb=${WIRED_LIMIT_MB}' | sudo tee -a /etc/sysctl.conf\n\nThen re-run this command.`,
-		);
-	}
-	return "maya-xs";
-}
-
-function readIogpuWiredLimitMb(): number {
-	try {
-		const out = execSync("sysctl -n iogpu.wired_limit_mb", {
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-		}).trim();
-		return Number.parseInt(out, 10) || 0;
-	} catch {
-		return 0;
-	}
-}
-
-async function ensureDirs(): Promise<void> {
-	await mkdir(CLIENT_DIR, { recursive: true });
-	await mkdir(KV_DIR, { recursive: true });
+function formatBytes(bytes: number): string {
+	if (bytes < 1024) return `${bytes} B`;
+	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 async function readJson<T>(file: string): Promise<T | undefined> {
@@ -421,24 +727,127 @@ async function removeFile(file: string): Promise<void> {
 }
 
 async function appendLog(text: string): Promise<void> {
-	await mkdir(DS4_DIR, { recursive: true });
-	await appendFile(LOG_FILE, text, "utf8");
+	await mkdir(SERVER_DIR, { recursive: true });
+	await appendFile(SPLASH_LOG_FILE, text, "utf8");
 }
 
-function formatBytes(bytes: number): string {
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+async function execCapture(
+	command: string,
+	args: string[],
+	timeoutMs = 2_000,
+	env?: NodeJS.ProcessEnv,
+): Promise<string | undefined> {
+	return new Promise((resolvePromise) => {
+		let stdout = "";
+		let stderr = "";
+		let settled = false;
+		let child: ChildProcess;
+
+		const finish = (value: string | undefined) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timeout);
+			resolvePromise(value);
+		};
+
+		const timeout = setTimeout(() => {
+			try {
+				child?.kill("SIGTERM");
+			} catch {}
+			finish(undefined);
+		}, timeoutMs);
+		timeout.unref?.();
+
+		try {
+			child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], env });
+		} catch {
+			finish(undefined);
+			return;
+		}
+
+		child.stdout?.setEncoding("utf8");
+		child.stderr?.setEncoding("utf8");
+		child.stdout?.on("data", (chunk) => (stdout += chunk));
+		child.stderr?.on("data", (chunk) => (stderr += chunk));
+		child.on("error", () => finish(undefined));
+		child.on("close", (code) => finish(code === 0 ? stdout : stdout || stderr || undefined));
+	});
+}
+
+async function processArgs(pid: number): Promise<string | undefined> {
+	return (await execCapture("ps", ["-p", String(pid), "-o", "args="], 2_000))?.trim();
+}
+
+async function processStart(pid: number): Promise<string | undefined> {
+	return (
+		(await execCapture("ps", ["-p", String(pid), "-o", "lstart="], 2_000, { ...process.env, LC_ALL: "C" }))?.trim() ||
+		undefined
+	);
+}
+
+async function getOwnProcessStart(): Promise<string> {
+	ownProcessStart ??= (await processStart(process.pid)) ?? "unknown";
+	return ownProcessStart;
+}
+
+async function findListeningPidsOnPort(port: number): Promise<number[]> {
+	const output = await execCapture("lsof", ["-nP", `-tiTCP:${port}`, "-sTCP:LISTEN"], 2_000);
+	const pids: number[] = [];
+	const seen = new Set<number>();
+	for (const line of (output ?? "").split(/\r?\n/)) {
+		const pid = Number(line.trim());
+		if (Number.isInteger(pid) && pid > 0 && !seen.has(pid) && isPidAlive(pid)) {
+			seen.add(pid);
+			pids.push(pid);
+		}
+	}
+	return pids;
+}
+
+async function looksLikeSplashServer(pid: number): Promise<boolean> {
+	const args = await processArgs(pid);
+	return !!args && /(?:^|[/\s])(?:ds4-server|splash|launcher\.py)(?:\s|$)/.test(args);
+}
+
+async function withKamiLock<T>(fn: () => Promise<T>, cancellable = true): Promise<T> {
+	await mkdir(KAMI_DIR, { recursive: true });
+	const ownerFile = join(KAMI_LOCK_DIR, "pid");
+	for (;;) {
+		try {
+			await mkdir(KAMI_LOCK_DIR);
+			break;
+		} catch (error: any) {
+			if (error?.code !== "EEXIST") throw error;
+		}
+		const owner = Number((await readFile(ownerFile, "utf8").catch(() => "")).trim());
+		const created = await stat(KAMI_LOCK_DIR).then(
+			(info) => info.mtimeMs,
+			() => 0,
+		);
+		const ownerGone = owner ? !isPidAlive(owner) : Date.now() - created > 10_000;
+		if (ownerGone) {
+			await rm(KAMI_LOCK_DIR, { recursive: true, force: true });
+			continue;
+		}
+		if (cancellable && (runtimeDisposed || shuttingDown)) throw new Error("pi-kami startup cancelled");
+		await sleep(250);
+	}
+	await writeFile(ownerFile, String(process.pid), "utf8");
+	try {
+		return await fn();
+	} finally {
+		await rm(KAMI_LOCK_DIR, { recursive: true, force: true });
+	}
 }
 
 async function readLogTail(): Promise<string[]> {
 	try {
-		const info = await stat(LOG_FILE);
-		if (!info.isFile()) return [`${LOG_FILE} exists but is not a file`];
+		const info = await stat(SPLASH_LOG_FILE);
+		if (!info.isFile()) return [`${SPLASH_LOG_FILE} exists but is not a file`];
 
 		const bytes = Math.min(info.size, LOG_TAIL_BYTES);
 		const buffer = Buffer.alloc(bytes);
-		const file = await openFile(LOG_FILE, "r");
+		const file = await openFile(SPLASH_LOG_FILE, "r");
 		try {
 			await file.read(buffer, 0, bytes, info.size - bytes);
 		} finally {
@@ -449,19 +858,20 @@ async function readLogTail(): Promise<string[]> {
 		if (info.size > bytes) {
 			const firstNewline = text.indexOf("\n");
 			if (firstNewline >= 0) text = text.slice(firstNewline + 1);
-			text = `[showing last ${formatBytes(bytes)} of ${formatBytes(info.size)} from ${LOG_FILE}]\n${text}`;
+			text = `[showing last ${formatBytes(bytes)} of ${formatBytes(info.size)} from ${SPLASH_LOG_FILE}]\n${text}`;
 		}
 
 		const lines = text.split("\n");
 		if (lines.at(-1) === "") lines.pop();
 		return lines.slice(-LOG_MAX_LINES);
 	} catch (error: any) {
-		if (error?.code === "ENOENT") return [`No ds4 log yet: ${LOG_FILE}`];
-		return [`Failed to read ${LOG_FILE}: ${describeError(error)}`];
+		const label = BACKEND === "ds4" ? "ds4" : "Splash";
+		if (error?.code === "ENOENT") return [`No ${label} server log yet: ${SPLASH_LOG_FILE}`];
+		return [`Failed to read ${SPLASH_LOG_FILE}: ${describeError(error)}`];
 	}
 }
 
-class Ds4LogViewer implements Component {
+class KamiLogViewer implements Component {
 	private lines: string[] = [];
 	private scrollFromBottom = 0;
 	private timer: ReturnType<typeof setInterval> | undefined;
@@ -500,7 +910,10 @@ class Ds4LogViewer implements Component {
 	}
 
 	private clampScroll(): void {
-		this.scrollFromBottom = Math.max(0, Math.min(this.scrollFromBottom, Math.max(0, this.lines.length - this.bodyHeight())));
+		this.scrollFromBottom = Math.max(
+			0,
+			Math.min(this.scrollFromBottom, Math.max(0, this.lines.length - this.bodyHeight())),
+		);
 	}
 
 	handleInput(data: string): void {
@@ -511,8 +924,8 @@ class Ds4LogViewer implements Component {
 		}
 		if (isKey(data, "up") || data === "k") this.scrollFromBottom++;
 		else if (isKey(data, "down") || data === "j") this.scrollFromBottom--;
-		else if (isKey(data, "home")) this.scrollFromBottom = this.lines.length;
-		else if (isKey(data, "end")) this.scrollFromBottom = 0;
+		else if (isKey(data, "home") || data === "g") this.scrollFromBottom = this.lines.length;
+		else if (isKey(data, "end") || data === "G") this.scrollFromBottom = 0;
 		else if (isKey(data, "pageUp") || data === "b") this.scrollFromBottom += page;
 		else if (isKey(data, "pageDown") || data === "f") this.scrollFromBottom -= page;
 		else return;
@@ -557,8 +970,9 @@ class Ds4LogViewer implements Component {
 		while (visible.length < bodyHeight) visible.unshift("");
 
 		const state = this.scrollFromBottom === 0 ? "live" : `${this.scrollFromBottom} lines up`;
-		const title = `ds4 log • ${state}`;
-		const help = `↑↓ scroll • Pg page • End live • q/Esc close • ${LOG_FILE}`;
+		const label = BACKEND === "ds4" ? "ds4" : "Splash";
+		const title = `pi-kami ${label} log • ${state}`;
+		const help = `↑↓ scroll • Pg page • g/G top/live • q/Esc close • ${SPLASH_LOG_FILE}`;
 		const lines = [
 			this.borderLine("╭", "─", "╮", width, title),
 			...visible.map((line) => this.row(line, width)),
@@ -586,201 +1000,6 @@ class Ds4LogViewer implements Component {
 	}
 }
 
-async function execCapture(command: string, args: string[], timeoutMs = 2_000, env?: NodeJS.ProcessEnv): Promise<string | undefined> {
-	return new Promise((resolvePromise) => {
-		let stdout = "";
-		let stderr = "";
-		let settled = false;
-		let child: ChildProcess;
-
-		const finish = (value: string | undefined) => {
-			if (settled) return;
-			settled = true;
-			clearTimeout(timeout);
-			resolvePromise(value);
-		};
-
-		const timeout = setTimeout(() => {
-			try {
-				child?.kill("SIGTERM");
-			} catch {}
-			finish(undefined);
-		}, timeoutMs);
-		timeout.unref?.();
-
-		try {
-			child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], env });
-		} catch {
-			finish(undefined);
-			return;
-		}
-
-		child.stdout?.setEncoding("utf8");
-		child.stderr?.setEncoding("utf8");
-		child.stdout?.on("data", (chunk) => (stdout += chunk));
-		child.stderr?.on("data", (chunk) => (stderr += chunk));
-		child.on("error", () => finish(undefined));
-		child.on("close", (code) => finish(code === 0 ? stdout : stdout || stderr || undefined));
-	});
-}
-
-async function processArgs(pid: number): Promise<string | undefined> {
-	return (await execCapture("ps", ["-p", String(pid), "-o", "args="], 2_000))?.trim();
-}
-
-async function processStart(pid: number): Promise<string | undefined> {
-	// LC_ALL=C: GNU procps localizes lstart; BSD ps does not. Force a stable
-	// locale so the value written into the lease file under one LANG/LC_TIME
-	// still compares equal when re-read under another. Mirrors the same fix in
-	// ds4-watchdog.sh process_start().
-	return (await execCapture("ps", ["-p", String(pid), "-o", "lstart="], 2_000, { ...process.env, LC_ALL: "C" }))?.trim() || undefined;
-}
-
-async function getOwnProcessStart(): Promise<string> {
-	ownProcessStart ??= (await processStart(process.pid)) ?? "unknown";
-	return ownProcessStart;
-}
-
-async function isLeaseForLiveProcess(lease: Lease | undefined): Promise<boolean> {
-	if (!lease || lease.managedBy !== MANAGED_BY || lease.usesDs4 !== true) return false;
-	if (!isPidAlive(lease.pid)) return false;
-	if (!lease.processStart) return false;
-	const currentStart = await processStart(lease.pid);
-	return currentStart === lease.processStart;
-}
-
-async function looksLikeDs4Server(pid: number): Promise<boolean> {
-	const args = await processArgs(pid);
-	return !!args && /(^|[/\s])ds4-server(\s|$)/.test(args);
-}
-
-async function findListeningDs4ServerPid(): Promise<number | undefined> {
-	const output = await execCapture("lsof", ["-nP", "-tiTCP:8000", "-sTCP:LISTEN"], 2_000);
-	for (const line of (output ?? "").split(/\r?\n/)) {
-		const pid = Number(line.trim());
-		if (Number.isInteger(pid) && isPidAlive(pid) && (await looksLikeDs4Server(pid))) return pid;
-	}
-	return undefined;
-}
-
-async function resolveWatchdogScript(): Promise<string> {
-	try {
-		await access(WATCHDOG_SCRIPT, constants.F_OK);
-		return WATCHDOG_SCRIPT;
-	} catch {
-		throw new Error(`Cannot find bundled ${WATCHDOG_SCRIPT_NAME} at ${WATCHDOG_SCRIPT}`);
-	}
-}
-
-async function cleanupLegacyWatchdogStateFiles(): Promise<void> {
-	const entries = await readdir(DS4_DIR).catch(() => [] as string[]);
-	await Promise.all(
-		entries
-			.filter((entry) => /^watchdog(?:-\d+)?\.json$/.test(entry))
-			.map((entry) => removeFile(join(DS4_DIR, entry)).catch(() => {})),
-	);
-}
-
-async function cleanupOldNodeWatchdogs(): Promise<void> {
-	const output = await execCapture("ps", ["axww", "-o", "pid=,args="], 2_000);
-	for (const line of (output ?? "").split(/\r?\n/)) {
-		const match = line.trim().match(/^(\d+)\s+(.*)$/);
-		if (!match) continue;
-		const pid = Number(match[1]);
-		const args = match[2] ?? "";
-		if (pid === process.pid || !args.includes("node -e") || !args.includes("ds4-watchdog")) continue;
-		try {
-			process.kill(pid, "SIGTERM");
-			await appendLog(`[${new Date().toISOString()}] stopped old node ds4-watchdog pid=${pid}\n`);
-		} catch {}
-	}
-	await cleanupLegacyWatchdogStateFiles();
-}
-
-async function hasRunningWatchdog(): Promise<boolean> {
-	const output = await execCapture("ps", ["axww", "-o", "pid=,args="], 2_000);
-	const invocation = `${WATCHDOG_SCRIPT_NAME} ${DS4_DIR}`;
-	for (const line of (output ?? "").split(/\r?\n/)) {
-		const match = line.trim().match(/^(\d+)\s+(.*)$/);
-		if (!match) continue;
-		const pid = Number(match[1]);
-		const args = match[2] ?? "";
-		if (pid !== process.pid && args.includes(invocation)) return true;
-	}
-	return false;
-}
-
-async function ensureWatchdog(): Promise<void> {
-	if (watchdogStarted) return;
-	await mkdir(DS4_DIR, { recursive: true });
-	await cleanupOldNodeWatchdogs();
-	const watchdogScript = await resolveWatchdogScript();
-
-	if (await hasRunningWatchdog()) {
-		watchdogStarted = true;
-		return;
-	}
-
-	const logFd = openSync(LOG_FILE, "a");
-	try {
-		const child = spawn("/bin/sh", [watchdogScript, DS4_DIR], {
-			detached: true,
-			stdio: ["ignore", logFd, logFd],
-			env: {
-				...process.env,
-				DS4_DIR,
-				DS4_CLIENT_DIR: CLIENT_DIR,
-				DS4_STATE_FILE: STATE_FILE,
-				DS4_LOG_FILE: LOG_FILE,
-				DS4_BASE_URL: API_BASE_URL,
-				DS4_LEASE_TTL_S: String(Math.ceil(LEASE_TTL_MS / 1000)),
-				DS4_WATCHDOG_POLL_S: String(Math.max(1, Math.ceil(WATCHDOG_POLL_MS / 1000))),
-				DS4_SHUTDOWN_GRACE_S: String(Math.ceil(SHUTDOWN_GRACE_MS / 1000)),
-			},
-		});
-		child.unref();
-		watchdogStarted = true;
-	} finally {
-		closeSync(logFd);
-	}
-}
-
-async function writeAdoptedServerStateLocked(pid: number): Promise<void> {
-	const args = await processArgs(pid);
-	const now = Date.now();
-	const binary = args?.split(/\s+/, 1)[0] || "ds4-server";
-	const state: ServerState = {
-		managedBy: MANAGED_BY,
-		pid,
-		baseUrl: API_BASE_URL,
-		cwd: SUPPORT_DIR,
-		binary,
-		args: args ? [args] : [],
-		startedAt: now,
-		startedAtIso: new Date(now).toISOString(),
-	};
-	await writeJsonAtomic(STATE_FILE, state);
-	await appendLog(`\n[${new Date().toISOString()}] adopted existing ds4-server pid=${pid}\n`);
-}
-
-function formatCurlProgress(line: string): string | undefined {
-	const fields = line.trim().split(/\s+/);
-	if (fields.length < 12) return undefined;
-	if (!/^\d+(?:\.\d+)?$/.test(fields[0]) || !/^\d+(?:\.\d+)?$/.test(fields[2])) return undefined;
-
-	const total = fields[1];
-	const percent = fields[2];
-	const received = fields[3];
-	const left = fields[10];
-	const speed = fields[11];
-	if (!total || !received) return undefined;
-
-	const details = [`${percent}%`];
-	if (speed && speed !== "0") details.push(`${speed}/s`);
-	if (left && left !== "--:--:--") details.push(`${left} left`);
-	return `${received} / ${total} (${details.join(", ")})`;
-}
-
 function compactProgressLine(rawLine: string): string | undefined {
 	let line = stripAnsi(rawLine)
 		.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "")
@@ -788,1034 +1007,488 @@ function compactProgressLine(rawLine: string): string | undefined {
 		.trim();
 	if (!line) return undefined;
 	if (/^% Total\b/.test(line) || /^Dload\s+Upload\b/.test(line)) return undefined;
-
-	line = formatCurlProgress(line) ?? line;
 	if (line.length > PROGRESS_MAX_CHARS) line = `${line.slice(0, PROGRESS_MAX_CHARS - 1)}…`;
 	return line;
 }
 
-function createProgressReporter(prefix: string, onStatus?: StatusCallback) {
-	let lineBuffer = "";
-	let latest: string | undefined;
-	let emitted: string | undefined;
+async function runLogged(
+	command: string,
+	args: string[],
+	cwd: string,
+	label: string,
+	options: RunLoggedOptions = {},
+): Promise<void> {
+	await mkdir(SERVER_DIR, { recursive: true });
+	await appendLog(`\n[${new Date().toISOString()}] ${label}: ${command} ${args.join(" ")}\n`);
+
+	const { onStatus, progressPrefix, env } = options;
 	let lastEmit = 0;
-
-	const maybeEmit = (force = false) => {
-		if (!onStatus || !latest || latest === emitted) return;
-		const now = Date.now();
-		if (!force && now - lastEmit < PROGRESS_NOTIFY_MS) return;
-		emitted = latest;
-		lastEmit = now;
-		onStatus(`${prefix}: ${latest}`);
-	};
-
-	const processLine = (line: string) => {
-		const progress = compactProgressLine(line);
-		if (!progress) return;
-		latest = progress;
-		maybeEmit(false);
-	};
-
-	const onChunk = (chunk: Buffer | string) => {
-		const text = chunk.toString();
-		let start = 0;
-		for (let i = 0; i < text.length; i++) {
-			const ch = text[i];
-			if (ch !== "\r" && ch !== "\n") continue;
-			processLine(lineBuffer + text.slice(start, i));
-			lineBuffer = "";
-			if (ch === "\r" && text[i + 1] === "\n") i++;
-			start = i + 1;
-		}
-		lineBuffer += text.slice(start);
-
-		// Some progress renderers (notably tqdm / huggingface-cli) write "\r" before
-		// the replacement text instead of after it.  If we wait for the next CR we are
-		// always one update behind, and if no next update arrives the UI is stuck on
-		// the previous human line ("Downloading ...").  Treat the current unterminated
-		// buffer as the latest progress too, but keep buffering it for the final line.
-		if (lineBuffer) processLine(lineBuffer);
-
-		if (lineBuffer.length > 4096) {
-			lineBuffer = "";
-		}
-	};
-
-	const flush = () => {
-		if (lineBuffer) {
-			processLine(lineBuffer);
-			lineBuffer = "";
-		}
-		maybeEmit(true);
-	};
-
-	return { onChunk, flush };
-}
-
-async function runLogged(command: string, args: string[], cwd: string, label: string, options: RunLoggedOptions = {}): Promise<void> {
-	if (runtimeDisposed || shuttingDown) throw new Error(`${label} cancelled`);
-
-	await appendLog(`\n[${new Date().toISOString()}] ${label}\n$ ${[command, ...args].map(shellQuote).join(" ")}\n`);
-
-	const logFd = openSync(LOG_FILE, "a");
-	const progress = options.progressPrefix ? createProgressReporter(options.progressPrefix, options.onStatus) : undefined;
-	let closed = false;
-	const writeLogChunk = (chunk: Buffer | string) => {
-		if (closed) return;
-		try {
-			if (typeof chunk === "string") writeSync(logFd, chunk);
-			else writeSync(logFd, chunk);
-		} catch {}
-	};
-	const closeLog = () => {
-		if (!closed) {
-			closed = true;
-			closeSync(logFd);
-		}
-	};
+	let latest: string | undefined;
 
 	await new Promise<void>((resolvePromise, reject) => {
-		let child: ChildProcess;
-		try {
-			child = spawn(command, args, {
-				cwd,
-				detached: process.platform !== "win32",
-				stdio: ["ignore", "pipe", "pipe"],
-				env: process.env,
-			});
-		} catch (error) {
-			progress?.flush();
-			closeLog();
-			reject(error);
-			return;
-		}
-
+		const child = spawn(command, args, {
+			cwd,
+			stdio: ["ignore", "pipe", "pipe"],
+			env: env ?? process.env,
+		});
 		activeSetupChild = child;
-		const handleOutput = (chunk: Buffer) => {
-			writeLogChunk(chunk);
-			progress?.onChunk(chunk);
-		};
-		child.stdout?.on("data", handleOutput);
-		child.stderr?.on("data", handleOutput);
 
-		const finish = (error?: Error) => {
+		const handleChunk = (chunk: Buffer) => {
+			const text = chunk.toString("utf8");
+			void appendLog(text);
+			if (onStatus && progressPrefix) {
+				for (const line of text.split(/\r|\n/)) {
+					const compact = compactProgressLine(line);
+					if (compact) latest = compact;
+				}
+				const now = Date.now();
+				if (latest && now - lastEmit >= PROGRESS_NOTIFY_MS) {
+					lastEmit = now;
+					onStatus(`${progressPrefix}: ${latest}`);
+				}
+			}
+		};
+
+		child.stdout?.on("data", handleChunk);
+		child.stderr?.on("data", handleChunk);
+		child.on("error", (err) => {
 			if (activeSetupChild === child) activeSetupChild = undefined;
-			progress?.flush();
-			closeLog();
-			if (error) reject(error);
-			else resolvePromise();
-		};
-
-		child.on("error", (error) => finish(error));
+			reject(err);
+		});
 		child.on("close", (code, signal) => {
-			if (runtimeDisposed || shuttingDown) {
-				finish(new Error(`${label} cancelled`));
-			} else if (code === 0) {
-				finish();
+			if (activeSetupChild === child) activeSetupChild = undefined;
+			if (code === 0) {
+				resolvePromise();
 			} else {
-				finish(new Error(`${label} failed (${signal ? `signal ${signal}` : `exit ${code}`}); see ${LOG_FILE}`));
+				reject(new Error(`${label} failed (${signal ? `signal ${signal}` : `exit ${code}`}); see ${SPLASH_LOG_FILE}`));
 			}
 		});
 	});
 }
 
 function killActiveSetupChild(): void {
-	const child = activeSetupChild;
-	if (!child?.pid) return;
+	if (!activeSetupChild?.pid) return;
 	try {
-		process.kill(process.platform === "win32" ? child.pid : -child.pid, "SIGTERM");
+		activeSetupChild.kill("SIGTERM");
 	} catch {}
+	activeSetupChild = undefined;
 }
 
-async function isDs4Checkout(dir: string): Promise<boolean> {
-	try {
-		await Promise.all([
-			access(join(dir, "download_model.sh"), constants.F_OK),
-			access(join(dir, "Makefile"), constants.F_OK),
-			access(join(dir, "ds4_server.c"), constants.F_OK),
-		]);
-		return true;
-	} catch {
-		return false;
+async function sha256OfFile(filePath: string): Promise<string> {
+	const hash = createHash("sha256");
+	await new Promise<void>((resolvePromise, reject) => {
+		const stream = createReadStream(filePath);
+		stream.on("data", (chunk) => hash.update(chunk));
+		stream.on("error", reject);
+		stream.on("end", () => resolvePromise());
+	});
+	return hash.digest("hex");
+}
+
+function hfResolveUrl(repo: string, rev: string, filename: string): string {
+	return `https://huggingface.co/${repo}/resolve/${rev}/${filename}`;
+}
+
+async function downloadPinnedFile(options: {
+	url: string;
+	dest: string;
+	size: number;
+	sha256: string;
+	label: string;
+	cwd: string;
+	onStatus?: StatusCallback;
+}): Promise<void> {
+	const { url, dest, size, sha256, label, cwd, onStatus } = options;
+	const existing = await stat(dest).catch(() => undefined);
+	if (existing && existing.size === size) {
+		const stampFile = `${dest}.sha256`;
+		const stamped = await readJson<{ size?: number; mtimeMs?: number; sha256?: string }>(stampFile);
+		if (stamped?.size === existing.size && stamped.mtimeMs === existing.mtimeMs && stamped.sha256 === sha256) {
+			return;
+		}
+		if ((await sha256OfFile(dest)) === sha256) {
+			await writeJsonAtomic(stampFile, { size: existing.size, mtimeMs: existing.mtimeMs, sha256 });
+			return;
+		}
+		await removeFile(dest);
+		await removeFile(stampFile);
 	}
-}
 
-function gitHead(dir: string): string | null {
-	try {
-		return execSync("git rev-parse HEAD", {
-			cwd: dir,
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-		}).trim();
-	} catch {
-		return null;
+	await mkdir(dirname(dest), { recursive: true });
+	const part = `${dest}.part`;
+	const partStat = await stat(part).catch(() => undefined);
+	if (partStat && partStat.size > size) await removeFile(part);
+
+	onStatus?.(`downloading ${label}`);
+	const curlArgs = [
+		"-fL",
+		"--retry",
+		"3",
+		"-C",
+		"-",
+		...(process.env.HF_TOKEN ? ["-H", `Authorization: Bearer ${process.env.HF_TOKEN}`] : []),
+		"-o",
+		part,
+		url,
+	];
+	await runLogged("curl", curlArgs, cwd, `download ${label}`, {
+		onStatus,
+		progressPrefix: `downloading ${label}`,
+	});
+
+	const downloadedStat = await stat(part).catch(() => undefined);
+	if (!downloadedStat || downloadedStat.size !== size) {
+		await removeFile(part);
+		throw new Error(`${label} size mismatch: expected ${size} B, got ${downloadedStat?.size ?? 0} B`);
 	}
+	const digest = await sha256OfFile(part);
+	if (digest !== sha256) {
+		await removeFile(part);
+		throw new Error(`${label} SHA-256 mismatch: expected ${sha256}, got ${digest}`);
+	}
+	await rename(part, dest);
+	const finalStat = await stat(dest);
+	await writeJsonAtomic(`${dest}.sha256`, { size: finalStat.size, mtimeMs: finalStat.mtimeMs, sha256 });
 }
 
-function gitHasLocalChanges(dir: string): boolean {
-	try {
-		const out = execSync("git status --porcelain", {
-			cwd: dir,
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
+type ServerCommand = { command: string; prefixArgs: string[]; cwd?: string; envExtra?: NodeJS.ProcessEnv; version: string };
+
+async function resolveMetalAwareCwd(binPath: string): Promise<string> {
+	const real = await realpath(binPath).catch(() => resolve(binPath));
+	const binDir = dirname(real);
+	const hasMetal = await access(join(binDir, "metal", "qwen4.metal"), constants.F_OK).then(() => true, () => false);
+	return hasMetal ? binDir : SERVER_DIR;
+}
+
+async function detectLinuxDs4MakeTarget(): Promise<string[]> {
+	const hipcc = await access("/opt/rocm/bin/hipcc", constants.X_OK).then(() => true, () => false);
+	if (hipcc) return ["strix-halo"];
+	const smRaw = await execCapture("nvidia-smi", ["--query-gpu=compute_cap", "--format=csv,noheader"], 2_000);
+	const first = (smRaw ?? "").split(/\r?\n/)[0]?.trim().replace(".", "");
+	if (first && /^\d{2,3}$/.test(first)) {
+		const arch = first === "120" ? "sm_120a" : first === "121" ? "sm_121a" : `sm_${first}`;
+		return ["cuda", `CUDA_ARCH=${arch}`];
+	}
+	return ["cuda-generic"];
+}
+
+async function resolveDs4Command(onStatus?: StatusCallback): Promise<ServerCommand> {
+	const explicitBin = process.env.PI_KAMI_DS4_BIN?.trim() || process.env.PI_KAMI_SPLASH_BIN?.trim();
+	if (explicitBin) {
+		const resolved = resolve(explicitBin);
+		await access(resolved, constants.X_OK);
+		return {
+			command: resolved,
+			prefixArgs: [],
+			cwd: await resolveMetalAwareCwd(resolved),
+			version: `ds4:${DS4_FORK_REF}`,
+		};
+	}
+
+	if (DS4_UNPINNED) {
+		const onPath = (await execCapture("which", ["ds4-server"], 2_000))?.trim();
+		if (onPath) {
+			return {
+				command: onPath,
+				prefixArgs: [],
+				cwd: await resolveMetalAwareCwd(onPath),
+				version: `ds4:unpinned`,
+			};
+		}
+	}
+
+	const srcDir = join(RUNTIME_DIR, "src");
+	const builtBin = join(srcDir, "ds4-server");
+	if (await access(builtBin, constants.X_OK).then(() => true, () => false)) {
+		return {
+			command: builtBin,
+			prefixArgs: [],
+			cwd: srcDir,
+			version: `ds4:${DS4_FORK_REF}`,
+		};
+	}
+
+	await mkdir(RUNTIME_DIR, { recursive: true });
+	const hasRepo = await access(join(srcDir, ".git"), constants.F_OK).then(() => true, () => false);
+	if (!hasRepo) {
+		await rm(srcDir, { recursive: true, force: true });
+		onStatus?.(`cloning audreyt/ds4 (${DS4_FORK_REF})`);
+		await runLogged("git", ["clone", "--depth", "1", "--branch", DS4_FORK_REF, DS4_FORK_REPO, srcDir], RUNTIME_DIR, "clone audreyt/ds4", {
+			onStatus,
+			progressPrefix: "cloning audreyt/ds4",
 		});
-		return out.trim().length > 0;
-	} catch {
-		return false;
 	}
+
+	const jobs = String(Math.max(1, Math.min(cpus().length || 4, 16)));
+	const buildArgs = process.platform === "darwin" ? [`-j${jobs}`, "ds4-server"] : [`-j${jobs}`, ...(await detectLinuxDs4MakeTarget())];
+	onStatus?.(`building ds4-server (${buildArgs.join(" ")})`);
+	await runLogged("make", buildArgs, srcDir, "build ds4-server", {
+		onStatus,
+		progressPrefix: "building ds4-server",
+	});
+	await access(builtBin, constants.X_OK);
+	return {
+		command: builtBin,
+		prefixArgs: [],
+		cwd: srcDir,
+		version: `ds4:${DS4_FORK_REF}`,
+	};
 }
 
-// Bring the local support checkout to SUPPORT_PIN. Skipped when:
-//   - SUPPORT_PIN is empty (user disabled pin enforcement),
-//   - SUPPORT_DIR is a symlink (dev setup pointing at a working tree),
-//   - DS4_SUPPORT_REPO or DS4_SUPPORT_BRANCH is set in env (user wants a
-//     different upstream than we ship by default),
-//   - HEAD already matches the pin.
-// Refuses (throws) if the working tree has uncommitted changes — silently
-// `git reset --hard` would clobber the user's in-progress work.
-async function syncToSupportPin(dir: string, onStatus?: StatusCallback): Promise<void> {
-	if (!SUPPORT_PIN) return;
-	if (process.env.DS4_SUPPORT_REPO || process.env.DS4_SUPPORT_BRANCH) return;
-	let linkStat;
-	try {
-		linkStat = await lstat(dir);
-	} catch {
-		return;
+async function resolveSplashCommand(onStatus?: StatusCallback): Promise<ServerCommand> {
+	const explicitBin = process.env.PI_KAMI_SPLASH_BIN?.trim();
+	if (explicitBin) {
+		const resolved = resolve(explicitBin);
+		await access(resolved, constants.X_OK);
+		return { command: resolved, prefixArgs: [], version: SPLASH_VERSION };
 	}
-	if (linkStat.isSymbolicLink()) return;
-	const head = gitHead(dir);
-	if (!head || head === SUPPORT_PIN) return;
-	if (gitHasLocalChanges(dir)) {
+
+	if (SPLASH_UNPINNED) {
+		const version = (await execCapture("splash", ["--version"], 5_000))?.trim();
+		if (version) return { command: "splash", prefixArgs: [], version: SPLASH_VERSION };
+	}
+
+	const packagedPython = join(SPLASH_UNPACK_DIR, "python", "bin", "python3");
+	const packagedLauncher = join(SPLASH_UNPACK_DIR, "install", "launcher.py");
+	const packagedBin = join(SPLASH_UNPACK_DIR, "bin", "splash");
+
+	const hasPackagedLauncher =
+		(await access(packagedPython, constants.X_OK).then(() => true, () => false)) &&
+		(await access(packagedLauncher, constants.F_OK).then(() => true, () => false));
+	if (hasPackagedLauncher) {
+		return {
+			command: packagedPython,
+			prefixArgs: ["-s", "-u", packagedLauncher],
+			envExtra: { PYTHONDONTWRITEBYTECODE: "1" },
+			version: SPLASH_VERSION,
+		};
+	}
+	if (await access(packagedBin, constants.X_OK).then(() => true, () => false)) {
+		return { command: packagedBin, prefixArgs: [], version: SPLASH_VERSION };
+	}
+
+	if (!SPLASH_TARBALL_SHA256) {
 		throw new Error(
-			`${dir} has uncommitted changes; refusing to update to pinned ds4 commit ${SUPPORT_PIN.slice(0, 12)}. ` +
-				`Stash/commit those changes, remove the directory, or set DS4_SUPPORT_PIN= to disable the pin.`,
+			`Splash ${SPLASH_VERSION} release tarball is not pinned yet (awaiting upstream incoai/splash PRs #846, #998, #1032 steer_v2 CAST and #1035 --opencc release). ` +
+				`Omit PI_KAMI_BACKEND=splash to use the default audreyt/ds4 engine, or point PI_KAMI_SPLASH_BIN=/path/to/splash.`,
 		);
 	}
-	onStatus?.(`updating ds4 support checkout to ${SUPPORT_PIN.slice(0, 12)}`);
-	await runLogged("git", ["fetch", "--depth", "1", "origin", SUPPORT_PIN], dir, "fetch ds4 pin", { onStatus });
-	await runLogged("git", ["reset", "--hard", SUPPORT_PIN], dir, "reset ds4 to pin", { onStatus });
-	// stale binaries must go so ensureBuilt / ensureAgentBuilt rebuild against the new source
-	await Promise.all([
-		rm(join(dir, "ds4-server"), { force: true }),
-		rm(join(dir, "ds4-agent"), { force: true }),
-	]);
-}
 
-async function ensureSupportCheckout(onStatus?: StatusCallback): Promise<string> {
-	if (!(await isDs4Checkout(SUPPORT_DIR))) {
-		try {
-			await stat(SUPPORT_DIR);
-			throw new Error(`${SUPPORT_DIR} exists but does not look like a ds4 checkout`);
-		} catch (error: any) {
-			if (error?.code !== "ENOENT") throw error;
-		}
-
-		onStatus?.("cloning ds4 support checkout");
-		await mkdir(DS4_DIR, { recursive: true });
-		await runLogged(
-			"git",
-			["clone", "--progress", "--branch", SUPPORT_BRANCH, "--single-branch", "--depth", "1", SUPPORT_REPO, SUPPORT_DIR],
-			DS4_DIR,
-			"clone ds4 support checkout",
-			{ onStatus, progressPrefix: "cloning ds4 support checkout" },
-		);
-
-		if (!(await isDs4Checkout(SUPPORT_DIR))) {
-			throw new Error(`Cloned ${SUPPORT_REPO} but ${SUPPORT_DIR} does not look like a ds4 checkout`);
-		}
-	}
-
-	await syncToSupportPin(SUPPORT_DIR, onStatus);
-
-	try {
-		return await realpath(SUPPORT_DIR);
-	} catch {
-		return SUPPORT_DIR;
-	}
-}
-
-async function resolveRuntimeDirLocked(onStatus?: StatusCallback): Promise<string> {
-	if (resolvedRuntimeDir) return resolvedRuntimeDir;
-
-	const forced = process.env.DS4_RUNTIME_DIR;
-	if (forced) {
-		const dir = resolve(forced);
-		if (!(await isDs4Checkout(dir))) throw new Error(`DS4_RUNTIME_DIR=${dir} is not a ds4 checkout`);
-		resolvedRuntimeDir = dir;
-		return dir;
-	}
-
-	resolvedRuntimeDir = await ensureSupportCheckout(onStatus);
-	return resolvedRuntimeDir;
-}
-
-type BuildPlan = {
-	/** Stable key recorded in build.json so a later different plan forces clean. */
-	key: string;
-	/** make argv after the program name, e.g. ["ds4-server"] or ["cuda-spark"]. */
-	makeArgs: string[];
-	/** Human label for status/log lines. */
-	label: string;
-	/** Backend family for smoke policy. */
-	backend: "metal" | "cuda" | "rocm" | "cpu";
-	/** True when the Makefile target builds the whole binary suite (server+agent+...). */
-	buildsSuite: boolean;
-	/** Optional diagnostic detail (compute cap, override source). */
-	detail?: string;
-};
-
-type BuildRecord = {
-	key: string;
-	makeArgs: string[];
-	label: string;
-	backend: string;
-	platform: string;
-	pin: string;
-	builtAt: string;
-	detail?: string;
-	smoke?: {
-		passedAt: string;
-		contentPreview: string;
-	};
-};
-
-function normalizeCudaArchToken(raw: string): string {
-	const t = raw.trim().toLowerCase().replace(/^sm_/, "").replace(/\./g, "");
-	if (!t) return "";
-	if (/^\d+a?$/.test(t)) return `sm_${t}`;
-	return raw.trim();
-}
-
-function computeCapToSm(cap: string): string | undefined {
-	const m = cap.trim().match(/^(\d+)\.(\d+)(a)?$/i);
-	if (!m) return undefined;
-	return `sm_${m[1]}${m[2]}${m[3] ? "a" : ""}`;
-}
-
-function commandExists(bin: string): boolean {
-	try {
-		const result = spawnSync("sh", ["-c", `command -v ${shellQuote(bin)} >/dev/null 2>&1`], {
-			stdio: "ignore",
-		});
-		return result.status === 0;
-	} catch {
-		return false;
-	}
-}
-
-async function detectNvidiaComputeCaps(): Promise<{ caps: string[]; names: string[]; error?: string }> {
-	const capOut = await execCapture(
-		"nvidia-smi",
-		["--query-gpu=compute_cap", "--format=csv,noheader"],
-		5_000,
-	);
-	const nameOut = await execCapture(
-		"nvidia-smi",
-		["--query-gpu=name", "--format=csv,noheader"],
-		5_000,
-	);
-	if (capOut === undefined && nameOut === undefined) {
-		return { caps: [], names: [], error: "nvidia-smi not available or failed" };
-	}
-	const caps = (capOut ?? "")
-		.split(/\r?\n/)
-		.map((l) => l.trim())
-		.filter(Boolean);
-	const names = (nameOut ?? "")
-		.split(/\r?\n/)
-		.map((l) => l.trim())
-		.filter(Boolean);
-	return { caps, names };
-}
-
-function isSparkFamily(cap: string | undefined, name: string | undefined): boolean {
-	const sm = cap ? computeCapToSm(cap) : undefined;
-	if (sm === "sm_121" || sm === "sm_121a") return true;
-	if (name && /gb10|dgx\s*spark|spark/i.test(name)) return true;
-	return false;
-}
-
-async function resolveBuildPlan(): Promise<BuildPlan> {
-	const overrideTarget = process.env.DS4_BUILD_TARGET?.trim();
-	if (overrideTarget) {
-		const parts = overrideTarget.split(/\s+/).filter(Boolean);
-		const backend: BuildPlan["backend"] =
-			/strix|rocm/i.test(overrideTarget) ? "rocm"
-			: /cpu/i.test(overrideTarget) ? "cpu"
-			: process.platform === "darwin" ? "metal"
-			: "cuda";
-		return {
-			key: `override:${parts.join(" ")}`,
-			makeArgs: parts,
-			label: `override ${parts.join(" ")}`,
-			backend,
-			buildsSuite: !["ds4-server", "ds4-agent", "ds4", "ds4-bench", "ds4-eval"].includes(parts[0] ?? ""),
-			detail: "DS4_BUILD_TARGET",
-		};
-	}
-
-	const backendForce = process.env.DS4_BACKEND?.trim().toLowerCase();
-	if (backendForce === "metal") {
-		if (process.platform !== "darwin") {
-			throw new Error("DS4_BACKEND=metal requires macOS (Darwin)");
-		}
-		return {
-			key: "metal:ds4-server",
-			makeArgs: ["ds4-server"],
-			label: "Metal ds4-server",
-			backend: "metal",
-			buildsSuite: false,
-		};
-	}
-	if (backendForce === "cpu") {
-		return {
-			key: "cpu",
-			makeArgs: ["cpu"],
-			label: "CPU-only suite",
-			backend: "cpu",
-			buildsSuite: true,
-			detail: "DS4_BACKEND=cpu",
-		};
-	}
-	if (backendForce === "rocm" || backendForce === "strix-halo") {
-		return {
-			key: "rocm:strix-halo",
-			makeArgs: ["strix-halo"],
-			label: "ROCm strix-halo",
-			backend: "rocm",
-			buildsSuite: true,
-			detail: "DS4_BACKEND",
-		};
-	}
-
-	if (process.platform === "darwin") {
-		// Default Darwin path is Metal. Explicit non-metal backends already handled above (cpu)
-		// or rejected here.
-		if (backendForce && backendForce !== "metal") {
-			throw new Error(`DS4_BACKEND=${backendForce} is not supported on macOS; use metal (default) or cpu`);
-		}
-		return {
-			key: "metal:ds4-server",
-			makeArgs: ["ds4-server"],
-			label: "Metal ds4-server",
-			backend: "metal",
-			buildsSuite: false,
-		};
-	}
-
-	// Non-Darwin (and explicit cuda backend).
-	if (backendForce === "cuda" || !backendForce) {
-		const archOverride = process.env.DS4_CUDA_ARCH?.trim();
-		if (archOverride) {
-			const arch = normalizeCudaArchToken(archOverride);
-			if (arch === "sm_121" || arch === "sm_121a") {
-				return {
-					key: "cuda:cuda-spark",
-					makeArgs: ["cuda-spark"],
-					label: "CUDA cuda-spark (sm_121)",
-					backend: "cuda",
-					buildsSuite: true,
-					detail: `DS4_CUDA_ARCH=${archOverride}`,
-				};
-			}
-			if (arch === "native") {
-				return {
-					key: "cuda:cuda-generic",
-					makeArgs: ["cuda-generic"],
-					label: "CUDA cuda-generic (native)",
-					backend: "cuda",
-					buildsSuite: true,
-					detail: `DS4_CUDA_ARCH=${archOverride}`,
-				};
-			}
-			return {
-				key: `cuda:cuda:${arch}`,
-				makeArgs: ["cuda", `CUDA_ARCH=${arch}`],
-				label: `CUDA cuda CUDA_ARCH=${arch}`,
-				backend: "cuda",
-				buildsSuite: true,
-				detail: `DS4_CUDA_ARCH=${archOverride}`,
-			};
-		}
-
-		const { caps, names, error } = await detectNvidiaComputeCaps();
-		if (error || caps.length === 0) {
-			// ROCm fallback only when no NVIDIA device is visible and hipcc exists.
-			if (!backendForce && commandExists("hipcc")) {
-				return {
-					key: "rocm:strix-halo",
-					makeArgs: ["strix-halo"],
-					label: "ROCm strix-halo",
-					backend: "rocm",
-					buildsSuite: true,
-					detail: "no NVIDIA GPU; hipcc present",
-				};
-			}
-			if (envFlagEnabled(process.env.DS4_ALLOW_CPU, false)) {
-				return {
-					key: "cpu",
-					makeArgs: ["cpu"],
-					label: "CPU-only suite",
-					backend: "cpu",
-					buildsSuite: true,
-					detail: "DS4_ALLOW_CPU=1 (no NVIDIA GPU detected)",
-				};
-			}
-			throw new Error(
-				`Cannot select a CUDA build target: ${error ?? "no compute_cap from nvidia-smi"}. ` +
-					`Refusing bare make ds4-server on Linux (that path omits CUDA_ARCH and can produce a runnable binary with empty/degenerate generations). ` +
-					`Fix: install/driver so nvidia-smi works, or set DS4_CUDA_ARCH=sm_XX, or DS4_BUILD_TARGET=cuda-spark|cuda-generic|strix-halo, or DS4_ALLOW_CPU=1. ` +
-					`Available ds4 Makefile targets: make cuda-spark (GB10/sm_121), make cuda CUDA_ARCH=sm_N, make cuda-generic, make strix-halo, make cpu.`,
-			);
-		}
-
-		const uniqueCaps = [...new Set(caps)];
-		if (uniqueCaps.length > 1) {
-			throw new Error(
-				`Multiple distinct NVIDIA compute capabilities detected (${uniqueCaps.join(", ")}). ` +
-					`Set DS4_CUDA_ARCH=sm_XX (or CUDA_VISIBLE_DEVICES to a single GPU) so the build target is unambiguous. ` +
-					`Refusing a generic build.`,
-			);
-		}
-
-		const cap = uniqueCaps[0]!;
-		const name = names[0];
-		const sm = computeCapToSm(cap);
-		if (isSparkFamily(cap, name)) {
-			return {
-				key: "cuda:cuda-spark",
-				makeArgs: ["cuda-spark"],
-				label: "CUDA cuda-spark (sm_121)",
-				backend: "cuda",
-				buildsSuite: true,
-				detail: `compute_cap=${cap}${name ? ` name=${name}` : ""}`,
-			};
-		}
-		if (!sm) {
-			throw new Error(
-				`Unrecognized NVIDIA compute capability "${cap}"${name ? ` (${name})` : ""}. ` +
-					`Set DS4_CUDA_ARCH explicitly (e.g. sm_90) or DS4_BUILD_TARGET=cuda-generic if you accept nvcc -arch=native. ` +
-					`Refusing bare make ds4-server.`,
-			);
-		}
-
-		// Known cap → explicit Makefile cuda target. Prefer product aliases when they exist.
-		if (sm === "sm_121" || sm === "sm_121a") {
-			return {
-				key: "cuda:cuda-spark",
-				makeArgs: ["cuda-spark"],
-				label: "CUDA cuda-spark (sm_121)",
-				backend: "cuda",
-				buildsSuite: true,
-				detail: `compute_cap=${cap}`,
-			};
-		}
-
-		// cuda-generic (native) only when explicitly allowed — never the silent default.
-		if (envFlagEnabled(process.env.DS4_CUDA_ALLOW_NATIVE, false)) {
-			return {
-				key: "cuda:cuda-generic",
-				makeArgs: ["cuda-generic"],
-				label: "CUDA cuda-generic (native)",
-				backend: "cuda",
-				buildsSuite: true,
-				detail: `DS4_CUDA_ALLOW_NATIVE=1; detected compute_cap=${cap}`,
-			};
-		}
-
-		return {
-			key: `cuda:cuda:${sm}`,
-			makeArgs: ["cuda", `CUDA_ARCH=${sm}`],
-			label: `CUDA cuda CUDA_ARCH=${sm}`,
-			backend: "cuda",
-			buildsSuite: true,
-			detail: `compute_cap=${cap}${name ? ` name=${name}` : ""}`,
-		};
-	}
-
-	throw new Error(
-		`Unsupported DS4_BACKEND=${backendForce}. Expected metal, cuda, rocm, strix-halo, or cpu.`,
-	);
-}
-
-async function readBuildRecord(): Promise<BuildRecord | undefined> {
-	return readJson<BuildRecord>(BUILD_RECORD_FILE);
-}
-
-async function writeBuildRecord(record: BuildRecord): Promise<void> {
-	await writeJsonAtomic(BUILD_RECORD_FILE, record);
-}
-
-async function binaryIsExecutable(dir: string, name: string): Promise<boolean> {
-	try {
-		await access(join(dir, name), constants.X_OK);
-		return true;
-	} catch {
-		return false;
-	}
-}
-
-/**
- * Post-build generation smoke for non-Darwin backends.
- * Asserts on actual choice message text — not HTTP 200, exit status, or finish_reason.
- * Catches the arch-less CUDA failure mode: server starts, returns a choice, content empty /
- * stuck in thinking / repetition-guard death.
- */
-async function smokeTestBuiltServer(runtimeDir: string, onStatus?: StatusCallback): Promise<{ contentPreview: string }> {
-	if (envFlagEnabled(process.env.DS4_SKIP_BUILD_SMOKE, false)) {
-		await appendLog(`[${new Date().toISOString()}] build smoke skipped (DS4_SKIP_BUILD_SMOKE)\n`);
-		return { contentPreview: "(skipped)" };
-	}
-
-	const binary = join(runtimeDir, "ds4-server");
-	const modelPath = join(runtimeDir, "ds4flash.gguf");
-	try {
-		await access(modelPath, constants.F_OK);
-	} catch {
-		throw new Error(`build smoke requires ${modelPath}; model missing`);
-	}
-
-	// High ephemeral port so we never collide with the managed :8000 server.
-	const port = 18000 + (process.pid % 1000);
-	const base = `http://127.0.0.1:${port}`;
-	const args = [
-		"--host", "127.0.0.1",
-		"--port", String(port),
-		"--ctx", "2048",
-		"--tokens", "32",
-		"-m", modelPath,
-		"--vision", join(runtimeDir, VISION_ENCODER_REL),
-	];
-
-	onStatus?.("smoke-testing built ds4-server (generation quality)");
-	await appendLog(
-		`\n[${new Date().toISOString()}] build smoke\n$ ${[binary, ...args].map(shellQuote).join(" ")}\n`,
-	);
-
-	const logFd = openSync(LOG_FILE, "a");
-	let child: ChildProcess;
-	try {
-		child = spawn(binary, args, {
-			cwd: runtimeDir,
-			detached: process.platform !== "win32",
-			stdio: ["ignore", "pipe", "pipe"],
-			env: process.env,
-		});
-	} catch (error) {
-		closeSync(logFd);
-		throw error;
-	}
-
-	const writeChunk = (chunk: Buffer) => {
-		try {
-			writeSync(logFd, chunk);
-		} catch {}
-	};
-	child.stdout?.on("data", writeChunk);
-	child.stderr?.on("data", writeChunk);
-
-	const killSmoke = async () => {
-		if (!child.pid) return;
-		try {
-			process.kill(process.platform === "win32" ? child.pid : -child.pid, "SIGTERM");
-		} catch {}
-		const deadline = Date.now() + 8_000;
-		while (Date.now() < deadline) {
-			if (child.exitCode !== null || !isPidAlive(child.pid)) break;
-			await sleep(200);
-		}
-		if (child.pid && isPidAlive(child.pid)) {
-			try {
-				process.kill(process.platform === "win32" ? child.pid : -child.pid, "SIGKILL");
-			} catch {}
-		}
-		try {
-			closeSync(logFd);
-		} catch {}
-	};
-
-	try {
-		// Wait until /v1/models answers.
-		const readyDeadline = Date.now() + 180_000;
-		let ready = false;
-		while (Date.now() < readyDeadline) {
-			if (child.exitCode !== null) {
-				throw new Error(`smoke ds4-server exited early code=${child.exitCode}; see ${LOG_FILE}`);
-			}
-			try {
-				const controller = new AbortController();
-				const t = setTimeout(() => controller.abort(), 2_000);
-				const res = await fetch(`${base}/v1/models`, { signal: controller.signal });
-				clearTimeout(t);
-				if (res.ok) {
-					ready = true;
-					break;
-				}
-			} catch {
-				// not ready yet
-			}
-			await sleep(1_000);
-		}
-		if (!ready) {
-			throw new Error(`smoke ds4-server did not become ready on ${base}; see ${LOG_FILE}`);
-		}
-
-		const controller = new AbortController();
-		const t = setTimeout(() => controller.abort(), 120_000);
-		let body: unknown;
-		try {
-			const res = await fetch(`${base}/v1/chat/completions`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				signal: controller.signal,
-				body: JSON.stringify({
-					// deepseek-chat selects non-thinking mode so final text lands in message.content
-					// (thinking mode can leave content empty while only reasoning fills — which is
-					// exactly the failure signature we must not mistake for a good build).
-					model: "deepseek-chat",
-					messages: [
-						{
-							role: "user",
-							content: "Reply with exactly these two words and nothing else: smoke ok",
-						},
-					],
-					max_tokens: 32,
-					temperature: 0,
-					seed: 42,
-					think: false,
-				}),
-			});
-			if (!res.ok) {
-				const text = await res.text().catch(() => "");
-				throw new Error(`smoke chat/completions HTTP ${res.status}: ${text.slice(0, 400)}`);
-			}
-			body = await res.json();
-		} finally {
-			clearTimeout(t);
-		}
-
-		const content = extractChoiceContent(body);
-		const finish = extractChoiceFinishReason(body);
-
-		// Assertions on ACTUAL generated text — the failure mode that burned a night
-		// returned HTTP-success choices with empty content / stuck thinking.
-		if (!content) {
-			throw new Error(
-				`build smoke FAILED: empty choices[0].message.content (finish_reason=${finish}). ` +
-					`This is the classic wrong-CUDA-arch failure mode: the binary starts and answers HTTP, ` +
-					`but generation is degenerate. Rebuild with make cuda-spark (GB10/sm_121) or ` +
-					`make cuda CUDA_ARCH=sm_XX matching nvidia-smi compute_cap. See ${LOG_FILE}`,
-			);
-		}
-		if (content.length < 2) {
-			throw new Error(
-				`build smoke FAILED: content too short (${JSON.stringify(content)}). See ${LOG_FILE}`,
-			);
-		}
-		// Detect pure-repetition sludge (ngram death) with no alphabetic substance.
-		const alpha = content.replace(/[^\p{L}\p{N}]+/gu, "");
-		if (alpha.length < 2) {
-			throw new Error(
-				`build smoke FAILED: content has no letters/digits (${JSON.stringify(content.slice(0, 80))}). See ${LOG_FILE}`,
-			);
-		}
-
-		await appendLog(
-			`[${new Date().toISOString()}] build smoke PASS content=${JSON.stringify(content.slice(0, 120))}\n`,
-		);
-		return { contentPreview: content.slice(0, 120) };
-	} finally {
-		await killSmoke();
-	}
-}
-
-function extractChoiceContent(body: unknown): string {
-	if (!body || typeof body !== "object") return "";
-	if (!("choices" in body) || !Array.isArray(body.choices) || body.choices.length === 0) return "";
-	const choice0 = body.choices[0];
-	if (!choice0 || typeof choice0 !== "object") return "";
-	if (!("message" in choice0) || !choice0.message || typeof choice0.message !== "object") return "";
-	const message = choice0.message;
-	if (!("content" in message)) return "";
-	return typeof message.content === "string" ? message.content.trim() : "";
-}
-
-function extractChoiceFinishReason(body: unknown): string {
-	if (!body || typeof body !== "object") return "n/a";
-	if (!("choices" in body) || !Array.isArray(body.choices) || body.choices.length === 0) return "n/a";
-	const choice0 = body.choices[0];
-	if (!choice0 || typeof choice0 !== "object") return "n/a";
-	if (!("finish_reason" in choice0)) return "n/a";
-	return choice0.finish_reason == null ? "n/a" : String(choice0.finish_reason);
-}
-
-async function ensureBinariesBuilt(runtimeDir: string, wantAgent: boolean, onStatus?: StatusCallback): Promise<void> {
-	const plan = await resolveBuildPlan();
-	const record = await readBuildRecord();
-	const serverOk = await binaryIsExecutable(runtimeDir, "ds4-server");
-	const agentOk = !wantAgent || (await binaryIsExecutable(runtimeDir, "ds4-agent"));
-	const pin = SUPPORT_PIN || "(unpinned)";
-	const planMatches = record?.key === plan.key && record?.pin === pin;
-
-	// Bring-your-own checkout: never clobber a user-supplied binary tree.
-	if (process.env.DS4_RUNTIME_DIR) {
-		if (serverOk && agentOk) return;
-		// Fall through to build only the missing pieces with the selected plan.
-	}
-
-	// Existing Metal installs predate build.json — adopt without rebuild.
-	if (serverOk && agentOk && plan.backend === "metal" && !record) {
-		await writeBuildRecord({
-			key: plan.key,
-			makeArgs: plan.makeArgs,
-			label: plan.label,
-			backend: plan.backend,
-			platform: process.platform,
-			pin,
-			builtAt: new Date().toISOString(),
-			detail: "adopted pre-existing Metal binary",
-		});
-		return;
-	}
-
-	if (serverOk && agentOk && planMatches) {
-		return;
-	}
-
-	// Metal: only agent missing, server already matches plan.
-	if (
-		serverOk &&
-		planMatches &&
-		wantAgent &&
-		plan.backend === "metal" &&
-		!(await binaryIsExecutable(runtimeDir, "ds4-agent"))
-	) {
-		onStatus?.("building Metal ds4-agent");
-		await runLogged("make", ["ds4-agent"], runtimeDir, "build Metal ds4-agent", {
-			onStatus,
-			progressPrefix: "building Metal ds4-agent",
-		});
-		if (!(await binaryIsExecutable(runtimeDir, "ds4-agent"))) {
-			throw new Error(`build finished but ${join(runtimeDir, "ds4-agent")} is missing or not executable`);
-		}
-		return;
-	}
-
-	// Force clean when retargeting or when a non-Metal binary has no trusted record
-	// (legacy bare `make ds4-server` CUDA installs).
-	const needsClean =
-		Boolean(record && record.key !== plan.key) ||
-		Boolean(record && record.pin !== pin) ||
-		(serverOk && !record && plan.backend !== "metal") ||
-		(serverOk && record && !planMatches);
-
-	if (needsClean) {
-		onStatus?.(`make clean (build plan changed: ${record?.key ?? "unknown/generic"} → ${plan.key})`);
-		await runLogged("make", ["clean"], runtimeDir, "make clean before retarget", { onStatus });
-		await Promise.all([
-			rm(join(runtimeDir, "ds4-server"), { force: true }),
-			rm(join(runtimeDir, "ds4-agent"), { force: true }),
-		]);
-	}
-
-	const detail = plan.detail ? ` (${plan.detail})` : "";
-	onStatus?.(`building ${plan.label}${detail}`);
-	await runLogged("make", plan.makeArgs, runtimeDir, `build ${plan.label}`, {
+	await mkdir(SPLASH_RUNTIME_DIR, { recursive: true });
+	const tarball = join(SPLASH_RUNTIME_DIR, `${SPLASH_TARBALL_NAME}.partial`);
+	onStatus?.(`downloading Splash ${SPLASH_VERSION}`);
+	await runLogged("curl", ["-fsSL", "--retry", "3", "-o", tarball, SPLASH_TARBALL_URL], SPLASH_RUNTIME_DIR, `download Splash ${SPLASH_VERSION}`, {
 		onStatus,
-		progressPrefix: `building ${plan.label}`,
 	});
-
-	// Suite targets already build agent; single-target metal path may need a second invoke.
-	if (wantAgent && plan.backend === "metal" && !(await binaryIsExecutable(runtimeDir, "ds4-agent"))) {
-		onStatus?.("building Metal ds4-agent");
-		await runLogged("make", ["ds4-agent"], runtimeDir, "build Metal ds4-agent", {
-			onStatus,
-			progressPrefix: "building Metal ds4-agent",
-		});
+	const digest = await sha256OfFile(tarball);
+	if (digest !== SPLASH_TARBALL_SHA256) {
+		await removeFile(tarball);
+		throw new Error(`Splash ${SPLASH_VERSION} tarball SHA-256 mismatch: expected ${SPLASH_TARBALL_SHA256}, got ${digest}`);
 	}
-
-	if (!(await binaryIsExecutable(runtimeDir, "ds4-server"))) {
-		throw new Error(`build finished but ${join(runtimeDir, "ds4-server")} is missing or not executable`);
-	}
-	if (wantAgent && !(await binaryIsExecutable(runtimeDir, "ds4-agent"))) {
-		throw new Error(`build finished but ${join(runtimeDir, "ds4-agent")} is missing or not executable`);
-	}
-
-	// Smoke requires weights; ensureModel runs after ensureBuilt. Defer non-metal smoke to
-	// ensureRuntimeReady once the GGUF is present (see ensureBuildSmokeAfterModel).
-	await writeBuildRecord({
-		key: plan.key,
-		makeArgs: plan.makeArgs,
-		label: plan.label,
-		backend: plan.backend,
-		platform: process.platform,
-		pin,
-		builtAt: new Date().toISOString(),
-		detail: plan.detail,
-	});
-}
-
-async function ensureBuilt(runtimeDir: string, onStatus?: StatusCallback): Promise<void> {
-	await ensureBinariesBuilt(runtimeDir, false, onStatus);
-}
-
-async function ensureAgentBuilt(runtimeDir: string, onStatus?: StatusCallback): Promise<void> {
-	await ensureBinariesBuilt(runtimeDir, true, onStatus);
-}
-
-/** Run generation smoke once weights exist; required for cuda/rocm/cpu new builds. */
-async function ensureBuildSmokeAfterModel(runtimeDir: string, onStatus?: StatusCallback): Promise<void> {
-	const record = await readBuildRecord();
-	if (!record) return;
-	if (record.backend === "metal") return; // Metal path is the long-validated primary; skip heavy reload.
-	if (record.smoke?.passedAt && record.pin === (SUPPORT_PIN || "(unpinned)") && record.key) {
-		// Already smoked this plan+pin.
-		if (await binaryIsExecutable(runtimeDir, "ds4-server")) return;
-	}
-	try {
-		const { contentPreview } = await smokeTestBuiltServer(runtimeDir, onStatus);
-		await writeBuildRecord({
-			...record,
-			smoke: { passedAt: new Date().toISOString(), contentPreview },
-		});
-	} catch (error) {
-		// Bad binary must not remain cached for the next launch to treat as success.
-		await Promise.all([
-			rm(join(runtimeDir, "ds4-server"), { force: true }),
-			rm(join(runtimeDir, "ds4-agent"), { force: true }),
-		]);
-		await removeFile(BUILD_RECORD_FILE);
-		throw error;
-	}
-}
-
-
-function selectedAgentThinkingArgs(): string[] {
-	const raw = process.env.DS4_AGENT_THINK?.trim().toLowerCase();
-	if (!raw || raw === "on" || raw === "true" || raw === "think") return ["--think"];
-	if (raw === "off" || raw === "false" || raw === "none" || raw === "nothink") return ["--nothink"];
-	if (raw === "max" || raw === "think-max" || raw === "xhigh") return ["--think-max"];
-	throw new Error("DS4_AGENT_THINK must be one of think, off, none, max, or think-max");
-}
-
-function selectedAgentTraceFile(): string | undefined {
-	const raw = process.env.DS4_AGENT_TRACE?.trim();
-	if (!raw || !envFlagEnabled(raw, false)) return undefined;
-	if (/^(?:1|true|yes|on)$/i.test(raw)) return join(DS4_DIR, "agent-trace.jsonl");
-	return resolve(raw);
-}
-
-function buildAgentArgs(initialPrompt: string): string[] {
-	const args = [
-		"--ctx", CTX_SIZE,
-		"--tokens", AGENT_TOKENS,
-		"--vision", VISION_ENCODER_REL,
-		...selectedAgentThinkingArgs(),
-		...STEERING_ARGS,
-	];
-	const traceFile = selectedAgentTraceFile();
-	if (REPRODUCIBLE) args.push("--seed", String(REPRODUCIBLE_SEED));
-	if (process.env.DS4_AGENT_SYSTEM) args.push("--system", process.env.DS4_AGENT_SYSTEM);
-	if (traceFile) args.push("--trace", traceFile);
-	if (initialPrompt.trim()) args.push("--prompt", initialPrompt.trim());
-	return args;
-}
-
-async function ensureModel(runtimeDir: string, onStatus?: StatusCallback): Promise<void> {
-	const quant = selectedModelQuant();
-	onStatus?.(`ensuring ${quant} model (V4.1 Flash Maya-XS abliterated + vision sidecar)`);
-	// audreyt/pi-ds4 fork: shadow the antirez/ds4 download_model.sh with our
-	// own copy that fetches V4.1 Flash 1017 Maya-XS abliterated from
-	// audreyt/DeepSeek-V4.1-Flash-Abliterated-GGUF and the 1017 vision sidecar
-	// from audreyt/deepseek-v4.1-flash-1017-gguf. Idempotent.
-	await runLogged(DOWNLOAD_SCRIPT, [quant], runtimeDir, `download ${quant} model`, {
+	await rm(SPLASH_UNPACK_DIR, { recursive: true, force: true });
+	await mkdir(SPLASH_UNPACK_DIR, { recursive: true });
+	onStatus?.(`unpacking Splash ${SPLASH_VERSION}`);
+	await runLogged("tar", ["-xzf", tarball, "-C", SPLASH_UNPACK_DIR, "--strip-components=1"], SPLASH_RUNTIME_DIR, "unpack Splash", {
 		onStatus,
-		progressPrefix: `downloading ${quant} model`,
 	});
+	await removeFile(tarball);
+
+	if (await access(packagedPython, constants.X_OK).then(() => true, () => false)) {
+		return {
+			command: packagedPython,
+			prefixArgs: ["-s", "-u", packagedLauncher],
+			envExtra: { PYTHONDONTWRITEBYTECODE: "1" },
+			version: SPLASH_VERSION,
+		};
+	}
+	if (await access(packagedBin, constants.X_OK).then(() => true, () => false)) {
+		return { command: packagedBin, prefixArgs: [], version: SPLASH_VERSION };
+	}
+	throw new Error(`Splash archive unpacked to ${SPLASH_UNPACK_DIR}, but neither launcher.py nor bin/splash was found.`);
 }
 
-async function ensureRuntimeReadyLocked(onStatus?: StatusCallback): Promise<string> {
-	const runtimeDir = await resolveRuntimeDirLocked(onStatus);
-	if (runtimeDisposed || shuttingDown) return runtimeDir;
-	await ensureBuilt(runtimeDir, onStatus);
-	if (runtimeDisposed || shuttingDown) return runtimeDir;
-	await ensureModel(runtimeDir, onStatus);
-	if (runtimeDisposed || shuttingDown) return runtimeDir;
-	await ensureBuildSmokeAfterModel(runtimeDir, onStatus);
-	return runtimeDir;
+async function resolveServerCommand(onStatus?: StatusCallback): Promise<ServerCommand> {
+	return BACKEND === "splash" ? resolveSplashCommand(onStatus) : resolveDs4Command(onStatus);
 }
 
-async function ensureAgentRuntimeReady(onStatus?: StatusCallback): Promise<string> {
-	return withLock(async () => {
-		const runtimeDir = await resolveRuntimeDirLocked(onStatus);
-		if (runtimeDisposed || shuttingDown) return runtimeDir;
-		if (!process.env.DS4_AGENT_BINARY) await ensureAgentBuilt(runtimeDir, onStatus);
-		if (runtimeDisposed || shuttingDown) return runtimeDir;
-		await ensureModel(runtimeDir, onStatus);
-		if (runtimeDisposed || shuttingDown) return runtimeDir;
-		await ensureBuildSmokeAfterModel(runtimeDir, onStatus);
-		return runtimeDir;
-	}, STARTUP_LOCK_TIMEOUT_MS, true);
-}
+async function ensureDs4Models(onStatus?: StatusCallback): Promise<{ modelPath: string; visionPath: string; draftDir: string }> {
+	const modelDir = process.env.PI_KAMI_DS4_MODEL_DIR?.trim() ? resolve(process.env.PI_KAMI_DS4_MODEL_DIR.trim()) : MODELS_DIR;
+	const explicitModel = process.env.PI_KAMI_DS4_MODEL?.trim();
+	const explicitVision = process.env.PI_KAMI_DS4_VISION?.trim();
+	const explicitDraft = process.env.PI_KAMI_DS4_DFLASH2?.trim();
 
-async function isLockStale(): Promise<boolean> {
-	const owner = await readJson<{ pid?: number; processStart?: string }>(join(LOCK_DIR, "owner.json"));
-	if (owner?.pid) {
-		if (!isPidAlive(owner.pid)) return true;
-		if (owner.processStart) {
-			const currentStart = await processStart(owner.pid);
-			if (currentStart && currentStart !== owner.processStart) return true;
-		}
+	const modelPath = explicitModel ? resolve(explicitModel) : join(modelDir, DS4_PINNED_FILES.model.file);
+	const visionPath = explicitVision ? resolve(explicitVision) : join(modelDir, DS4_PINNED_FILES.vision.file);
+	const draftDir = explicitDraft ? resolve(explicitDraft) : join(modelDir, "Qwen4-35B-A3B-Dflash2");
+
+	if (!explicitModel) {
+		await downloadPinnedFile({
+			url: hfResolveUrl(DS4_MODEL_REPO, DS4_MODEL_REV, DS4_PINNED_FILES.model.file),
+			dest: modelPath,
+			size: DS4_PINNED_FILES.model.size,
+			sha256: DS4_PINNED_FILES.model.sha256,
+			label: DS4_PINNED_FILES.model.label,
+			cwd: modelDir,
+			onStatus,
+		});
+	} else {
+		await access(modelPath, constants.R_OK);
 	}
 
-	try {
-		const info = await stat(LOCK_DIR);
-		return Date.now() - info.mtimeMs > LOCK_STALE_MS;
-	} catch {
-		return true;
+	if (!explicitVision) {
+		await downloadPinnedFile({
+			url: hfResolveUrl(DS4_MODEL_REPO, DS4_MODEL_REV, DS4_PINNED_FILES.vision.file),
+			dest: visionPath,
+			size: DS4_PINNED_FILES.vision.size,
+			sha256: DS4_PINNED_FILES.vision.sha256,
+			label: DS4_PINNED_FILES.vision.label,
+			cwd: modelDir,
+			onStatus,
+		});
+	} else {
+		await access(visionPath, constants.R_OK);
 	}
-}
 
-async function withLock<T>(fn: () => Promise<T>, timeoutMs = LOCK_TIMEOUT_MS, abortOnDispose = false): Promise<T> {
-	await mkdir(DS4_DIR, { recursive: true });
-	const started = Date.now();
-
-	while (true) {
-		if (abortOnDispose && (runtimeDisposed || shuttingDown)) throw new Error("ds4 startup cancelled");
-		try {
-			await mkdir(LOCK_DIR);
-			await writeJsonAtomic(join(LOCK_DIR, "owner.json"), {
-				managedBy: MANAGED_BY,
-				pid: process.pid,
-				processStart: await getOwnProcessStart(),
-				createdAt: Date.now(),
+	if (!explicitDraft) {
+		for (const draftAsset of [DS4_PINNED_FILES.draftConfig, DS4_PINNED_FILES.draftWeights]) {
+			await downloadPinnedFile({
+				url: hfResolveUrl(DS4_DRAFT_REPO, DS4_DRAFT_REV, draftAsset.file),
+				dest: join(draftDir, draftAsset.file),
+				size: draftAsset.size,
+				sha256: draftAsset.sha256,
+				label: draftAsset.label,
+				cwd: draftDir,
+				onStatus,
 			});
-			break;
-		} catch (error: any) {
-			if (error?.code !== "EEXIST") throw error;
-			if (await isLockStale()) {
-				await rm(LOCK_DIR, { recursive: true, force: true });
-				continue;
-			}
-			if (timeoutMs > 0 && Date.now() - started > timeoutMs) {
-				throw new Error(`Timed out waiting for ds4 lifecycle lock at ${LOCK_DIR}`);
-			}
-			await sleep(100 + Math.floor(Math.random() * 150));
 		}
+	} else {
+		await access(join(draftDir, "config.json"), constants.R_OK);
+		await access(join(draftDir, "model.safetensors"), constants.R_OK);
 	}
 
-	try {
-		return await fn();
-	} finally {
-		await rm(LOCK_DIR, { recursive: true, force: true });
-	}
+	return { modelPath, visionPath, draftDir };
 }
 
-async function touchLease(): Promise<void> {
+async function ensureManagedAssets(onStatus?: StatusCallback): Promise<string> {
+	await mkdir(SPLASH_ASSETS_DIR, { recursive: true });
+	const rawSteer = process.env.PI_KAMI_STEER?.trim();
+	const useDefaultSteer = rawSteer === undefined || rawSteer === "";
+	const rawSuppress = process.env.PI_KAMI_SUPPRESS_TOKENS?.trim();
+	const useDefaultSuppress = Boolean(rawSuppress && /^(?:1|true|yes|on|default)$/i.test(rawSuppress));
+
+	if (useDefaultSteer) {
+		for (const asset of [PINNED_ASSETS.refusalSteer, PINNED_ASSETS.castSteer]) {
+			await downloadPinnedFile({
+				url: hfResolveUrl(STEERING_REPO, STEERING_REV, asset.file),
+				dest: join(SPLASH_ASSETS_DIR, asset.file),
+				size: asset.size,
+				sha256: asset.sha256,
+				label: asset.label,
+				cwd: SPLASH_ASSETS_DIR,
+				onStatus,
+			});
+		}
+	}
+	if (useDefaultSuppress) {
+		const mask = PINNED_ASSETS.zhTwMask;
+		await downloadPinnedFile({
+			url: hfResolveUrl(STEERING_REPO, STEERING_REV, mask.file),
+			dest: join(SPLASH_ASSETS_DIR, mask.file),
+			size: mask.size,
+			sha256: mask.sha256,
+			label: mask.label,
+			cwd: SPLASH_ASSETS_DIR,
+			onStatus,
+		});
+	}
+	return SPLASH_ASSETS_DIR;
+}
+
+function modelIdMatchesQwen4(id: string | undefined): boolean {
+	if (!id) return false;
+	const lower = id.toLowerCase();
+	return lower === MODEL_ID || lower === SPLASH_MODEL_REPO.toLowerCase() || lower.includes("qwen4-35b-a3b");
+}
+
+async function probeSplashEndpoint(): Promise<SplashProbe> {
+	try {
+		const health = await fetch(HEALTH_URL, {
+			headers: { Connection: "close" },
+			signal: AbortSignal.timeout(HTTP_CHECK_TIMEOUT_MS),
+		});
+		if (!health.ok) return { ok: false, ready: false };
+	} catch {
+		return { ok: false, ready: false };
+	}
+
+	let ready = false;
+	try {
+		const readyRes = await fetch(READY_URL, {
+			headers: { Connection: "close" },
+			signal: AbortSignal.timeout(HTTP_CHECK_TIMEOUT_MS),
+		});
+		ready = readyRes.ok;
+	} catch {
+		ready = false;
+	}
+
+	let modelId: string | undefined;
+	let summary: string | undefined;
+	try {
+		const modelsRes = await fetch(`${API_BASE_URL}/models`, {
+			headers: { Connection: "close" },
+			signal: AbortSignal.timeout(HTTP_CHECK_TIMEOUT_MS),
+		});
+		if (modelsRes.ok) {
+			const body = (await modelsRes.json()) as { data?: unknown };
+			if (Array.isArray(body?.data)) {
+				const items = body.data.filter(
+					(item): item is SplashModelInfo => typeof item === "object" && item !== null,
+				);
+				const matched = items.find((item) => modelIdMatchesQwen4(item.id));
+				modelId = matched?.id ?? items[0]?.id;
+				summary = items.map((item) => item.id ?? "unknown").join(", ") || "none";
+			}
+		}
+	} catch {}
+
+	let maxContextTokens: number | undefined;
+	try {
+		const statusRes = await fetch(STATUS_URL, {
+			headers: { Connection: "close" },
+			signal: AbortSignal.timeout(HTTP_CHECK_TIMEOUT_MS),
+		});
+		if (statusRes.ok) {
+			const statusBody = (await statusRes.json()) as {
+				capabilities?: { max_context_tokens?: number };
+			};
+			if (typeof statusBody?.capabilities?.max_context_tokens === "number") {
+				maxContextTokens = statusBody.capabilities.max_context_tokens;
+			}
+		}
+	} catch {}
+
+	return { ok: true, ready, modelId, summary, maxContextTokens };
+}
+
+function isVerifiedSplashModel(probe: SplashProbe): boolean {
+	return probe.ok && probe.ready && modelIdMatchesQwen4(probe.modelId);
+}
+
+async function ownedServer(): Promise<SplashServerState | undefined> {
+	const state = await readJson<SplashServerState>(SPLASH_STATE_FILE);
+	if (!state || state.managedBy !== MANAGED_BY) return undefined;
+	if (isPidAlive(state.pid) && (await processStart(state.pid)) === state.processStart) return state;
+	await removeFile(SPLASH_STATE_FILE);
+	return undefined;
+}
+
+async function writeOwnLease(): Promise<void> {
 	const now = Date.now();
-	const lease: Lease = {
+	const lease: SplashLease = {
 		managedBy: MANAGED_BY,
-		usesDs4: true,
+		usesServer: true,
+		usesSplash: true,
 		pid: process.pid,
 		processStart: await getOwnProcessStart(),
 		cwd: process.cwd(),
@@ -1823,13 +1496,20 @@ async function touchLease(): Promise<void> {
 		updatedAt: now,
 		updatedAtIso: new Date(now).toISOString(),
 	};
-	await writeJsonAtomic(LEASE_FILE, lease);
+	await writeJsonAtomic(SPLASH_LEASE_FILE, lease);
+}
+
+async function removeOwnLease(): Promise<void> {
+	stopHeartbeat();
+	leaseHeld = false;
+	await removeFile(SPLASH_LEASE_FILE);
 }
 
 function startHeartbeat(): void {
-	if (heartbeat) clearInterval(heartbeat);
+	if (heartbeat) return;
 	heartbeat = setInterval(() => {
-		void touchLease().catch(() => {});
+		if (!leaseHeld || runtimeDisposed || shuttingDown) return;
+		void writeOwnLease().catch(() => {});
 	}, HEARTBEAT_MS);
 	heartbeat.unref?.();
 }
@@ -1841,449 +1521,434 @@ function stopHeartbeat(): void {
 	}
 }
 
-async function pruneLeases(): Promise<void> {
-	await mkdir(CLIENT_DIR, { recursive: true });
-	const entries = await readdir(CLIENT_DIR).catch(() => [] as string[]);
-	const now = Date.now();
-
+async function otherLiveLeases(): Promise<number> {
+	const entries = await readdir(SPLASH_CLIENT_DIR).catch(() => [] as string[]);
+	let live = 0;
 	for (const entry of entries) {
 		if (!entry.endsWith(".json")) continue;
-		const file = join(CLIENT_DIR, entry);
-		const [lease, info] = await Promise.all([readJson<Lease>(file), stat(file).catch(() => undefined)]);
-		const staleByAge = !info || now - info.mtimeMs > LEASE_TTL_MS;
-		const staleByProcess = !(await isLeaseForLiveProcess(lease));
-		if (staleByAge || staleByProcess) await removeFile(file);
+		const file = join(SPLASH_CLIENT_DIR, entry);
+		const lease = await readJson<SplashLease>(file);
+		if (!lease || lease.pid === process.pid) continue;
+		if (
+			lease.managedBy === MANAGED_BY &&
+			(lease.usesServer === true || lease.usesSplash === true) &&
+			isPidAlive(lease.pid) &&
+			(await processStart(lease.pid)) === lease.processStart
+		) {
+			live++;
+		} else {
+			await removeFile(file);
+		}
 	}
+	return live;
 }
 
-async function readActiveLeases(): Promise<Lease[]> {
-	await mkdir(CLIENT_DIR, { recursive: true });
-	const entries = await readdir(CLIENT_DIR).catch(() => [] as string[]);
-	const leases: Lease[] = [];
-	for (const entry of entries) {
-		if (!entry.endsWith(".json")) continue;
-		const lease = await readJson<Lease>(join(CLIENT_DIR, entry));
-		if (lease && (await isLeaseForLiveProcess(lease))) leases.push(lease);
+async function findRunningWatchdogPid(): Promise<number | undefined> {
+	const output = await execCapture("ps", ["axww", "-o", "pid=,args="], 2_000);
+	const invocation = `${WATCHDOG_SCRIPT_NAME} ${SERVER_DIR}`;
+	for (const line of (output ?? "").split(/\r?\n/)) {
+		const match = line.trim().match(/^(\d+)\s+(.*)$/);
+		if (!match) continue;
+		const pid = Number(match[1]);
+		const args = match[2] ?? "";
+		if (pid !== process.pid && args.includes(invocation)) return pid;
 	}
-	return leases;
+	return undefined;
 }
 
-async function activateLease(): Promise<void> {
-	await ensureDirs();
-	await touchLease();
-	leaseActive = true;
-	await pruneLeases();
-	await ensureWatchdog();
-	startHeartbeat();
-}
-
-async function removeOwnLease(): Promise<void> {
-	await removeFile(LEASE_FILE);
-	leaseActive = false;
-}
-
-async function readState(): Promise<ServerState | undefined> {
-	return readJson<ServerState>(STATE_FILE);
-}
-
-async function clearState(): Promise<void> {
-	await removeFile(STATE_FILE);
-}
-
-async function readActiveAgentState(): Promise<AgentRunState | undefined> {
-	const state = await readJson<AgentRunState>(AGENT_FILE);
-	if (!state || state.managedBy !== MANAGED_BY) {
-		if (state) await removeFile(AGENT_FILE);
-		return undefined;
+async function ensureWatchdog(): Promise<void> {
+	if (watchdogPid && isPidAlive(watchdogPid)) {
+		const args = await processArgs(watchdogPid);
+		if (args?.includes(`${WATCHDOG_SCRIPT_NAME} ${SERVER_DIR}`)) return;
 	}
-	if (!isPidAlive(state.pid)) {
-		await removeFile(AGENT_FILE);
-		return undefined;
-	}
-	const currentStart = await processStart(state.pid);
-	if (!state.processStart || currentStart !== state.processStart) {
-		await removeFile(AGENT_FILE);
-		return undefined;
-	}
-	return state;
-}
+	watchdogPid = undefined;
 
-async function writeAgentRunState(): Promise<void> {
-	const now = Date.now();
-	await writeJsonAtomic(AGENT_FILE, {
-		managedBy: MANAGED_BY,
-		pid: process.pid,
-		processStart: await getOwnProcessStart(),
-		cwd: process.cwd(),
-		startedAt: now,
-		startedAtIso: new Date(now).toISOString(),
-	} satisfies AgentRunState);
-}
-
-async function clearOwnAgentRunState(): Promise<void> {
-	const state = await readJson<AgentRunState>(AGENT_FILE);
-	if (!state) return;
-	if (state.pid === process.pid && state.processStart === (await getOwnProcessStart())) {
-		await removeFile(AGENT_FILE);
+	await access(WATCHDOG_SCRIPT, constants.F_OK);
+	const existing = await findRunningWatchdogPid();
+	if (existing) {
+		watchdogPid = existing;
+		return;
 	}
-}
 
-async function checkHttpReady(): Promise<boolean> {
-	const controller = new AbortController();
-	const timeout = setTimeout(() => controller.abort(), HTTP_CHECK_TIMEOUT_MS);
+	await mkdir(SERVER_DIR, { recursive: true });
+	const logFd = openSync(SPLASH_LOG_FILE, "a");
 	try {
-		const response = await fetch(`${API_BASE_URL}/models`, { signal: controller.signal });
-		return response.ok;
-	} catch {
-		return false;
-	} finally {
-		clearTimeout(timeout);
-	}
-}
-
-async function serverHasClients(pid: number): Promise<boolean> {
-	const output = await execCapture("lsof", ["-nP", "-a", "-p", String(pid), "-iTCP", "-sTCP:ESTABLISHED"], 2_000);
-	return (output ?? "").trim().split(/\r?\n/).length > 1;
-}
-
-async function waitForPidExit(pid: number, timeoutMs: number): Promise<boolean> {
-	const deadline = Date.now() + timeoutMs;
-	while (Date.now() < deadline) {
-		if (!isPidAlive(pid)) return true;
-		await sleep(500);
-	}
-	return !isPidAlive(pid);
-}
-
-async function waitForServerReady(onStatus?: StatusCallback): Promise<void> {
-	const started = Date.now();
-	let lastStatus = 0;
-
-	while (Date.now() - started < READY_TIMEOUT_MS) {
-		if (runtimeDisposed || shuttingDown) return;
-		if (await checkHttpReady()) return;
-
-		const state = await readState();
-		if (state?.pid && !isPidAlive(state.pid)) {
-			throw new Error(`ds4-server exited before becoming ready; see ${LOG_FILE}`);
-		}
-
-		if (Date.now() - lastStatus > 10_000) {
-			const elapsed = Math.round((Date.now() - started) / 1000);
-			onStatus?.(`ds4-server starting (${elapsed}s)`);
-			lastStatus = Date.now();
-		}
-		await sleep(1_000);
-	}
-
-	throw new Error(`Timed out waiting for ds4-server at ${API_BASE_URL}; see ${LOG_FILE}`);
-}
-
-async function stopManagedServerForAgent(onStatus?: StatusCallback): Promise<void> {
-	await withLock(async () => {
-		await pruneLeases();
-
-		const ownStart = await getOwnProcessStart();
-		const activeAgent = await readActiveAgentState();
-		if (activeAgent && (activeAgent.pid !== process.pid || activeAgent.processStart !== ownStart)) {
-			throw new Error(`ds4-agent is already running in pi process ${activeAgent.pid}; wait for it to exit before starting another copy.`);
-		}
-
-		const state = await readState();
-		const statePid = state?.pid && isPidAlive(state.pid) && (await looksLikeDs4Server(state.pid)) ? state.pid : undefined;
-		const listeningPid = await findListeningDs4ServerPid();
-		const httpReady = await checkHttpReady();
-		const serverPid = statePid ?? listeningPid;
-
-		if (!serverPid) {
-			if (httpReady) {
-				throw new Error(
-					`Something is already answering at ${API_BASE_URL}, but pi-kami could not identify it as a managed ds4-server. ` +
-						`Stop it before running /ds4-agent.`,
-				);
-			}
-			if (state?.pid) await clearState();
-			stopHeartbeat();
-			await removeOwnLease();
-			await writeAgentRunState();
-			return;
-		}
-
-		if (listeningPid && (!statePid || listeningPid !== statePid)) {
-			throw new Error(
-				`A ds4-server is already listening on ${API_BASE_URL} as pid ${listeningPid}, but this pi session does not own it. ` +
-					`Stop that server before running /ds4-agent so the native agent can load the model safely.`,
-			);
-		}
-
-		const otherLeases = (await readActiveLeases()).filter(
-			(lease) => lease.pid !== process.pid || lease.processStart !== ownStart,
-		);
-		if (otherLeases.length > 0) {
-			throw new Error(
-				`ds4-server is in use by ${otherLeases.length} other pi process${otherLeases.length === 1 ? "" : "es"}; ` +
-					`close those sessions before running /ds4-agent.`,
-			);
-		}
-
-		if (await serverHasClients(serverPid)) {
-			throw new Error(`ds4-server pid ${serverPid} still has active HTTP clients; run /ds4-agent after those requests finish.`);
-		}
-
-		onStatus?.("stopping ds4-server before ds4-agent");
-		stopHeartbeat();
-		await removeOwnLease();
-
-		const now = Date.now();
-		await writeJsonAtomic(STATE_FILE, {
-			managedBy: MANAGED_BY,
-			pid: serverPid,
-			baseUrl: API_BASE_URL,
-			cwd: state?.cwd ?? SUPPORT_DIR,
-			binary: state?.binary ?? "ds4-server",
-			args: state?.args ?? [],
-			startedAt: state?.startedAt ?? now,
-			startedAtIso: state?.startedAtIso ?? new Date(now).toISOString(),
-			stopping: true,
-			stoppingAt: now,
-			stoppingAtIso: new Date(now).toISOString(),
-		} satisfies ServerState);
-		await appendLog(`\n[${new Date().toISOString()}] stop ds4-server before ds4-agent pid=${serverPid}\n`);
-
-		try {
-			process.kill(serverPid, "SIGTERM");
-		} catch (error: any) {
-			if (error?.code !== "ESRCH") throw error;
-		}
-
-		if (!(await waitForPidExit(serverPid, SHUTDOWN_GRACE_MS))) {
-			await appendLog(`[${new Date().toISOString()}] ds4-server pid=${serverPid} still alive; sending SIGKILL\n`);
-			try {
-				process.kill(serverPid, "SIGKILL");
-			} catch {}
-			if (!(await waitForPidExit(serverPid, 5_000))) {
-				throw new Error(`ds4-server pid ${serverPid} did not exit; see ${LOG_FILE}`);
-			}
-		}
-
-		await clearState();
-		await writeAgentRunState();
-	}, LOCK_TIMEOUT_MS);
-}
-
-async function startServerLocked(runtimeDir: string): Promise<void> {
-	const binary = process.env.DS4_SERVER_BINARY ?? join(runtimeDir, "ds4-server");
-	try {
-		await access(binary, constants.X_OK);
-	} catch {
-		throw new Error(`Cannot execute ds4-server at ${binary}`);
-	}
-
-	const serverArgs = [...SERVER_ARGS];
-	await appendLog(`\n[${new Date().toISOString()}] start ds4-server\n$ ${[binary, ...serverArgs].map(shellQuote).join(" ")}\n`);
-	const logFd = openSync(LOG_FILE, "a");
-	let childPid: number | undefined;
-	try {
-		const child = spawn(binary, serverArgs, {
-			cwd: runtimeDir,
+		const child = spawn("/bin/sh", [WATCHDOG_SCRIPT, SERVER_DIR], {
 			detached: true,
 			stdio: ["ignore", logFd, logFd],
-			env: process.env,
+			env: {
+				...process.env,
+				PI_KAMI_MANAGED_BY: MANAGED_BY,
+				PI_KAMI_SERVER_DIR: SERVER_DIR,
+				PI_KAMI_SERVER_CLIENT_DIR: SPLASH_CLIENT_DIR,
+				PI_KAMI_SERVER_STATE_FILE: SPLASH_STATE_FILE,
+				PI_KAMI_SERVER_LOG_FILE: SPLASH_LOG_FILE,
+				PI_KAMI_SERVER_PORT: String(SPLASH_PORT),
+				PI_KAMI_SERVER_BASE_URL: API_BASE_URL,
+				PI_KAMI_SPLASH_DIR: SERVER_DIR,
+				PI_KAMI_SPLASH_CLIENT_DIR: SPLASH_CLIENT_DIR,
+				PI_KAMI_SPLASH_STATE_FILE: SPLASH_STATE_FILE,
+				PI_KAMI_SPLASH_LOG_FILE: SPLASH_LOG_FILE,
+				PI_KAMI_SPLASH_PORT: String(SPLASH_PORT),
+				PI_KAMI_SPLASH_BASE_URL: API_BASE_URL,
+				PI_KAMI_LEASE_TTL_S: String(Math.ceil(LEASE_TTL_MS / 1000)),
+				PI_KAMI_WATCHDOG_POLL_S: String(Math.max(1, Math.ceil(WATCHDOG_POLL_MS / 1000))),
+				PI_KAMI_SHUTDOWN_GRACE_S: String(Math.ceil(SHUTDOWN_GRACE_MS / 1000)),
+			},
 		});
 		child.unref();
-		childPid = child.pid;
+		watchdogPid = child.pid;
 	} finally {
 		closeSync(logFd);
 	}
+}
 
-	if (!childPid) throw new Error("Failed to start ds4-server: no child PID");
+async function stopOwnedSplash(): Promise<void> {
+	const state = await ownedServer();
+	if (state) {
+		try {
+			process.kill(state.pid, "SIGTERM");
+		} catch {}
+		const deadline = Date.now() + 10_000;
+		while (Date.now() < deadline && isPidAlive(state.pid)) {
+			await sleep(200);
+		}
+		if (isPidAlive(state.pid)) {
+			try {
+				process.kill(state.pid, "SIGKILL");
+			} catch {}
+		}
+	}
+	await removeFile(SPLASH_STATE_FILE);
+}
+
+async function waitForSplashReady(child: ChildProcess): Promise<void> {
+	const deadline = Date.now() + READY_TIMEOUT_MS;
+	const label = BACKEND === "ds4" ? "ds4" : "Splash";
+	while (Date.now() < deadline) {
+		if (child.exitCode !== null || child.signalCode !== null) {
+			throw new Error(`${label} exited before becoming ready; see ${SPLASH_LOG_FILE}`);
+		}
+		if (runtimeDisposed || shuttingDown) throw new Error(`${label} startup cancelled`);
+		const probe = await probeSplashEndpoint();
+		if (isVerifiedSplashModel(probe)) return;
+		await sleep(LOG_POLL_MS);
+	}
+	await stopOwnedSplash();
+	throw new Error(`${label} was not ready after ${Math.round(READY_TIMEOUT_MS / 1000)}s; see ${SPLASH_LOG_FILE}`);
+}
+
+async function startSplashServer(cmd: ServerCommand, serveArgs: string[], contextWindow: number, onStatus?: StatusCallback): Promise<void> {
+	await mkdir(SERVER_DIR, { recursive: true });
+	const env: NodeJS.ProcessEnv = {
+		...process.env,
+		...(cmd.envExtra ?? {}),
+		...(BACKEND === "splash" && process.env.PI_KAMI_SPLASH_DATA_DIR?.trim()
+			? { SPLASH_DATA_DIR: resolve(process.env.PI_KAMI_SPLASH_DATA_DIR.trim()) }
+			: {}),
+		...(BACKEND === "ds4" && !process.env.DS4_DFLASH2_TAP_MODE ? { DS4_DFLASH2_TAP_MODE: "4" } : {}),
+		NO_COLOR: "1",
+	};
+	if (BACKEND === "ds4" && !envFlagEnabled(process.env.PI_KAMI_DS4_KEEP_METAL_ENV, false)) {
+		for (const key of Object.keys(env)) {
+			if (
+				key.startsWith("DS4_METAL_") &&
+				(key.endsWith("_SOURCE") || key.endsWith("_PATH") || key === "DS4_METAL_DIR" || key === "DS4_METAL_LIB")
+			) {
+				delete env[key];
+			}
+		}
+	}
+
+	const label = BACKEND === "ds4" ? "ds4" : "Splash";
+	const fullArgs = [...cmd.prefixArgs, ...serveArgs];
+	onStatus?.(`starting ${label} (${MODEL_ID}, ${Math.round(contextWindow / 1024)}K ctx)`);
+	await appendLog(`\n[${new Date().toISOString()}] starting ${label}: ${cmd.command} ${fullArgs.join(" ")}\n`);
+
+	const logFd = openSync(SPLASH_LOG_FILE, "a");
+	let child: ChildProcess;
+	try {
+		child = spawn(cmd.command, fullArgs, {
+			cwd: cmd.cwd ?? SERVER_DIR,
+			detached: true,
+			stdio: ["ignore", logFd, logFd],
+			env,
+		});
+	} finally {
+		closeSync(logFd);
+	}
+	child.unref();
+	if (!child.pid) throw new Error(`${label} server process did not start`);
 
 	const now = Date.now();
-	const state: ServerState = {
+	const state: SplashServerState = {
 		managedBy: MANAGED_BY,
-		pid: childPid,
+		pid: child.pid,
+		processStart: (await processStart(child.pid)) ?? "unknown",
 		baseUrl: API_BASE_URL,
-		cwd: runtimeDir,
-		binary,
-		args: serverArgs,
+		version: cmd.version,
+		context: contextWindow,
+		args: serveArgs,
 		startedAt: now,
 		startedAtIso: new Date(now).toISOString(),
 	};
-	await writeJsonAtomic(STATE_FILE, state);
+	await writeJsonAtomic(SPLASH_STATE_FILE, state);
+	await waitForSplashReady(child);
 }
 
-async function ensureServerManagedInner(onStatus?: StatusCallback): Promise<void> {
-	if (runtimeDisposed || shuttingDown) return;
-	let stoppingPid: number | undefined;
+async function splashSessionHealthy(): Promise<boolean> {
+	const probe = await probeSplashEndpoint();
+	if (!isVerifiedSplashModel(probe)) return false;
+	if (usingExternal) return SPLASH_ALLOW_EXTERNAL;
+	if (!leaseHeld) return false;
+	const state = await ownedServer();
+	if (!state) return false;
+	const listening = await findListeningPidsOnPort(SPLASH_PORT);
+	return listening.length === 0 ? true : listening.includes(state.pid);
+}
 
-	await withLock(async () => {
-		const activeAgent = await readActiveAgentState();
-		if (activeAgent) {
-			throw new Error(`ds4-agent is running in pi process ${activeAgent.pid}; wait for it to exit before starting ds4-server`);
+async function ensureSplashReadyInner(onStatus?: StatusCallback): Promise<void> {
+	const unpinned = BACKEND === "splash" ? SPLASH_UNPINNED : DS4_UNPINNED;
+	const problem = unpinned ? undefined : detectHardwareProblem();
+	if (problem) throw new Error(problem);
+	const label = BACKEND === "ds4" ? "ds4" : "Splash";
+	const extEnvHint = BACKEND === "ds4" ? "PI_KAMI_DS4_EXTERNAL=1 (or PI_KAMI_SPLASH_EXTERNAL=1)" : "PI_KAMI_SPLASH_EXTERNAL=1";
+
+	await withKamiLock(async () => {
+		const state = await ownedServer();
+		const listeningPids = await findListeningPidsOnPort(SPLASH_PORT);
+		const probe = listeningPids.length > 0 || !state ? await probeSplashEndpoint() : { ok: false, ready: false };
+
+		if (SPLASH_ALLOW_EXTERNAL) {
+			const isManagedState = !!(state && (listeningPids.length === 0 || listeningPids.includes(state.pid)));
+			if (!isManagedState) {
+				if (listeningPids.length === 0 && !probe.ok) {
+					throw new Error(
+						`${extEnvHint} is set, but nothing is reachable on ${BASE_URL}. ` +
+							`Start your external ${label} server on ${SPLASH_HOST}:${SPLASH_PORT}, or unset external mode.`,
+					);
+				}
+				if (!isVerifiedSplashModel(probe)) {
+					throw new Error(
+						`${extEnvHint} is set, but ${API_BASE_URL}/models is not ready with ${MODEL_ID} (found ${probe.summary ?? "none"}, ready=${probe.ready}).`,
+					);
+				}
+				usingExternal = true;
+				leaseHeld = false;
+				return;
+			}
 		}
-		let runtimeDir = await resolveRuntimeDirLocked(onStatus);
-		await activateLease();
-		if (runtimeDisposed || shuttingDown) return;
-		await touchLease();
-		await pruneLeases();
 
-		const state = await readState();
-		if (state?.pid && isPidAlive(state.pid) && (await looksLikeDs4Server(state.pid))) {
-			if (state.stopping) stoppingPid = state.pid;
-			return;
-		}
-
-		if (state?.pid) await clearState();
-		if (await checkHttpReady()) {
-			const pid = await findListeningDs4ServerPid();
-			// Adopt only a ds4-server. Anything else here would answer the model
-			// request with its own errors, and returning would skip the memory and
-			// model checks in ensureRuntimeReadyLocked.
-			if (!pid) {
+		if (!state && (listeningPids.length > 0 || probe.ok)) {
+			const pidNote = listeningPids.length > 0 ? ` (pid ${listeningPids.join(", ")})` : "";
+			const maybeServer =
+				isVerifiedSplashModel(probe) ||
+				(await Promise.all(listeningPids.map((pid) => looksLikeSplashServer(pid)))).some(Boolean);
+			if (maybeServer) {
 				throw new Error(
-					`Something is already answering at ${API_BASE_URL}, but pi-kami could not identify it as a ds4-server. ` +
-						`Find it with \`lsof -nP -iTCP:8000 -sTCP:LISTEN\`, stop it, then retry.`,
+					`An unowned ${label} server is already listening on ${BASE_URL}${pidNote}${probe.modelId ? ` serving "${probe.modelId}"` : ""}. ` +
+						`Stop it, or set ${extEnvHint} to intentionally reuse an external ${MODEL_ID} server.`,
 				);
 			}
-			await writeAdoptedServerStateLocked(pid);
-			return;
+			throw new Error(
+				`Port ${SPLASH_HOST}:${SPLASH_PORT} is already in use${pidNote}, and it is not a verified pi-kami ${label} instance. ` +
+					`Inspect with \`lsof -nP -iTCP:${SPLASH_PORT} -sTCP:LISTEN\`, then retry.`,
+			);
 		}
-		if (runtimeDisposed || shuttingDown) return;
 
-		runtimeDir = await ensureRuntimeReadyLocked(onStatus);
-		if (runtimeDisposed || shuttingDown) return;
-
-		onStatus?.("starting ds4-server");
-		await startServerLocked(runtimeDir);
-	}, STARTUP_LOCK_TIMEOUT_MS, true);
-
-	if (runtimeDisposed || shuttingDown) return;
-
-	if (stoppingPid) {
-		onStatus?.("waiting for previous ds4-server shutdown");
-		if (!(await waitForPidExit(stoppingPid, SHUTDOWN_GRACE_MS))) {
-			throw new Error(`Previous ds4-server pid ${stoppingPid} did not exit`);
+		const cmd = await resolveServerCommand(onStatus);
+		const assetsDir = await ensureManagedAssets(onStatus);
+		const contextWindow = defaultContextForBackend();
+		let expectedArgs: string[];
+		if (BACKEND === "splash") {
+			expectedArgs = buildSplashServeArgs({ contextWindow, assetsDir });
+		} else {
+			const ds4Models = await ensureDs4Models(onStatus);
+			expectedArgs = buildDs4ServeArgs({
+				contextWindow,
+				assetsDir,
+				modelPath: ds4Models.modelPath,
+				visionPath: ds4Models.visionPath,
+				draftDir: ds4Models.draftDir,
+			});
 		}
-		await withLock(async () => {
-			const state = await readState();
-			if (state?.pid === stoppingPid && !isPidAlive(stoppingPid)) await clearState();
-		}, LOCK_TIMEOUT_MS);
-		return ensureServerManagedInner(onStatus);
-	}
 
-	await waitForServerReady(onStatus);
+		if (state) {
+			const argsMatch = JSON.stringify(state.args) === JSON.stringify(expectedArgs);
+			const matchesOwned =
+				(listeningPids.length === 0 || listeningPids.includes(state.pid)) &&
+				isVerifiedSplashModel(probe) &&
+				state.version === cmd.version &&
+				state.context === contextWindow &&
+				argsMatch;
+			if (matchesOwned) {
+				await writeOwnLease();
+				leaseHeld = true;
+				usingExternal = false;
+				startHeartbeat();
+				await ensureWatchdog();
+				return;
+			}
+			const others = await otherLiveLeases();
+			if (others > 0) {
+				throw new Error(
+					`Existing ${label} server pid ${state.pid} has a different configuration while ${others} other pi session(s) still hold a lease. Quit those sessions and retry.`,
+				);
+			}
+			onStatus?.(`restarting ${label} server with updated configuration`);
+			await stopOwnedSplash();
+			const remaining = await findListeningPidsOnPort(SPLASH_PORT);
+			if (remaining.length > 0) {
+				throw new Error(
+					`Port ${SPLASH_HOST}:${SPLASH_PORT} is still in use (pid ${remaining.join(", ")}) after stopping outdated ${label} pid ${state.pid}.`,
+				);
+			}
+		}
+
+		await startSplashServer(cmd, expectedArgs, contextWindow, onStatus);
+		await writeOwnLease();
+		leaseHeld = true;
+		usingExternal = false;
+		startHeartbeat();
+		await ensureWatchdog();
+	});
 }
 
-function ensureServerManaged(onStatus?: StatusCallback): Promise<void> {
+function ensureSplashReady(onStatus?: StatusCallback): Promise<void> {
 	if (!startupPromise) {
-		startupPromise = ensureServerManagedInner(onStatus).finally(() => {
+		startupPromise = ensureSplashReadyInner(onStatus).finally(() => {
 			startupPromise = undefined;
 		});
 	}
 	return startupPromise;
 }
 
-async function stopServerIfUnused(): Promise<void> {
-	// The watchdog owns lease refcounting and server shutdown.  Keep /quit fast:
-	// removing our lease is enough for it to stop ds4-server when nobody else is using it.
+async function releaseSplash(): Promise<void> {
+	if (!leaseHeld || usingExternal) {
+		stopHeartbeat();
+		leaseHeld = false;
+		usingExternal = false;
+		return;
+	}
+	const state = await ownedServer();
+	if (state) {
+		await ensureWatchdog().catch(() => {});
+	}
 	await removeOwnLease();
 }
 
-type AgentExit = { status: number | null; signal: NodeJS.Signals | null; error?: string };
-
-function runAgentInForeground(tui: ForegroundTui, binary: string, args: string[], runtimeDir: string): AgentExit {
-	tui.stop();
-	try {
-		process.stdout.write("\x1b[2J\x1b[H");
-		process.stdout.write("ds4-agent is taking over this terminal. Type /quit inside ds4-agent to return to pi.\n\n");
-		const result = spawnSync(binary, args, {
-			cwd: runtimeDir,
-			stdio: "inherit",
-			env: process.env,
-		});
-		return {
-			status: result.status,
-			signal: result.signal,
-			error: result.error ? describeError(result.error) : undefined,
-		};
-	} finally {
-		tui.start();
-		tui.requestRender(true);
-	}
-}
-
-async function launchDs4Agent(args: string, ctx: ExtensionCommandContext): Promise<void> {
-	if (!ctx.hasUI) {
-		ctx.ui.notify("/ds4-agent requires an interactive terminal", "error");
-		return;
-	}
-
-	await ctx.waitForIdle();
-
-	let lastNotification: string | undefined;
-	const notifyStatus: StatusCallback = (message) => {
-		if (!message || message === lastNotification) return;
-		lastNotification = message;
-		ctx.ui.notify(message, "info");
-	};
-
-	let agentRunMarked = false;
-	try {
-		notifyStatus("preparing ds4-agent");
-		const runtimeDir = await ensureAgentRuntimeReady(notifyStatus);
-		const binary = process.env.DS4_AGENT_BINARY ? resolve(process.env.DS4_AGENT_BINARY) : join(runtimeDir, "ds4-agent");
-		try {
-			await access(binary, constants.X_OK);
-		} catch {
-			throw new Error(`Cannot execute ds4-agent at ${binary}`);
-		}
-
-		await stopManagedServerForAgent(notifyStatus);
-		agentRunMarked = true;
-		const agentArgs = buildAgentArgs(args);
-
-		const exit = await ctx.ui.custom<AgentExit>((tui, _theme, _keybindings, done) => {
-			const result = runAgentInForeground(tui as ForegroundTui, binary, agentArgs, runtimeDir);
-			done(result);
-			return { render: () => [], invalidate: () => {} };
-		});
-
-		if (exit.error) {
-			ctx.ui.notify(`ds4-agent failed: ${exit.error}`, "error");
-		} else if (exit.signal) {
-			ctx.ui.notify(`ds4-agent exited with signal ${exit.signal}`, "warning");
-		} else if (exit.status && exit.status !== 0) {
-			ctx.ui.notify(`ds4-agent exited with status ${exit.status}`, "warning");
-		} else {
-			ctx.ui.notify("returned from ds4-agent", "info");
-		}
-	} catch (error) {
-		ctx.ui.notify(`ds4-agent launch failed: ${describeError(error)}`, "error");
-	} finally {
-		if (agentRunMarked) {
-			try {
-				await clearOwnAgentRunState();
-			} catch (error) {
-				ctx.ui.notify(`ds4-agent cleanup failed: ${describeError(error)}`, "warning");
+async function loadPiAiModule(): Promise<PiAiCompatModule> {
+	if (!piAiModulePromise) {
+		piAiModulePromise = (async () => {
+			const candidates = ["@earendil-works/pi-ai", "@mariozechner/pi-ai"];
+			let lastError: unknown;
+			for (const spec of candidates) {
+				try {
+					return (await import(spec)) as PiAiCompatModule;
+				} catch (error) {
+					lastError = error;
+				}
 			}
-		}
+			piAiModulePromise = undefined;
+			throw lastError ?? new Error("Could not load pi-ai streaming runtime");
+		})();
 	}
+	return piAiModulePromise;
 }
 
-function registerDs4Command(pi: ExtensionAPI): void {
-	pi.registerCommand("ds4", {
-		description: "Show the live ds4-server log",
+async function delegatePiStreamSimple(model: any, context: any, options?: any): Promise<any> {
+	const mod = await loadPiAiModule();
+	const apiProvider = mod.getApiProvider?.(model.api);
+	if (apiProvider) return apiProvider.streamSimple(model, context, options);
+	if (mod.streamSimple) return mod.streamSimple(model, context, options);
+	throw new Error(`No API provider registered for api: ${model.api}`);
+}
+
+function isSplashModel(model: { provider?: string; id?: string } | undefined): boolean {
+	return model?.provider === PROVIDER_ID && model?.id === MODEL_ID;
+}
+
+function registerSplashProvider(pi: ExtensionAPI): void {
+	const unpinned = BACKEND === "splash" ? SPLASH_UNPINNED : DS4_UNPINNED;
+	if (!unpinned && detectHardwareProblem()) return;
+	const api = selectedProtocol();
+	const baseUrl = api === "anthropic-messages" ? BASE_URL : API_BASE_URL;
+	const contextWindow = defaultContextForBackend();
+	const maxTokens = advertisedMaxTokens(contextWindow);
+	const displayName = BACKEND === "ds4" ? "Qwen4-35B-A3B (ds4 local)" : "Qwen4-35B-A3B (Splash local)";
+
+	pi.registerProvider(PROVIDER_ID, {
+		name: displayName,
+		baseUrl,
+		api,
+		apiKey: "local",
+		streamSimple: (async (model: any, context: any, options?: any) => {
+			if (pendingStartupError) {
+				const err = pendingStartupError;
+				pendingStartupError = undefined;
+				throw err;
+			}
+			if (!(await splashSessionHealthy())) {
+				await ensureSplashReady();
+			}
+			return delegatePiStreamSimple(model, context, options);
+		}) as any,
+		models: [
+			{
+				id: MODEL_ID,
+				name: displayName,
+				reasoning: true,
+				thinkingLevelMap: {
+					off: "none",
+					minimal: "minimal",
+					low: "low",
+					medium: "medium",
+					high: "high",
+					xhigh: "xhigh",
+					max: "max",
+				},
+				input: ["text", "image"],
+				contextWindow,
+				maxTokens,
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				compat: {
+					supportsStore: false,
+					supportsReasoningEffort: true,
+					maxTokensField: "max_tokens",
+					thinkingFormat: "chat-template",
+					chatTemplateKwargs: {
+						enable_thinking: { $var: "thinking.enabled" },
+						reasoning_effort: { $var: "thinking.effort", omitWhenOff: true },
+						preserve_thinking: true,
+					},
+				},
+			},
+		],
+	} as any);
+}
+
+function registerKamiCommand(pi: ExtensionAPI): void {
+	const label = BACKEND === "ds4" ? "ds4" : "Splash";
+	pi.registerCommand("kami", {
+		description: `Show the live ${label} server log`,
 		handler: async (_args, ctx) => {
+			const legacy = detectLegacyEnvVars();
+			if (legacy.length > 0) {
+				ctx.ui.notify(
+					`Legacy v0.8.2 env vars detected (${legacy.join(", ")}); pi-kami uses PI_KAMI_* (or pin @v0.8.2 for Kapitsa).`,
+					"warning",
+				);
+			}
 			if (!ctx.hasUI) {
-				ctx.ui.notify(`ds4 log: ${LOG_FILE}`, "info");
+				ctx.ui.notify(`pi-kami ${label} log: ${SPLASH_LOG_FILE}`, "info");
 				return;
 			}
 
-			let viewer: Ds4LogViewer | undefined;
+			let viewer: KamiLogViewer | undefined;
 			try {
 				await ctx.ui.custom<void>(
 					(tui, theme, _keybindings, done) => {
-						viewer = new Ds4LogViewer(tui, theme, done);
+						viewer = new KamiLogViewer(tui, theme, done);
 						return viewer;
 					},
 					{
@@ -2304,359 +1969,6 @@ function registerDs4Command(pi: ExtensionAPI): void {
 	});
 }
 
-function registerDs4AgentCommand(pi: ExtensionAPI): void {
-	pi.registerCommand("ds4-agent", {
-		description: "Launch the native ds4-agent in this terminal",
-		handler: launchDs4Agent,
-	});
-}
-
-function registerDs4Provider(pi: ExtensionAPI): void {
-	pi.registerProvider(PROVIDER_ID, {
-		name: "ds4.c local",
-		baseUrl: PROVIDER_BASE_URL,
-		api: PROVIDER_API,
-		apiKey: "dsv4-local",
-		compat: {
-			supportsStore: false,
-			supportsDeveloperRole: false,
-			supportsReasoningEffort: true,
-			supportsUsageInStreaming: true,
-			maxTokensField: "max_tokens",
-			supportsStrictMode: false,
-			thinkingFormat: "deepseek",
-			requiresReasoningContentOnAssistantMessages: true,
-			...(PROVIDER_API === "anthropic-messages" ? { supportsEagerToolInputStreaming: false } : {}),
-		},
-		models: [
-			{
-				id: MODEL_ID,
-				name: "DeepSeek V4.1 Flash (ds4.c local)",
-				reasoning: true,
-				thinkingLevelMap: {
-					// ds4-server exposes only NONE, HIGH, and MAX. Null keeps pi
-					// from presenting intermediate labels that all collapse to HIGH.
-					off: "none",
-					minimal: null,
-					low: null,
-					medium: null,
-					high: "high",
-					xhigh: null,
-					max: "max",
-				},
-				input: ["text", "image"],
-				contextWindow: Number(CTX_SIZE) || 256000,
-				maxTokens: advertisedMaxTokens(Number(CTX_SIZE) || 256000),
-				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-			},
-		],
-	} as any);
-}
-
-// pi-kami's engines beside ds4 share one state directory and one lock, so that
-// starting one engine can make room by stopping another that pi-kami started.
-const KAMI_DIR = join(homedir(), ".pi", "kami");
-const KAMI_LOCK_DIR = join(KAMI_DIR, "lock");
-
-type EngineServerState = { pid: number; processStart?: string; startedAt: number; startedAtIso: string };
-type EngineLease = { pid: number; processStart: string; updatedAt: number };
-
-function macChip(): string {
-	try {
-		return execSync("sysctl -n machdep.cpu.brand_string", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-	} catch {
-		return "";
-	}
-}
-
-function soldMemoryGb(): number {
-	return Math.round(totalmem() / 2 ** 30);
-}
-
-async function withKamiLock<T>(fn: () => Promise<T>, cancellable = true): Promise<T> {
-	await mkdir(KAMI_DIR, { recursive: true });
-	const ownerFile = join(KAMI_LOCK_DIR, "pid");
-	for (;;) {
-		try {
-			await mkdir(KAMI_LOCK_DIR);
-			break;
-		} catch (error: any) {
-			if (error?.code !== "EEXIST") throw error;
-		}
-		const owner = Number((await readFile(ownerFile, "utf8").catch(() => "")).trim());
-		const created = await stat(KAMI_LOCK_DIR).then((info) => info.mtimeMs, () => 0);
-		// A missing owner file is normal for the moment between mkdir and writeFile.
-		const ownerGone = owner ? !isPidAlive(owner) : Date.now() - created > 10_000;
-		if (ownerGone) {
-			await rm(KAMI_LOCK_DIR, { recursive: true, force: true });
-			continue;
-		}
-		if (cancellable && (runtimeDisposed || shuttingDown)) throw new Error("engine setup cancelled");
-		await sleep(500);
-	}
-	await writeFile(ownerFile, String(process.pid), "utf8");
-	try {
-		return await fn();
-	} finally {
-		await rm(KAMI_LOCK_DIR, { recursive: true, force: true });
-	}
-}
-
-async function writeEngineLease(file: string): Promise<void> {
-	const lease: EngineLease = { pid: process.pid, processStart: await getOwnProcessStart(), updatedAt: Date.now() };
-	await writeJsonAtomic(file, lease);
-}
-
-async function otherLiveLeases(clientDir: string): Promise<number> {
-	let entries: string[] = [];
-	try {
-		entries = await readdir(clientDir);
-	} catch {
-		return 0;
-	}
-	let live = 0;
-	for (const entry of entries) {
-		if (!entry.endsWith(".json")) continue;
-		const file = join(clientDir, entry);
-		const lease = await readJson<EngineLease>(file);
-		if (!lease || lease.pid === process.pid) continue;
-		if (isPidAlive(lease.pid) && (await processStart(lease.pid)) === lease.processStart) live++;
-		else await removeFile(file);
-	}
-	return live;
-}
-
-// The server pi-kami started, if it is still running; otherwise the stale record is removed.
-async function ownedServer(stateFile: string): Promise<EngineServerState | undefined> {
-	const state = await readJson<EngineServerState>(stateFile);
-	if (!state) return undefined;
-	if (isPidAlive(state.pid) && (await processStart(state.pid)) === state.processStart) return state;
-	await removeFile(stateFile);
-	return undefined;
-}
-
-async function recordStartedServer(stateFile: string, child: ChildProcess): Promise<void> {
-	if (!child.pid) throw new Error("the engine server did not start");
-	const state: EngineServerState = {
-		pid: child.pid,
-		processStart: await processStart(child.pid),
-		startedAt: Date.now(),
-		startedAtIso: new Date().toISOString(),
-	};
-	await writeJsonAtomic(stateFile, state);
-}
-
-// Flint plans its memory as if it ran alone, so pi-kami refuses to start it
-// next to ds4-server where both would not fit.
-async function makeRoomForRec(): Promise<void> {
-	if (soldMemoryGb() < 192 && (await findListeningDs4ServerPid())) {
-		throw new Error(
-			"ds4-server is running, and DeepSeek V4.1 keeps about 107 GiB resident, so Flint would not fit beside it. Quit the pi windows using ds4/deepseek-v4-flash, then try again.",
-		);
-	}
-}
-
-// Flint tier: Recursive's rec engine runs Flint (40B MoE, 2.5B active, about
-// 23 GB) on the 48-96 GB Macs that ds4's V4.1 Maya-XS refuses. Picking the
-// rec/flint model picks this engine, so a 128 GB Mac can opt in the same way.
-// rec owns its server (rec serve on :11500); pi-kami installs the tested
-// release, starts the server when none is running, and stops it after the
-// last pi-kami client quits only if pi-kami started it. A server someone else
-// started (another harness, rec launch) is reused and left running.
-const REC_PROVIDER_ID = "rec";
-const REC_MODEL_ID = "flint";
-const REC_VERSION = "0.1.0";
-const REC_RUNTIME_SHA256 = "09063110dfe90c36bc40a518a64c3e9110387d449adf000be85023cfc8d46de1";
-const REC_INSTALL_URL = `https://raw.githubusercontent.com/recursive-oss/rec/v${REC_VERSION}/install.sh`;
-const REC_BIN = join(homedir(), ".local", "bin", "rec");
-const REC_BASE_URL = "http://127.0.0.1:11500/v1";
-const REC_CONTEXT = 262_144;
-// pi runs a "!command" apiKey on every request, after before_agent_start has
-// installed rec, and counts it as configured without running it. pi 0.73 and
-// 1.x both read this form; 1.x reads a bare name as a literal, not a variable.
-const REC_API_KEY = `!${shellQuote(REC_BIN)} auth token`;
-const REC_UNPINNED = envFlagEnabled(process.env.PI_KAMI_REC_UNPINNED, false);
-const REC_DIR = join(KAMI_DIR, "rec");
-const REC_CLIENT_DIR = join(REC_DIR, "clients");
-const REC_STATE_FILE = join(REC_DIR, "server.json");
-const REC_LOG_FILE = join(REC_DIR, "server.log");
-const REC_LEASE_FILE = join(REC_CLIENT_DIR, `${process.pid}.json`);
-// rec 0.1.0 supports these chips with at least 48 GB of unified memory.
-const REC_CHIPS = /^Apple M(?:4 Pro|5 Pro|5 Max)$/;
-const REC_MIN_RAM_GB = 48;
-
-type RecStatus = { ready?: boolean; version?: string; revision?: string; runtime_sha256?: string };
-
-let recLeaseHeld = false;
-
-function isRecModel(model: { provider?: string; id?: string } | undefined): boolean {
-	return model?.provider === REC_PROVIDER_ID && model?.id === REC_MODEL_ID;
-}
-
-function recHardwareProblem(): string | undefined {
-	if (process.platform !== "darwin" || process.arch !== "arm64") {
-		return "Flint through rec runs only on Apple Silicon Macs.";
-	}
-	const chip = macChip();
-	if (!REC_CHIPS.test(chip)) {
-		return `rec ${REC_VERSION} supports the M4 Pro, M5 Pro and M5 Max; this Mac reports ${chip || "an unknown chip"}.`;
-	}
-	const soldGb = soldMemoryGb();
-	if (soldGb < REC_MIN_RAM_GB) {
-		return `rec needs at least ${REC_MIN_RAM_GB} GB of unified memory; this Mac has ${soldGb} GB.`;
-	}
-	return undefined;
-}
-
-async function recStatus(): Promise<RecStatus | undefined> {
-	const out = await execCapture(REC_BIN, ["status"], 5_000);
-	if (!out) return undefined;
-	try {
-		return JSON.parse(out) as RecStatus;
-	} catch {
-		return undefined;
-	}
-}
-
-async function ensureRecInstalled(onStatus?: StatusCallback): Promise<void> {
-	const reported = (await execCapture(REC_BIN, ["--version"], 5_000))?.trim();
-	if (reported === `rec ${REC_VERSION}`) return;
-	if (reported) {
-		if (REC_UNPINNED) return;
-		throw new Error(
-			`pi-kami is tested with rec ${REC_VERSION}, but ${REC_BIN} reports "${reported}". Reinstall the tested release:\n\n  curl -fsSL ${REC_INSTALL_URL} | REC_VERSION=${REC_VERSION} bash\n\nor set PI_KAMI_REC_UNPINNED=1 to use the installed rec anyway.`,
-		);
-	}
-	onStatus?.(`installing rec ${REC_VERSION}`);
-	await runLogged(
-		"/bin/sh",
-		["-c", `curl -fsSL ${shellQuote(REC_INSTALL_URL)} | REC_VERSION=${REC_VERSION} bash`],
-		homedir(),
-		`install rec ${REC_VERSION}`,
-		{ onStatus },
-	);
-	const installed = (await execCapture(REC_BIN, ["--version"], 5_000))?.trim();
-	if (installed !== `rec ${REC_VERSION}`) {
-		throw new Error(`rec install finished, but ${REC_BIN} reports "${installed ?? "nothing"}"; see ${LOG_FILE}`);
-	}
-}
-
-async function waitForRecReady(child: ChildProcess): Promise<RecStatus> {
-	const deadline = Date.now() + READY_TIMEOUT_MS;
-	while (Date.now() < deadline) {
-		const status = await recStatus();
-		if (status?.ready) return status;
-		if (child.exitCode !== null || child.signalCode !== null) {
-			throw new Error(`rec serve exited before it was ready; see ${REC_LOG_FILE}`);
-		}
-		if (runtimeDisposed || shuttingDown) throw new Error("rec startup cancelled");
-		await sleep(LOG_POLL_MS);
-	}
-	throw new Error(`rec serve was not ready after ${Math.round(READY_TIMEOUT_MS / 1000)}s; see ${REC_LOG_FILE}`);
-}
-
-async function startRecServer(onStatus?: StatusCallback): Promise<RecStatus> {
-	onStatus?.("downloading Flint if needed");
-	await runLogged(REC_BIN, ["pull"], homedir(), "rec pull", { onStatus });
-	onStatus?.("starting rec");
-	await mkdir(REC_DIR, { recursive: true });
-	const logFd = openSync(REC_LOG_FILE, "a");
-	let child: ChildProcess;
-	try {
-		child = spawn(REC_BIN, ["serve"], { cwd: homedir(), detached: true, stdio: ["ignore", logFd, logFd], env: process.env });
-	} finally {
-		closeSync(logFd);
-	}
-	child.unref();
-	await recordStartedServer(REC_STATE_FILE, child);
-	return waitForRecReady(child);
-}
-
-async function stopOwnedRec(): Promise<void> {
-	if (await ownedServer(REC_STATE_FILE)) await execCapture(REC_BIN, ["stop"], 30_000);
-	await removeFile(REC_STATE_FILE);
-}
-
-async function ensureRecReady(onStatus?: StatusCallback): Promise<void> {
-	const problem = REC_UNPINNED ? undefined : recHardwareProblem();
-	if (problem) throw new Error(problem);
-	await withKamiLock(async () => {
-		await ensureRecInstalled(onStatus);
-		let status = await recStatus();
-		if (!status?.ready) {
-			await makeRoomForRec();
-			status = await startRecServer(onStatus);
-		}
-		if (!REC_UNPINNED && status.runtime_sha256 !== REC_RUNTIME_SHA256) {
-			throw new Error(
-				`The running rec server is not the tested ${REC_VERSION} runtime (runtime_sha256 ${status.runtime_sha256 ?? "unknown"}). Stop it with rec stop, or set PI_KAMI_REC_UNPINNED=1.`,
-			);
-		}
-		await writeEngineLease(REC_LEASE_FILE);
-		recLeaseHeld = true;
-	});
-}
-
-// Mirrors rec's own pi transport: rec applies Flint's tuned sampling, so drop
-// pi's sampling fields and let generation run to the end of the context.
-function recPayload(payload: unknown): unknown | undefined {
-	if (!isProviderPayload(payload)) return undefined;
-	const seeded = withReproducibleSeed(payload);
-	const result: Record<string, unknown> = { ...((seeded as Record<string, unknown> | undefined) ?? payload), max_tokens: REC_CONTEXT };
-	for (const field of ["max_completion_tokens", "temperature", "top_p", "top_k"]) delete result[field];
-	return result;
-}
-
-async function releaseRec(): Promise<void> {
-	if (!recLeaseHeld) return;
-	recLeaseHeld = false;
-	await withKamiLock(async () => {
-		await removeFile(REC_LEASE_FILE);
-		if ((await otherLiveLeases(REC_CLIENT_DIR)) > 0) return;
-		await stopOwnedRec();
-	}, false);
-}
-
-// The engine a smaller Mac can use instead of ds4, for ds4's refusal message.
-function smallMacAlternative(): string {
-	if (!recHardwareProblem()) return "Choose the rec/flint model to run Flint through rec instead, or use";
-	return "";
-}
-
-function registerRecProvider(pi: ExtensionAPI): void {
-	// Offer rec/flint only where rec 0.1.0 runs. PI_KAMI_REC_UNPINNED leaves the
-	// chip check to a newer rec's own installer.
-	if (process.platform !== "darwin" || (!REC_UNPINNED && recHardwareProblem())) return;
-	pi.registerProvider(REC_PROVIDER_ID, {
-		name: "Flint (rec local, experimental)",
-		baseUrl: REC_BASE_URL,
-		api: "openai-completions",
-		apiKey: REC_API_KEY,
-		models: [
-			{
-				id: REC_MODEL_ID,
-				name: "Flint (rec local, experimental)",
-				reasoning: false,
-				input: ["text"],
-				contextWindow: REC_CONTEXT,
-				maxTokens: REC_CONTEXT,
-				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-				compat: {
-					supportsStore: false,
-					supportsDeveloperRole: false,
-					supportsReasoningEffort: false,
-					supportsStrictMode: false,
-					maxTokensField: "max_tokens",
-				},
-			},
-		],
-	} as any);
-}
-
-// pi identifies git packages by URL, so installing from both the old pi-ds4
-// URL and the pi-kami URL loads two copies. The first copy stays active; a copy
-// from another directory only explains how to remove the duplicate. /reload
-// loads the same directory again, so it is not affected.
 const LOADED_FROM = Symbol.for("pi-kami.extension-dir");
 
 export default function (pi: ExtensionAPI) {
@@ -2675,63 +1987,56 @@ export default function (pi: ExtensionAPI) {
 	runtimeDisposed = false;
 	shuttingDown = false;
 	leaseStartedAt = Date.now();
-	leaseActive = false;
-	watchdogStarted = false;
+	leaseHeld = false;
+	usingExternal = false;
+	watchdogPid = undefined;
+	pendingStartupError = undefined;
 	startupPromise = undefined;
 	activeSetupChild = undefined;
-	resolvedRuntimeDir = undefined;
 
-	registerDs4Provider(pi);
-	registerRecProvider(pi);
-	registerDs4Command(pi);
-	registerDs4AgentCommand(pi);
+	registerSplashProvider(pi);
+	registerKamiCommand(pi);
+	const backendLabel = BACKEND === "ds4" ? "ds4" : "Splash";
+	const unpinned = BACKEND === "splash" ? SPLASH_UNPINNED : DS4_UNPINNED;
+	registerSystemOne(pi, {
+		ensureReady: async () => {
+			if (await splashSessionHealthy()) return;
+			if (!unpinned && detectHardwareProblem()) return;
+			await ensureSplashReady();
+		},
+	});
+
+	pi.on("session_start", async (_event, ctx) => {
+		const legacy = detectLegacyEnvVars();
+		if (legacy.length > 0) {
+			ctx.ui.notify(
+				`Legacy v0.8.2 env vars detected (${legacy.join(", ")}); pi-kami uses PI_KAMI_* (stay on @v0.8.2 for Kapitsa).`,
+				"warning",
+			);
+		}
+	});
 
 	pi.on("before_agent_start", async (_event, ctx) => {
+		if (!isSplashModel(ctx.model)) return;
+		pendingStartupError = undefined;
+		if (await splashSessionHealthy()) return;
 		const notify = (message: string | undefined) => {
 			if (message) ctx.ui.notify(message, "info");
 		};
-		if (isRecModel(ctx.model)) {
-			// After the first turn, one status call confirms the server is still up.
-			if (recLeaseHeld && (await recStatus())?.ready === true) return;
-			try {
-				await ensureRecReady(notify);
-				ctx.ui.notify("Flint ready", "info");
-			} catch (error) {
-				ctx.ui.notify(`Flint startup failed: ${describeError(error)}`, "error");
-				throw error;
-			}
+		try {
+			await ensureSplashReady(notify);
+			ctx.ui.notify(`Qwen4-35B-A3B (${backendLabel}) ready`, "info");
+		} catch (error) {
+			const err = error instanceof Error ? error : new Error(describeError(error));
+			pendingStartupError = err;
+			ctx.ui.notify(`${backendLabel} startup failed: ${describeError(err)}`, "error");
+			throw err;
 		}
 	});
 
 	pi.on("before_provider_request", (event, ctx) => {
-		if (isRecModel(ctx.model)) return recPayload(event.payload);
-	});
-
-	pi.on("before_provider_request", async (event, ctx) => {
-		if (ctx.model?.provider !== PROVIDER_ID || ctx.model?.id !== MODEL_ID) return;
-		const seededPayload = withReproducibleSeed(event.payload);
-
-		const alreadyReady = await checkHttpReady();
-		let lastNotification: string | undefined;
-		const notifyStatus: StatusCallback | undefined = alreadyReady
-			? undefined
-			: (message) => {
-					if (!message || message === lastNotification) return;
-					if (/^ds4-server starting \(\d+s\)$/.test(message)) return;
-					lastNotification = message;
-					ctx.ui.notify(message, "info");
-				};
-
-		try {
-			notifyStatus?.("preparing ds4-server");
-			await ensureServerManaged(notifyStatus);
-			if (!alreadyReady) ctx.ui.notify("ds4-server ready", "info");
-		} catch (error) {
-			ctx.ui.notify(`ds4-server startup failed: ${describeError(error)}`, "error");
-			throw error;
-		}
-
-		return seededPayload;
+		if (!isSplashModel(ctx.model)) return;
+		return withReproducibleSeed(event.payload);
 	});
 
 	pi.on("session_shutdown", async (event, ctx) => {
@@ -2743,20 +2048,13 @@ export default function (pi: ExtensionAPI) {
 			if (startupPromise) await Promise.race([startupPromise.catch(() => {}), sleep(5_000)]);
 		} catch {}
 
-		// Session switches and /reload immediately create another extension instance
-		// in the same pi process. Keep the lease for those hand-offs.
 		if (event.reason !== "quit") return;
 
 		shuttingDown = true;
 		try {
-			await stopServerIfUnused();
+			await releaseSplash();
 		} catch (error) {
-			if (!isLockTimeout(error)) ctx.ui.notify(`ds4-server shutdown failed: ${describeError(error)}`, "error");
-		}
-		try {
-			await releaseRec();
-		} catch (error) {
-			ctx.ui.notify(`rec shutdown failed: ${describeError(error)}`, "error");
+			ctx.ui.notify(`Splash shutdown failed: ${describeError(error)}`, "error");
 		}
 	});
 }
