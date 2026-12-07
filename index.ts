@@ -81,7 +81,7 @@ const SPLASH_LOG_FILE = join(SPLASH_DIR, "server.log");
 const SPLASH_LEASE_FILE = join(SPLASH_CLIENT_DIR, `${process.pid}.json`);
 
 // Pinned Splash runtime release (requires PRs #846 --suppress-tokens, #998 --steer/--default-seed,
-// and follow-up steer_v2 CAST support). Override with PI_KAMI_SPLASH_BIN,
+// #1032 steer_v2 CAST, and #1035 --opencc). Override with PI_KAMI_SPLASH_BIN,
 // PI_KAMI_SPLASH_TARBALL_URL + PI_KAMI_SPLASH_TARBALL_SHA256, or PI_KAMI_SPLASH_UNPINNED=1.
 const SPLASH_VERSION = process.env.PI_KAMI_SPLASH_VERSION?.trim() || "1.7.8-cast";
 const SPLASH_TARBALL_NAME = `splash-${SPLASH_VERSION}-arm64-macos26.tar.gz`;
@@ -99,6 +99,7 @@ export const SPLASH_DRAFT_REV = "cb9d9b21871526620506c9a6fb4d3f5ffff1bdc7";
 
 export const STEERING_REPO = process.env.PI_KAMI_STEERING_REPO?.trim() || "audreyt/Qwen4-35B-A3B-Steering";
 export const STEERING_REV = process.env.PI_KAMI_STEERING_REV?.trim() || "main";
+export const DEFAULT_OPENCC_CONFIG = "s2tw";
 
 export const PINNED_ASSETS = {
 	refusalSteer: {
@@ -119,7 +120,7 @@ export const PINNED_ASSETS = {
 		file: "mask_zh-TW_t1.json",
 		size: 256_255,
 		sha256: "d25f30d31fcd32c3f67a2e79b52f9ed47c98f516ab93fd82fe868c96f4dc1051",
-		label: "zh-TW output token mask (256 KB)",
+		label: "zh-TW output token mask (256 KB, opt-in)",
 	},
 } as const;
 
@@ -443,12 +444,22 @@ export function buildSplashServeArgs(options: {
 		steerArgs.push("--steer", extra);
 	}
 
+	const openccArgs: string[] = [];
+	const rawOpencc = env.PI_KAMI_OPENCC?.trim();
+	if (rawOpencc === undefined || rawOpencc === "") {
+		openccArgs.push("--opencc", DEFAULT_OPENCC_CONFIG);
+	} else if (!/^(?:0|false|no|off|none)$/i.test(rawOpencc)) {
+		openccArgs.push("--opencc", rawOpencc);
+	}
+
 	const suppressArgs: string[] = [];
 	const rawSuppress = env.PI_KAMI_SUPPRESS_TOKENS?.trim();
-	if (rawSuppress === undefined || rawSuppress === "") {
-		suppressArgs.push("--suppress-tokens", join(options.assetsDir, PINNED_ASSETS.zhTwMask.file));
-	} else if (!/^(?:0|false|no|off|none)$/i.test(rawSuppress)) {
-		suppressArgs.push("--suppress-tokens", resolve(rawSuppress));
+	if (rawSuppress && !/^(?:0|false|no|off|none)$/i.test(rawSuppress)) {
+		if (/^(?:1|true|yes|on|default)$/i.test(rawSuppress)) {
+			suppressArgs.push("--suppress-tokens", join(options.assetsDir, PINNED_ASSETS.zhTwMask.file));
+		} else {
+			suppressArgs.push("--suppress-tokens", resolve(rawSuppress));
+		}
 	}
 
 	return [
@@ -473,6 +484,7 @@ export function buildSplashServeArgs(options: {
 		...(maxMemory ? ["--max-memory", maxMemory] : []),
 		...(loopAdapter ? ["--loop-adapter", loopAdapter] : []),
 		...steerArgs,
+		...openccArgs,
 		...suppressArgs,
 	];
 }
@@ -1013,7 +1025,7 @@ async function resolveSplashCommand(onStatus?: StatusCallback): Promise<SplashCo
 
 	if (!SPLASH_TARBALL_SHA256) {
 		throw new Error(
-			`Splash ${SPLASH_VERSION} release tarball is not pinned yet (awaiting upstream incoai/splash PRs #846, #998 and steer_v2 CAST release). ` +
+			`Splash ${SPLASH_VERSION} release tarball is not pinned yet (awaiting upstream incoai/splash PRs #846, #998, #1032 steer_v2 CAST and #1035 --opencc release). ` +
 				`Point PI_KAMI_SPLASH_BIN=/path/to/splash or set PI_KAMI_SPLASH_UNPINNED=1 to use a local Splash build.`,
 		);
 	}
@@ -1055,7 +1067,7 @@ async function ensureManagedAssets(onStatus?: StatusCallback): Promise<string> {
 	const rawSteer = process.env.PI_KAMI_STEER?.trim();
 	const useDefaultSteer = rawSteer === undefined || rawSteer === "";
 	const rawSuppress = process.env.PI_KAMI_SUPPRESS_TOKENS?.trim();
-	const useDefaultSuppress = rawSuppress === undefined || rawSuppress === "";
+	const useDefaultSuppress = Boolean(rawSuppress && /^(?:1|true|yes|on|default)$/i.test(rawSuppress));
 
 	if (useDefaultSteer) {
 		for (const asset of [PINNED_ASSETS.refusalSteer, PINNED_ASSETS.castSteer]) {

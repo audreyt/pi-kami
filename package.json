@@ -1,7 +1,7 @@
 {
   "name": "pi-kami",
   "version": "0.9.0",
-  "description": "Pi provider for deterministic local Qwen4-35B-A3B inference on Apple Silicon (M3+, 32 GB+, macOS 26.4+) through Splash: 1M context, native vision, DFlash2, stackable --steer (including steer_v2 CAST), and zh-TW script suppression.",
+  "description": "Pi provider for deterministic local Qwen4-35B-A3B inference on Apple Silicon (M3+, 32 GB+, macOS 26.4+) through Splash: 1M context, native vision, DFlash2, stackable --steer (including steer_v2 CAST), and streaming OpenCC s2tw Traditional Mandarin output conversion (with optional zh-TW token suppression).",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -22,6 +22,7 @@
     "dflash2",
     "steering",
     "cast",
+    "opencc",
     "vision",
     "zh-tw",
     "apple-silicon",

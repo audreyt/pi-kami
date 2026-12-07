@@ -128,7 +128,7 @@ for (const required of [
   "279",
   "CAST",
   "steer_v2",
-  "zh-TW mask",
+  "OpenCC s2tw",
   "Splash",
   "M3+",
   "macOS 26.4+",
@@ -151,6 +151,7 @@ for (const stale of [
   "v 0.6.",
   "pi-ds4 Guide",
   "audreyt/pi-ds4",
+  "zh-TW mask",
   "0dff39f",
   "⟦",
 ]) {
@@ -170,10 +171,10 @@ if (!indexHtml.includes('property="og:image:height" content="630"')) fail("index
 const alt = indexHtml.match(/<meta property="og:image:alt" content="([^"]+)"/);
 if (!alt) fail("index.html is missing og:image:alt");
 const decodedAlt = decodeEntities(alt[1]);
-for (const required of ["Qwen4-35B-A3B", "~33 GB", "256K–1M", "279 t/s", "CAST", "zh-TW mask", "Splash", "YASAKANI", "macOS 26.4+"]) {
+for (const required of ["Qwen4-35B-A3B", "~33 GB", "256K–1M", "279 t/s", "CAST", "OpenCC s2tw", "Splash", "YASAKANI", "macOS 26.4+"]) {
   if (!decodedAlt.includes(required)) fail(`og:image:alt is missing current fact: ${required}`);
 }
-for (const stale of ["Arete-27B-pi", "DeepSeek V4.1 Flash", "Kapitsa", "~20 GB", "64–256k", "271 t/s", "macOS 14+", "⟦"]) {
+for (const stale of ["Arete-27B-pi", "DeepSeek V4.1 Flash", "Kapitsa", "~20 GB", "64–256k", "271 t/s", "macOS 14+", "zh-TW mask", "⟦"]) {
   if (decodedAlt.includes(stale)) fail(`og:image:alt still contains stale OG text: ${stale}`);
 }
 

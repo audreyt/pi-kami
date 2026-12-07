@@ -187,7 +187,7 @@ async function seedCachedPinnedAssets(home) {
 	const { PINNED_ASSETS } = await import("../index.ts");
 	const assetsDir = join(home, ".pi", "kami", "splash", "assets");
 	await mkdir(assetsDir, { recursive: true });
-	for (const asset of [PINNED_ASSETS.refusalSteer, PINNED_ASSETS.castSteer, PINNED_ASSETS.zhTwMask]) {
+	for (const asset of [PINNED_ASSETS.refusalSteer, PINNED_ASSETS.castSteer]) {
 		const dest = join(assetsDir, asset.file);
 		await writeFile(dest, "");
 		await truncate(dest, asset.size);
@@ -318,10 +318,9 @@ async function testManagedLaunchAndShutdown() {
 			argv.some((a) => a.endsWith("/arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0")),
 			`missing CAST steer arg in ${JSON.stringify(argv)}`,
 		);
-		assert.ok(
-			argv.some((a) => a.endsWith("/mask_zh-TW_t1.json")),
-			`missing zh-TW mask arg in ${JSON.stringify(argv)}`,
-		);
+		const openccIdx = argv.indexOf("--opencc");
+		assert.ok(openccIdx >= 0 && argv[openccIdx + 1] === "s2tw", `missing --opencc s2tw arg in ${JSON.stringify(argv)}`);
+		assert.equal(argv.includes("--suppress-tokens"), false, `unexpected --suppress-tokens arg in ${JSON.stringify(argv)}`);
 
 		const exited = await waitFor(() => !pidAlive(out.state.pid), 6000);
 		assert.equal(exited, true, "managed mock Splash server must shut down cleanly after quit");

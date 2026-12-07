@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { access, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -92,33 +92,40 @@ const invalid = await makeFixture(true);
 const stale = await makeFixture(false);
 
 try {
-	// 1. Fresh download verifies all 3 default CAST assets and writes .sha256 receipts
+	// 1. Fresh download verifies the 2 default CAST steering banks (mask is opt-in)
 	let res = await runScript(valid);
 	assert.equal(res.status, 0, res.stderr);
 	assert.deepEqual(await readFile(join(valid, "dest", "dongfangshuo-qwen4-abliterated.steer.safetensors")), refusalBuf);
 	assert.deepEqual(await readFile(join(valid, "dest", "arete-cast-only-L16_39.steer.safetensors")), castBuf);
-	assert.deepEqual(await readFile(join(valid, "dest", "mask_zh-TW_t1.json")), maskBuf);
+	await assert.rejects(stat(join(valid, "dest", "mask_zh-TW_t1.json")));
 	assert.equal(
 		(await readFile(join(valid, "dest", "arete-cast-only-L16_39.steer.safetensors.sha256"), "utf8")).trim(),
 		sha(castBuf),
 	);
 	const firstCalls = (await readFile(join(valid, "calls"), "utf8")).trim().split("\n");
-	assert.equal(firstCalls.length, 3);
+	assert.equal(firstCalls.length, 2);
 
 	// 2. Second run triggers zero curl calls (cached reuse)
 	res = await runScript(valid);
 	assert.equal(res.status, 0, res.stderr);
 	const secondCalls = (await readFile(join(valid, "calls"), "utf8")).trim().split("\n");
-	assert.equal(secondCalls.length, 3, "cached run must not invoke curl again");
+	assert.equal(secondCalls.length, 2, "cached run must not invoke curl again");
 
 	// 3. --with-erasure fetches only the additional erasure pack
 	res = await runScript(valid, ["--with-erasure"]);
 	assert.equal(res.status, 0, res.stderr);
 	assert.deepEqual(await readFile(join(valid, "dest", "arete-erasure-L16_39-k4.steer.safetensors")), erasureBuf);
 	const thirdCalls = (await readFile(join(valid, "calls"), "utf8")).trim().split("\n");
-	assert.equal(thirdCalls.length, 4);
+	assert.equal(thirdCalls.length, 3);
 
-	// 4. Corrupt download fails closed and preserves existing good file
+	// 4. --with-mask fetches the optional zh-TW logit mask
+	res = await runScript(valid, ["--with-mask"]);
+	assert.equal(res.status, 0, res.stderr);
+	assert.deepEqual(await readFile(join(valid, "dest", "mask_zh-TW_t1.json")), maskBuf);
+	const fourthCalls = (await readFile(join(valid, "calls"), "utf8")).trim().split("\n");
+	assert.equal(fourthCalls.length, 4);
+
+	// 5. Corrupt download fails closed and preserves existing good file
 	await writeFile(join(invalid, "dest", "arete-cast-only-L16_39.steer.safetensors"), "prior-good");
 	res = await runScript(invalid);
 	assert.notEqual(res.status, 0, "corrupt payload must fail SHA-256/size verification");
@@ -128,13 +135,20 @@ try {
 		"failed download must not clobber previous file",
 	);
 
-	// 5. Corrupt cached file on disk triggers clean re-download
-	await writeFile(join(stale, "dest", "mask_zh-TW_t1.json"), "corrupt!");
+	// 6. Corrupt cached file on disk triggers clean re-download
+	await writeFile(join(stale, "dest", "arete-cast-only-L16_39.steer.safetensors"), "corrupt!");
 	res = await runScript(stale);
+	assert.equal(res.status, 0, res.stderr);
+	assert.deepEqual(await readFile(join(stale, "dest", "arete-cast-only-L16_39.steer.safetensors")), castBuf);
+
+	await writeFile(join(stale, "dest", "mask_zh-TW_t1.json"), "corrupt!");
+	res = await runScript(stale, ["--with-mask"]);
 	assert.equal(res.status, 0, res.stderr);
 	assert.deepEqual(await readFile(join(stale, "dest", "mask_zh-TW_t1.json")), maskBuf);
 
-	console.log("Downloader verified (CAST v0.9.0): SHA-256, cached reuse, --with-erasure, fail-closed corruption handling");
+	console.log(
+		"Downloader verified (CAST v0.9.0): SHA-256, cached reuse, --with-erasure, --with-mask, fail-closed corruption handling",
+	);
 } finally {
 	await Promise.all([valid, invalid, stale].map((dir) => rm(dir, { recursive: true, force: true })));
 }

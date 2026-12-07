@@ -76,6 +76,7 @@ const { mod } = await registeredExtension();
 assert.equal(mod.PROVIDER_ID, "splash");
 assert.equal(mod.MODEL_ID, "qwen4-35b-a3b");
 assert.equal(mod.STEERING_VARIANT, "cast");
+assert.equal(mod.DEFAULT_OPENCC_CONFIG, "s2tw");
 assert.equal(mod.SPLASH_MODEL_REPO, "mlx-community/Qwen4-35B-A3B-4bit");
 assert.equal(mod.SPLASH_DRAFT_REPO, "RadixArk/Qwen4-35B-A3B-Dflash2");
 assert.equal(mod.PINNED_ASSETS.refusalSteer.file, "dongfangshuo-qwen4-abliterated.steer.safetensors");
@@ -157,7 +158,7 @@ assert.deepEqual(
 	["DS4_PORT", "PI_KAMI_KAPITSA_PORT"],
 );
 
-// 3. Build Splash serve args (CAST default stack, off switches, extra steering)
+// 3. Build Splash serve args (CAST + OpenCC s2tw default stack, off switches, opt-in mask)
 const defaultArgs = mod.buildSplashServeArgs({
 	port: 11508,
 	contextWindow: 524_288,
@@ -168,17 +169,40 @@ assert.ok(defaultArgs.includes("--default-seed") && defaultArgs.includes("42"));
 assert.ok(defaultArgs.includes("--verify-rows") && defaultArgs.includes("all"));
 assert.ok(defaultArgs.includes("/tmp/assets/dongfangshuo-qwen4-abliterated.steer.safetensors"));
 assert.ok(defaultArgs.includes("/tmp/assets/arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0"));
-assert.ok(defaultArgs.includes("--suppress-tokens") && defaultArgs.includes("/tmp/assets/mask_zh-TW_t1.json"));
+const openccIdx = defaultArgs.indexOf("--opencc");
+assert.ok(openccIdx >= 0 && defaultArgs[openccIdx + 1] === "s2tw");
+assert.equal(defaultArgs.includes("--suppress-tokens"), false);
 
 const offArgs = mod.buildSplashServeArgs({
 	port: 11508,
 	contextWindow: 262_144,
 	assetsDir: "/tmp/assets",
-	env: { PI_KAMI_STEER: "off", PI_KAMI_SUPPRESS_TOKENS: "off", PI_KAMI_REPRODUCIBLE: "0" },
+	env: { PI_KAMI_STEER: "off", PI_KAMI_OPENCC: "off", PI_KAMI_REPRODUCIBLE: "0" },
 });
 assert.equal(offArgs.includes("--steer"), false);
+assert.equal(offArgs.includes("--opencc"), false);
 assert.equal(offArgs.includes("--suppress-tokens"), false);
 assert.equal(offArgs.includes("--default-seed"), false);
+
+const optInArgs = mod.buildSplashServeArgs({
+	port: 11508,
+	contextWindow: 262_144,
+	assetsDir: "/tmp/assets",
+	env: { PI_KAMI_OPENCC: "s2twp", PI_KAMI_SUPPRESS_TOKENS: "default" },
+});
+const optOpenccIdx = optInArgs.indexOf("--opencc");
+assert.ok(optOpenccIdx >= 0 && optInArgs[optOpenccIdx + 1] === "s2twp");
+const optSuppressIdx = optInArgs.indexOf("--suppress-tokens");
+assert.ok(optSuppressIdx >= 0 && optInArgs[optSuppressIdx + 1] === "/tmp/assets/mask_zh-TW_t1.json");
+
+const customMaskArgs = mod.buildSplashServeArgs({
+	port: 11508,
+	contextWindow: 262_144,
+	assetsDir: "/tmp/assets",
+	env: { PI_KAMI_SUPPRESS_TOKENS: "/tmp/custom-mask.json" },
+});
+const customSuppressIdx = customMaskArgs.indexOf("--suppress-tokens");
+assert.ok(customSuppressIdx >= 0 && customMaskArgs[customSuppressIdx + 1] === "/tmp/custom-mask.json");
 
 // 4. Child registration checks (unpinned mode guarantees registration on any host OS)
 const unpinned = runProbe({ PI_KAMI_SPLASH_UNPINNED: "1", PI_KAMI_MAX_CONTEXT: "512K" });
