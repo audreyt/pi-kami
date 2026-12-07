@@ -15,6 +15,10 @@ const refusalBuf = Buffer.from("refusal-steer-payload\n");
 const castBuf = Buffer.from("cast-steer-payload\n");
 const erasureBuf = Buffer.from("erasure-steer-payload\n");
 const maskBuf = Buffer.from("[1,2,3]\n");
+const ds4ModelBuf = Buffer.from("mock-ds4-gguf-payload\n");
+const ds4VisionBuf = Buffer.from("mock-ds4-mmproj-payload\n");
+const ds4DraftCfgBuf = Buffer.from("{\"draft\":true}\n");
+const ds4DraftWtBuf = Buffer.from("mock-dflash2-weights\n");
 
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
 
@@ -26,7 +30,16 @@ const patchedScript = source
 	.replace(/^ERASURE_BYTES=\d+$/m, `ERASURE_BYTES=${erasureBuf.length}`)
 	.replace(/^ERASURE_SHA256="[^"]+"$/m, `ERASURE_SHA256="${sha(erasureBuf)}"`)
 	.replace(/^MASK_BYTES=\d+$/m, `MASK_BYTES=${maskBuf.length}`)
-	.replace(/^MASK_SHA256="[^"]+"$/m, `MASK_SHA256="${sha(maskBuf)}"`);
+	.replace(/^MASK_SHA256="[^"]+"$/m, `MASK_SHA256="${sha(maskBuf)}"`)
+	.replace(/^DS4_MODEL_BYTES=\d+$/m, `DS4_MODEL_BYTES=${ds4ModelBuf.length}`)
+	.replace(/^DS4_MODEL_REV=.*$/m, `DS4_MODEL_REV="mockrev1"`)
+	.replace(/^DS4_MODEL_SHA256=.*$/m, `DS4_MODEL_SHA256="${sha(ds4ModelBuf)}"`)
+	.replace(/^DS4_VISION_BYTES=\d+$/m, `DS4_VISION_BYTES=${ds4VisionBuf.length}`)
+	.replace(/^DS4_VISION_SHA256="[^"]+"$/m, `DS4_VISION_SHA256="${sha(ds4VisionBuf)}"`)
+	.replace(/^DS4_DRAFT_CFG_BYTES=\d+$/m, `DS4_DRAFT_CFG_BYTES=${ds4DraftCfgBuf.length}`)
+	.replace(/^DS4_DRAFT_CFG_SHA256="[^"]+"$/m, `DS4_DRAFT_CFG_SHA256="${sha(ds4DraftCfgBuf)}"`)
+	.replace(/^DS4_DRAFT_WT_BYTES=\d+$/m, `DS4_DRAFT_WT_BYTES=${ds4DraftWtBuf.length}`)
+	.replace(/^DS4_DRAFT_WT_SHA256="[^"]+"$/m, `DS4_DRAFT_WT_SHA256="${sha(ds4DraftWtBuf)}"`);
 
 async function makeFixture(corruptCast = false) {
 	const cwd = await mkdtemp(join(tmpdir(), "pi-kami-assets-"));
@@ -37,6 +50,10 @@ async function makeFixture(corruptCast = false) {
 	await writeFile(join(cwd, "cast.bin"), corruptCast ? Buffer.from("CORRUPT-CAST-PAYLOAD!") : castBuf);
 	await writeFile(join(cwd, "erasure.bin"), erasureBuf);
 	await writeFile(join(cwd, "mask.bin"), maskBuf);
+	await writeFile(join(cwd, "ds4-model.bin"), ds4ModelBuf);
+	await writeFile(join(cwd, "ds4-vision.bin"), ds4VisionBuf);
+	await writeFile(join(cwd, "ds4-draft-cfg.bin"), ds4DraftCfgBuf);
+	await writeFile(join(cwd, "ds4-draft-wt.bin"), ds4DraftWtBuf);
 	await writeFile(
 		join(cwd, "bin", "curl"),
 		`#!/bin/sh
@@ -56,6 +73,10 @@ case "$url" in
   *arete-cast-only-L16_39.steer.safetensors) cp "$CAST_PAYLOAD" "$dest" ;;
   *arete-erasure-L16_39-k4.steer.safetensors) cp "$ERASURE_PAYLOAD" "$dest" ;;
   *mask_zh-TW_t1.json) cp "$MASK_PAYLOAD" "$dest" ;;
+  *Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf) cp "$DS4_MODEL_PAYLOAD" "$dest" ;;
+  *mmproj-BF16.gguf) cp "$DS4_VISION_PAYLOAD" "$dest" ;;
+  *Qwen4-35B-A3B-Dflash2/*/config.json) cp "$DS4_DRAFT_CFG_PAYLOAD" "$dest" ;;
+  *Qwen4-35B-A3B-Dflash2/*/model.safetensors) cp "$DS4_DRAFT_WT_PAYLOAD" "$dest" ;;
   *) echo "unexpected URL: $url" >&2; exit 22 ;;
 esac
 `,
@@ -64,8 +85,8 @@ esac
 	return cwd;
 }
 
-async function runScript(cwd, extraArgs = []) {
-	const child = Bun.spawn(["./download_assets.sh", ...extraArgs, join(cwd, "dest")], {
+async function runScript(cwd, extraArgs = [], targetArg = join(cwd, "dest")) {
+	const child = Bun.spawn(["./download_assets.sh", ...extraArgs, targetArg], {
 		cwd,
 		env: {
 			...process.env,
@@ -75,6 +96,10 @@ async function runScript(cwd, extraArgs = []) {
 			CAST_PAYLOAD: join(cwd, "cast.bin"),
 			ERASURE_PAYLOAD: join(cwd, "erasure.bin"),
 			MASK_PAYLOAD: join(cwd, "mask.bin"),
+			DS4_MODEL_PAYLOAD: join(cwd, "ds4-model.bin"),
+			DS4_VISION_PAYLOAD: join(cwd, "ds4-vision.bin"),
+			DS4_DRAFT_CFG_PAYLOAD: join(cwd, "ds4-draft-cfg.bin"),
+			DS4_DRAFT_WT_PAYLOAD: join(cwd, "ds4-draft-wt.bin"),
 		},
 		stdout: "pipe",
 		stderr: "pipe",
@@ -146,8 +171,25 @@ try {
 	assert.equal(res.status, 0, res.stderr);
 	assert.deepEqual(await readFile(join(stale, "dest", "mask_zh-TW_t1.json")), maskBuf);
 
+	// 7. --with-ds4-model fetches GGUF + mmproj + upstream DFlash2 into sibling models/
+	res = await runScript(valid, ["--with-ds4-model"], join(valid, "ds4-dest", "assets"));
+	assert.equal(res.status, 0, res.stderr);
+	assert.deepEqual(
+		await readFile(join(valid, "ds4-dest", "models", "Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf")),
+		ds4ModelBuf,
+	);
+	assert.deepEqual(await readFile(join(valid, "ds4-dest", "models", "mmproj-BF16.gguf")), ds4VisionBuf);
+	assert.deepEqual(
+		await readFile(join(valid, "ds4-dest", "models", "Qwen4-35B-A3B-Dflash2", "config.json")),
+		ds4DraftCfgBuf,
+	);
+	assert.deepEqual(
+		await readFile(join(valid, "ds4-dest", "models", "Qwen4-35B-A3B-Dflash2", "model.safetensors")),
+		ds4DraftWtBuf,
+	);
+
 	console.log(
-		"Downloader verified (CAST v0.9.0): SHA-256, cached reuse, --with-erasure, --with-mask, fail-closed corruption handling",
+		"Downloader verified (CAST ds4-primary): SHA-256, cached reuse, --with-erasure, --with-mask, --with-ds4-model, fail-closed corruption handling",
 	);
 } finally {
 	await Promise.all([valid, invalid, stale].map((dir) => rm(dir, { recursive: true, force: true })));

@@ -43,6 +43,7 @@ assert.equal(sys1.KAMI_EXTRACT_PARAMETERS, sys1.CLAIRIC_PARAMETERS);
 
 // 2. PI_KAMI_BASE_URL configuration helper (Max :11508/:11531, DGX :18088, MSI :8767, custom)
 assert.equal(sys1.resolveKamiBaseUrl({}), "http://127.0.0.1:11508");
+assert.equal(sys1.resolveKamiBaseUrl({ PI_KAMI_DS4_PORT: "11536" }), "http://127.0.0.1:11536");
 assert.equal(sys1.resolveKamiBaseUrl({ PI_KAMI_SPLASH_PORT: "11531" }), "http://127.0.0.1:11531");
 assert.equal(sys1.resolveKamiBaseUrl({ PI_KAMI_BASE_URL: "max" }), "http://127.0.0.1:11508");
 assert.equal(sys1.resolveKamiBaseUrl({ PI_KAMI_BASE_URL: "max-alt" }), "http://127.0.0.1:11531");

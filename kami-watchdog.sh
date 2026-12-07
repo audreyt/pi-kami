@@ -1,25 +1,32 @@
 #!/bin/sh
 set -u
 
-managed_by="pi-kami-splash"
-splash_dir=${1:-${PI_KAMI_SPLASH_DIR:-}}
+default_managed_by() {
+  case "${1:-}" in
+    */splash|*/splash/) printf '%s\n' "pi-kami-splash" ;;
+    *) printf '%s\n' "pi-kami-ds4" ;;
+  esac
+}
 
-if [ -z "$splash_dir" ]; then
-  echo "kami-watchdog: missing splash directory" >&2
+server_dir=${1:-${PI_KAMI_SERVER_DIR:-${PI_KAMI_SPLASH_DIR:-}}}
+
+if [ -z "$server_dir" ]; then
+  echo "kami-watchdog: missing server directory" >&2
   exit 0
 fi
 
-client_dir=${PI_KAMI_SPLASH_CLIENT_DIR:-$splash_dir/clients}
-state_file=${PI_KAMI_SPLASH_STATE_FILE:-$splash_dir/server.json}
-log_file=${PI_KAMI_SPLASH_LOG_FILE:-$splash_dir/server.log}
-splash_port=${PI_KAMI_SPLASH_PORT:-11508}
-base_url=${PI_KAMI_SPLASH_BASE_URL:-http://127.0.0.1:${splash_port}/v1}
+managed_by=${PI_KAMI_MANAGED_BY:-$(default_managed_by "$server_dir")}
+client_dir=${PI_KAMI_SERVER_CLIENT_DIR:-${PI_KAMI_SPLASH_CLIENT_DIR:-$server_dir/clients}}
+state_file=${PI_KAMI_SERVER_STATE_FILE:-${PI_KAMI_SPLASH_STATE_FILE:-$server_dir/server.json}}
+log_file=${PI_KAMI_SERVER_LOG_FILE:-${PI_KAMI_SPLASH_LOG_FILE:-$server_dir/server.log}}
+server_port=${PI_KAMI_SERVER_PORT:-${PI_KAMI_DS4_PORT:-${PI_KAMI_SPLASH_PORT:-11508}}}
+base_url=${PI_KAMI_SERVER_BASE_URL:-${PI_KAMI_SPLASH_BASE_URL:-http://127.0.0.1:${server_port}/v1}}
 lease_ttl_s=${PI_KAMI_LEASE_TTL_S:-45}
 poll_s=${PI_KAMI_WATCHDOG_POLL_S:-2}
 shutdown_grace_s=${PI_KAMI_SHUTDOWN_GRACE_S:-30}
 
 log() {
-  mkdir -p "$splash_dir" 2>/dev/null || true
+  mkdir -p "$server_dir" 2>/dev/null || true
   printf '[%s] kami-watchdog: %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$log_file" 2>/dev/null || true
 }
 
@@ -45,8 +52,12 @@ json_string_field() {
   sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$file" 2>/dev/null | head -1
 }
 
+looks_like_kami_server() {
+  process_args "$1" | grep -Eq '(^|[/[:space:]])ds4-server([[:space:]]|$)|(^|[/[:space:]])(splash|launcher\.py)([[:space:]]|$).*serve([[:space:]]|$)|(^|[/[:space:]])splash([[:space:]]|$)'
+}
+
 looks_like_splash_server() {
-  process_args "$1" | grep -Eq '(^|[/[:space:]])(splash|launcher\.py)([[:space:]]|$).*serve([[:space:]]|$)|(^|[/[:space:]])splash([[:space:]]|$)'
+  looks_like_kami_server "$1"
 }
 
 state_pid() {
@@ -77,7 +88,7 @@ active_lease_count() {
     stale=0
 
     grep -q "\"managedBy\"[[:space:]]*:[[:space:]]*\"$managed_by\"" "$file" 2>/dev/null || stale=1
-    grep -q '"usesSplash"[[:space:]]*:[[:space:]]*true' "$file" 2>/dev/null || stale=1
+    grep -Eq '"uses(Server|Splash)"[[:space:]]*:[[:space:]]*true' "$file" 2>/dev/null || stale=1
     pid_alive "$pid" || stale=1
 
     lease_start=$(json_string_field processStart "$file")
@@ -104,7 +115,7 @@ active_lease_count() {
 mark_stopping() {
   pid=$1
   rec_start=$(json_string_field processStart "$state_file")
-  mkdir -p "$splash_dir" 2>/dev/null || true
+  mkdir -p "$server_dir" 2>/dev/null || true
   cat > "$state_file" <<EOF
 {
   "managedBy": "$managed_by",
@@ -147,15 +158,15 @@ stop_server() {
 
   if [ -z "$pid" ]; then
     rm -f "$state_file" 2>/dev/null || true
-    log "no active managed splash server"
+    log "no active managed server"
     return 0
   fi
 
   mark_stopping "$pid"
   if kill -TERM "$pid" 2>/dev/null; then
-    log "sent SIGTERM to splash server pid=$pid"
+    log "sent SIGTERM to server pid=$pid"
   else
-    log "SIGTERM failed for splash server pid=$pid"
+    log "SIGTERM failed for server pid=$pid"
     clear_state_if_dead "$pid"
     return 0
   fi
@@ -167,29 +178,29 @@ stop_server() {
   done
 
   if pid_alive "$pid"; then
-    log "splash server pid=$pid still alive after ${shutdown_grace_s}s; sending SIGKILL"
+    log "server pid=$pid still alive after ${shutdown_grace_s}s; sending SIGKILL"
     kill -KILL "$pid" 2>/dev/null || true
     sleep 1
   fi
 
   clear_state_if_dead "$pid"
-  log "splash server pid=$pid stopped"
+  log "server pid=$pid stopped"
 }
 
-log "started for $splash_dir"
+log "started for $server_dir ($managed_by)"
 waiting_for_clients=0
 while :; do
   if [ "$(active_lease_count)" -eq 0 ]; then
     if server_has_clients; then
       if [ "$waiting_for_clients" -eq 0 ]; then
-        log "no active pi-kami leases, but splash server still has clients; waiting"
+        log "no active pi-kami leases, but server still has clients; waiting"
         waiting_for_clients=1
       fi
       sleep "$poll_s"
       continue
     fi
 
-    log "no active pi-kami leases; stopping splash server"
+    log "no active pi-kami leases; stopping server"
     stop_server
     log "exiting"
     exit 0

@@ -93,14 +93,14 @@ export function normalizeKamiBaseUrl(raw: string): string {
 
 /**
  * Resolve the effective base URL for pi-kami System One calls.
- * Precedence: explicit override -> env.PI_KAMI_BASE_URL -> http://127.0.0.1:${env.PI_KAMI_SPLASH_PORT || 11508}.
+ * Precedence: explicit override -> env.PI_KAMI_BASE_URL -> http://127.0.0.1:${env.PI_KAMI_DS4_PORT || env.PI_KAMI_SPLASH_PORT || 11508}.
  */
 export function resolveKamiBaseUrl(env: NodeJS.ProcessEnv = process.env, explicitBaseUrl?: string): string {
 	const raw = explicitBaseUrl?.trim() || env.PI_KAMI_BASE_URL?.trim();
 	if (raw) {
 		return normalizeKamiBaseUrl(raw);
 	}
-	const port = Number(env.PI_KAMI_SPLASH_PORT ?? 11508) || 11508;
+	const port = Number(env.PI_KAMI_DS4_PORT ?? env.PI_KAMI_SPLASH_PORT ?? 11508) || 11508;
 	return `http://127.0.0.1:${port}`;
 }
 

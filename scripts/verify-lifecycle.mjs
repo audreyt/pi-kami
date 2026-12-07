@@ -126,16 +126,17 @@ if (childMode) {
 			handlers.set(event, [...(handlers.get(event) ?? []), fn]);
 		},
 	});
+	const backend = mod.BACKEND;
 	const ctx = {
-		model: { provider: "splash", id: "qwen4-35b-a3b" },
+		model: { provider: mod.PROVIDER_ID, id: mod.MODEL_ID },
 		ui: {
 			notify(msg, level) {
 				notifications.push({ msg, level });
 			},
 		},
 	};
-	const splash = providers.get("splash");
-	assert.ok(splash, "splash provider must register in child harness");
+	const provider = providers.get(mod.PROVIDER_ID);
+	assert.ok(provider, `${mod.PROVIDER_ID} provider must register in child harness`);
 
 	if (action === "refuse-unknown") {
 		let threw = "";
@@ -149,8 +150,8 @@ if (childMode) {
 		// Verify streamSimple fails closed with the startup error
 		let streamErr = "";
 		try {
-			await splash.streamSimple(
-				{ provider: "splash", id: "qwen4-35b-a3b", api: "openai-completions", baseUrl: splash.baseUrl },
+			await provider.streamSimple(
+				{ provider: mod.PROVIDER_ID, id: mod.MODEL_ID, api: "openai-completions", baseUrl: provider.baseUrl },
 				{ messages: [] },
 				{},
 			);
@@ -176,25 +177,26 @@ if (childMode) {
 		for (const fn of handlers.get("before_agent_start") ?? []) {
 			await fn({}, ctx);
 		}
-		const statePath = join(process.env.HOME, ".pi", "kami", "splash", "server.json");
+		const stateDir = join(process.env.HOME, ".pi", "kami", backend);
+		const statePath = join(stateDir, "server.json");
 		const state = JSON.parse(await readFile(statePath, "utf8"));
-		const leaseDir = join(process.env.HOME, ".pi", "kami", "splash", "clients");
+		const leaseDir = join(stateDir, "clients");
 		const leasesDuring = await readdir(leaseDir);
 
 		for (const fn of handlers.get("session_shutdown") ?? []) {
 			await fn({ reason: "quit" }, ctx);
 		}
 		const leasesAfter = await readdir(leaseDir);
-		process.stdout.write(JSON.stringify({ state, leasesDuring, leasesAfter, notifications }));
+		process.stdout.write(JSON.stringify({ backend, state, leasesDuring, leasesAfter, notifications }));
 		process.exit(0);
 	}
 
 	process.exit(2);
 }
 
-async function seedCachedPinnedAssets(home) {
+async function seedCachedPinnedAssets(home, backend = "ds4") {
 	const { PINNED_ASSETS } = await import("../index.ts");
-	const assetsDir = join(home, ".pi", "kami", "splash", "assets");
+	const assetsDir = join(home, ".pi", "kami", backend, "assets");
 	await mkdir(assetsDir, { recursive: true });
 	for (const asset of [PINNED_ASSETS.refusalSteer, PINNED_ASSETS.castSteer]) {
 		const dest = join(assetsDir, asset.file);
@@ -206,9 +208,24 @@ async function seedCachedPinnedAssets(home) {
 			JSON.stringify({ size: st.size, mtimeMs: st.mtimeMs, sha256: asset.sha256 }),
 		);
 	}
+	if (backend === "ds4") {
+		const modelsDir = join(home, ".pi", "kami", "ds4", "models");
+		const draftDir = join(modelsDir, "Qwen4-35B-A3B-Dflash2");
+		await mkdir(draftDir, { recursive: true });
+		await writeFile(join(modelsDir, "mock-model.gguf"), "gguf");
+		await writeFile(join(modelsDir, "mock-mmproj.gguf"), "mmproj");
+		await writeFile(join(draftDir, "config.json"), "{}");
+		await writeFile(join(draftDir, "model.safetensors"), "st");
+		return {
+			modelPath: join(modelsDir, "mock-model.gguf"),
+			visionPath: join(modelsDir, "mock-mmproj.gguf"),
+			draftDir,
+		};
+	}
+	return {};
 }
 
-async function writeMockSplash(binPath, argsLogPath) {
+async function writeMockServer(binPath, argsLogPath, servedId = "qwen4-35b-a3b") {
 	const script = `#!/usr/bin/env bun
 import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -219,14 +236,14 @@ const portIdx = args.indexOf("--port");
 const port = portIdx >= 0 ? Number(args[portIdx + 1]) : 11508;
 
 const server = createServer((req, res) => {
-  if (req.url === "/health" || req.url === "/ready") {
+  if (req.url === "/health" || req.url === "/ready" || req.url === "/status") {
     res.writeHead(200, { "Content-Type": "application/json", Connection: "close" });
-    res.end(JSON.stringify({ status: "ok" }));
+    res.end(JSON.stringify({ status: "ok", ready: true, loaded: true }));
     return;
   }
   if (req.url === "/v1/models") {
     res.writeHead(200, { "Content-Type": "application/json", Connection: "close" });
-    res.end(JSON.stringify({ data: [{ id: "mlx-community/Qwen4-35B-A3B-4bit" }] }));
+    res.end(JSON.stringify({ data: [{ id: ${JSON.stringify(servedId)} }] }));
     return;
   }
   res.writeHead(404);
@@ -260,31 +277,31 @@ async function testPortProtectionAndExternal() {
 	await new Promise((r) => rogue.listen(port, "127.0.0.1", r));
 
 	try {
-		// Without PI_KAMI_SPLASH_EXTERNAL=1 -> refuses unknown listener and streamSimple fails closed
+		// Without PI_KAMI_DS4_EXTERNAL=1 -> refuses unknown listener and streamSimple fails closed
 		let res = await runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
 			HOME: home,
-			PI_KAMI_SPLASH_UNPINNED: "1",
-			PI_KAMI_SPLASH_PORT: String(port),
+			PI_KAMI_DS4_UNPINNED: "1",
+			PI_KAMI_DS4_PORT: String(port),
 			LIFECYCLE_ACTION: "refuse-unknown",
 		});
 		assert.equal(res.status, 0, res.stderr);
 		const refused = JSON.parse(res.stdout.trim());
-		assert.match(refused.threw, /PI_KAMI_SPLASH_EXTERNAL=1/);
-		assert.match(refused.streamErr, /PI_KAMI_SPLASH_EXTERNAL=1/);
+		assert.match(refused.threw, /PI_KAMI_DS4_EXTERNAL=1/);
+		assert.match(refused.streamErr, /PI_KAMI_DS4_EXTERNAL=1/);
 
-		// With PI_KAMI_SPLASH_EXTERNAL=1 -> connects cleanly and leaves external listener alive on quit
+		// With PI_KAMI_DS4_EXTERNAL=1 -> connects cleanly and leaves external listener alive on quit
 		res = await runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
 			HOME: home,
-			PI_KAMI_SPLASH_UNPINNED: "1",
-			PI_KAMI_SPLASH_PORT: String(port),
-			PI_KAMI_SPLASH_EXTERNAL: "1",
+			PI_KAMI_DS4_UNPINNED: "1",
+			PI_KAMI_DS4_PORT: String(port),
+			PI_KAMI_DS4_EXTERNAL: "1",
 			LIFECYCLE_ACTION: "external-reuse",
 		});
 		assert.equal(res.status, 0, res.stderr);
 		const reused = JSON.parse(res.stdout.trim());
 		assert.equal(reused.ok, true);
 		const stillUp = await fetch(`http://127.0.0.1:${port}/ready`);
-		assert.equal(stillUp.ok, true, "external Splash listener must remain running after pi quits");
+		assert.equal(stillUp.ok, true, "external server listener must remain running after pi quits");
 	} finally {
 		await new Promise((r) => rogue.close(r));
 		await rm(home, { recursive: true, force: true });
@@ -292,49 +309,91 @@ async function testPortProtectionAndExternal() {
 }
 
 async function testManagedLaunchAndShutdown() {
-	const home = await mkdtemp(join(tmpdir(), "pi-kami-managed-"));
-	const port = await freePort();
-	const mockBin = join(home, "mock-splash");
-	const argsLog = join(home, "splash-args.json");
-	await seedCachedPinnedAssets(home);
-	await writeMockSplash(mockBin, argsLog);
+	// 1. Test default ds4 backend managed launch, CLI args, lease & watchdog shutdown
+	{
+		const home = await mkdtemp(join(tmpdir(), "pi-kami-ds4-"));
+		const port = await freePort();
+		const mockBin = join(home, "mock-ds4-server");
+		const argsLog = join(home, "ds4-args.json");
+		const seeded = await seedCachedPinnedAssets(home, "ds4");
+		await writeMockServer(mockBin, argsLog, "qwen4-35b-a3b");
 
-	try {
-		const res = await runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
-			HOME: home,
-			PI_KAMI_SPLASH_UNPINNED: "1",
-			PI_KAMI_SPLASH_BIN: mockBin,
-			PI_KAMI_SPLASH_PORT: String(port),
-			PI_KAMI_MAX_CONTEXT: "256K",
-			LIFECYCLE_ACTION: "managed-roundtrip",
-		});
-		assert.equal(res.status, 0, res.stderr || res.stdout);
-		const out = JSON.parse(res.stdout.trim());
-		assert.equal(out.state.managedBy, "pi-kami-splash");
-		assert.equal(out.leasesDuring.length, 1, "active lease must exist while running");
-		assert.equal(out.leasesAfter.length, 0, "lease must be cleaned up on quit");
+		try {
+			const res = await runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
+				HOME: home,
+				PI_KAMI_DS4_UNPINNED: "1",
+				PI_KAMI_DS4_BIN: mockBin,
+				PI_KAMI_DS4_MODEL: seeded.modelPath,
+				PI_KAMI_DS4_VISION: seeded.visionPath,
+				PI_KAMI_DS4_DFLASH2: seeded.draftDir,
+				PI_KAMI_DS4_PORT: String(port),
+				PI_KAMI_MAX_CONTEXT: "128K",
+				LIFECYCLE_ACTION: "managed-roundtrip",
+			});
+			assert.equal(res.status, 0, res.stderr || res.stdout);
+			const out = JSON.parse(res.stdout.trim());
+			assert.equal(out.backend, "ds4");
+			assert.equal(out.state.managedBy, "pi-kami-ds4");
+			assert.equal(out.leasesDuring.length, 1, "active lease must exist while running");
+			assert.equal(out.leasesAfter.length, 0, "lease must be cleaned up on quit");
 
-		const argv = JSON.parse(await readFile(argsLog, "utf8"));
-		assert.equal(argv[0], "serve");
-		assert.ok(argv.includes("--default-seed") && argv.includes("42"));
-		assert.ok(argv.includes("--verify-rows") && argv.includes("all"));
-		assert.ok(argv.includes("--max-context") && argv.includes("262144"));
-		assert.ok(
-			argv.some((a) => a.endsWith("/dongfangshuo-qwen4-abliterated.steer.safetensors")),
-			`missing refusal steer arg in ${JSON.stringify(argv)}`,
-		);
-		assert.ok(
-			argv.some((a) => a.endsWith("/arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0")),
-			`missing CAST steer arg in ${JSON.stringify(argv)}`,
-		);
-		const openccIdx = argv.indexOf("--opencc");
-		assert.ok(openccIdx >= 0 && argv[openccIdx + 1] === "s2tw", `missing --opencc s2tw arg in ${JSON.stringify(argv)}`);
-		assert.equal(argv.includes("--suppress-tokens"), false, `unexpected --suppress-tokens arg in ${JSON.stringify(argv)}`);
+			const argv = JSON.parse(await readFile(argsLog, "utf8"));
+			assert.ok(argv.includes("-m") && argv.includes(seeded.modelPath));
+			assert.ok(argv.includes("--vision") && argv.includes(seeded.visionPath));
+			assert.ok(argv.includes("--dflash2") && argv.includes(seeded.draftDir));
+			assert.ok(argv.includes("-c") && argv.includes("131072"));
+			assert.ok(argv.includes("--default-seed") && argv.includes("42"));
+			assert.ok(argv.includes("--verify-rows") && argv.includes("all"));
+			assert.ok(argv.some((a) => a.endsWith("/dongfangshuo-qwen4-abliterated.steer.safetensors")));
+			assert.ok(argv.some((a) => a.endsWith("/arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0")));
+			const openccIdx = argv.indexOf("--opencc");
+			assert.ok(openccIdx >= 0 && argv[openccIdx + 1] === "s2tw");
+			assert.equal(argv.includes("--suppress-tokens"), false);
 
-		const exited = await waitFor(() => !pidAlive(out.state.pid), 6000);
-		assert.equal(exited, true, "managed mock Splash server must shut down cleanly after quit");
-	} finally {
-		await rm(home, { recursive: true, force: true });
+			const exited = await waitFor(() => !pidAlive(out.state.pid), 6000);
+			assert.equal(exited, true, "managed mock ds4 server must shut down cleanly after quit");
+		} finally {
+			await rm(home, { recursive: true, force: true });
+		}
+	}
+
+	// 2. Test opt-in PI_KAMI_BACKEND=splash backward compatibility
+	{
+		const home = await mkdtemp(join(tmpdir(), "pi-kami-splash-"));
+		const port = await freePort();
+		const mockBin = join(home, "mock-splash");
+		const argsLog = join(home, "splash-args.json");
+		await seedCachedPinnedAssets(home, "splash");
+		await writeMockServer(mockBin, argsLog, "mlx-community/Qwen4-35B-A3B-4bit");
+
+		try {
+			const res = await runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
+				HOME: home,
+				PI_KAMI_BACKEND: "splash",
+				PI_KAMI_SPLASH_UNPINNED: "1",
+				PI_KAMI_SPLASH_BIN: mockBin,
+				PI_KAMI_SPLASH_PORT: String(port),
+				PI_KAMI_MAX_CONTEXT: "256K",
+				LIFECYCLE_ACTION: "managed-roundtrip",
+			});
+			assert.equal(res.status, 0, res.stderr || res.stdout);
+			const out = JSON.parse(res.stdout.trim());
+			assert.equal(out.backend, "splash");
+			assert.equal(out.state.managedBy, "pi-kami-splash");
+			assert.equal(out.leasesDuring.length, 1);
+			assert.equal(out.leasesAfter.length, 0);
+
+			const argv = JSON.parse(await readFile(argsLog, "utf8"));
+			assert.equal(argv[0], "serve");
+			assert.ok(argv.includes("--default-seed") && argv.includes("42"));
+			assert.ok(argv.includes("--verify-rows") && argv.includes("all"));
+			assert.ok(argv.includes("--max-context") && argv.includes("262144"));
+
+			const exited = await waitFor(() => !pidAlive(out.state.pid), 6000);
+			assert.equal(exited, true, "managed mock Splash server must shut down cleanly after quit");
+		} finally {
+			await rm(home, { recursive: true, force: true });
+		}
 	}
 }
 
@@ -342,5 +401,5 @@ await testLocalInstaller();
 await testPortProtectionAndExternal();
 await testManagedLaunchAndShutdown();
 console.log(
-	"Lifecycle verified (CAST v0.9.0): installer backup/--force, unknown-port refusal + fail-closed streamSimple, external reuse, managed Splash CLI args, leases & clean shutdown",
+	"Lifecycle verified (ds4-primary + splash opt-in): installer backup/--force, unknown-port refusal + fail-closed streamSimple, external reuse, managed CLI args, leases & watchdog clean shutdown",
 );

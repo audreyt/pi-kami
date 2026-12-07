@@ -26,11 +26,11 @@ async function registeredExtension() {
 }
 
 if (process.argv.includes("--probe-child")) {
-	const { providers, commands, tools, handlers } = await registeredExtension();
-	const splash = providers.get("splash");
-	const model = splash?.models?.find(({ id }) => id === "qwen4-35b-a3b");
-	const ctx = { model: { provider: "splash", id: "qwen4-35b-a3b" } };
-	const basePayload = { model: "qwen4-35b-a3b", messages: [{ role: "user", content: "hi" }], stream: true };
+	const { mod, providers, commands, tools, handlers } = await registeredExtension();
+	const active = providers.get(mod.PROVIDER_ID);
+	const model = active?.models?.find(({ id }) => id === mod.MODEL_ID);
+	const ctx = { model: { provider: mod.PROVIDER_ID, id: mod.MODEL_ID } };
+	const basePayload = { model: mod.MODEL_ID, messages: [{ role: "user", content: "hi" }], stream: true };
 	let seeded;
 	for (const h of handlers.get("before_provider_request") ?? []) {
 		const res = await h({ payload: basePayload }, ctx);
@@ -43,11 +43,13 @@ if (process.argv.includes("--probe-child")) {
 	}
 	process.stdout.write(
 		JSON.stringify({
+			providerId: mod.PROVIDER_ID,
+			managedBy: mod.MANAGED_BY,
 			providerIds: [...providers.keys()],
 			commandNames: [...commands.keys()],
 			toolNames: [...tools.keys()],
-			api: splash?.api,
-			baseUrl: splash?.baseUrl,
+			api: active?.api,
+			baseUrl: active?.baseUrl,
 			model,
 			seeded,
 			explicitMinusOne: explicitMinusOne ?? null,
@@ -72,11 +74,21 @@ function runProbe(extraEnv = {}) {
 
 const { mod } = await registeredExtension();
 
-// 1. Constants & variant identity
-assert.equal(mod.PROVIDER_ID, "splash");
+// 1. Constants & variant identity (ds4 default + splash opt-in compatibility)
+assert.equal(mod.DEFAULT_BACKEND, "ds4");
+assert.equal(mod.selectedBackend(undefined), "ds4");
+assert.equal(mod.selectedBackend("ds4"), "ds4");
+assert.equal(mod.selectedBackend("splash"), "splash");
+assert.throws(() => mod.selectedBackend("unknown"), /Invalid PI_KAMI_BACKEND/);
+assert.equal(mod.PROVIDER_ID, "ds4");
+assert.equal(mod.MANAGED_BY, "pi-kami-ds4");
 assert.equal(mod.MODEL_ID, "qwen4-35b-a3b");
 assert.equal(mod.STEERING_VARIANT, "cast");
 assert.equal(mod.DEFAULT_OPENCC_CONFIG, "s2tw");
+assert.equal(mod.DS4_MODEL_REPO, "audreyt/Qwen4-35B-A3B-DS4-GGUF");
+assert.equal(mod.DS4_MODEL_REV, "92c5a28e5797e3482f8306e9d5d40768d7a05ec1");
+assert.equal(mod.DS4_PINNED_FILES.model.sha256, "2910e7a4b82ebeb7503a9e0696bf039d74fea4e4039b6a59ef60e3c5429a7b60");
+assert.equal(mod.DS4_DRAFT_REPO, "RadixArk/Qwen4-35B-A3B-Dflash2");
 assert.equal(mod.SPLASH_MODEL_REPO, "mlx-community/Qwen4-35B-A3B-4bit");
 assert.equal(mod.SPLASH_DRAFT_REPO, "RadixArk/Qwen4-35B-A3B-Dflash2");
 assert.equal(mod.PINNED_ASSETS.refusalSteer.file, "dongfangshuo-qwen4-abliterated.steer.safetensors");
@@ -84,12 +96,17 @@ assert.equal(mod.PINNED_ASSETS.castSteer.file, "arete-cast-only-L16_39.steer.saf
 assert.equal(mod.PINNED_ASSETS.castSteer.modifier, ":alpha=0.50,norm=0");
 assert.equal(mod.PINNED_ASSETS.zhTwMask.file, "mask_zh-TW_t1.json");
 
-// 2. Pure helpers: context tiers, parsing, protocol, hardware guard, legacy env detection
+// 2. Pure helpers: context tiers, parsing, protocol, hardware guards, legacy env detection
 assert.equal(mod.parseContextTokens("256K"), 262_144);
 assert.equal(mod.parseContextTokens("512k"), 524_288);
 assert.equal(mod.parseContextTokens("1M"), 1_048_576);
 assert.equal(mod.parseContextTokens("131072"), 131_072);
 assert.throws(() => mod.parseContextTokens("bad"), /Invalid PI_KAMI_MAX_CONTEXT/);
+
+assert.equal(mod.ds4DefaultContext(32, undefined), 131_072);
+assert.equal(mod.ds4DefaultContext(48, undefined), 524_288);
+assert.equal(mod.ds4DefaultContext(128, undefined), 1_048_576);
+assert.equal(mod.ds4DefaultContext(128, "256K"), 262_144);
 
 assert.equal(mod.splashDefaultContext(32, undefined), 262_144);
 assert.equal(mod.splashDefaultContext(48, undefined), 524_288);
@@ -102,6 +119,46 @@ assert.equal(mod.selectedProtocol("openai"), "openai-completions");
 assert.equal(mod.selectedProtocol("openai-responses"), "openai-responses");
 assert.equal(mod.selectedProtocol("responses"), "openai-responses");
 assert.equal(mod.selectedProtocol("anthropic"), "anthropic-messages");
+
+assert.equal(
+	mod.ds4HardwareProblem({
+		platform: "darwin",
+		arch: "arm64",
+		macOs: { full: "14.6", major: 14, minor: 6 },
+		chip: "Apple M1 Max",
+		memoryGb: 64,
+	}),
+	undefined,
+);
+assert.match(
+	mod.ds4HardwareProblem({
+		platform: "darwin",
+		arch: "arm64",
+		macOs: { full: "13.6", major: 13, minor: 6 },
+		chip: "Apple M2 Max",
+		memoryGb: 64,
+	}) ?? "",
+	/macOS 14\.0/,
+);
+assert.match(
+	mod.ds4HardwareProblem({
+		platform: "darwin",
+		arch: "arm64",
+		macOs: { full: "15.2", major: 15, minor: 2 },
+		chip: "Apple M3",
+		memoryGb: 24,
+	}) ?? "",
+	/32 GB/,
+);
+assert.equal(
+	mod.ds4HardwareProblem({
+		platform: "linux",
+		arch: "arm64",
+		chip: "Grace",
+		memoryGb: 128,
+	}),
+	undefined,
+);
 
 assert.equal(
 	mod.splashHardwareProblem({
@@ -121,7 +178,7 @@ assert.match(
 		chip: "Apple M2 Max",
 		memoryGb: 64,
 	}) ?? "",
-	/@v0\.8\.2/,
+	/audreyt\/ds4/,
 );
 assert.match(
 	mod.splashHardwareProblem({
@@ -154,11 +211,52 @@ assert.match(
 );
 
 assert.deepEqual(
-	mod.detectLegacyEnvVars({ DS4_PORT: "8000", PI_KAMI_KAPITSA_PORT: "11505", PI_KAMI_SPLASH_PORT: "11508" }).sort(),
+	mod.detectLegacyEnvVars({ DS4_PORT: "8000", PI_KAMI_KAPITSA_PORT: "11505", PI_KAMI_SPLASH_PORT: "11508" }, "ds4").sort(),
+	["PI_KAMI_KAPITSA_PORT"],
+);
+assert.deepEqual(
+	mod.detectLegacyEnvVars({ DS4_PORT: "8000", PI_KAMI_KAPITSA_PORT: "11505", PI_KAMI_SPLASH_PORT: "11508" }, "splash").sort(),
 	["DS4_PORT", "PI_KAMI_KAPITSA_PORT"],
 );
 
-// 3. Build Splash serve args (CAST + OpenCC s2tw default stack, off switches, opt-in mask)
+// 3a. Build ds4-server args (default primary backend)
+const ds4HighMemArgs = mod.buildDs4ServeArgs({
+	port: 11508,
+	contextWindow: 1_048_576,
+	assetsDir: "/tmp/assets",
+	modelPath: "/tmp/model.gguf",
+	visionPath: "/tmp/mmproj.gguf",
+	draftDir: "/tmp/dflash2",
+	memoryGb: 128,
+	platform: "darwin",
+	env: {},
+});
+assert.ok(ds4HighMemArgs.includes("-m") && ds4HighMemArgs.includes("/tmp/model.gguf"));
+assert.ok(ds4HighMemArgs.includes("--vision") && ds4HighMemArgs.includes("/tmp/mmproj.gguf"));
+assert.ok(ds4HighMemArgs.includes("--dflash2") && ds4HighMemArgs.includes("/tmp/dflash2"));
+assert.ok(ds4HighMemArgs.includes("--ngrams-in-ram"));
+assert.equal(ds4HighMemArgs.includes("--ssd-streaming"), false);
+assert.ok(ds4HighMemArgs.includes("--default-seed") && ds4HighMemArgs.includes("42"));
+assert.ok(ds4HighMemArgs.includes("--verify-rows") && ds4HighMemArgs.includes("all"));
+assert.ok(ds4HighMemArgs.includes("--opencc") && ds4HighMemArgs.includes("s2tw"));
+assert.ok(ds4HighMemArgs.includes("/tmp/assets/dongfangshuo-qwen4-abliterated.steer.safetensors"));
+assert.ok(ds4HighMemArgs.includes("/tmp/assets/arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0"));
+
+const ds4LowMemArgs = mod.buildDs4ServeArgs({
+	port: 11508,
+	contextWindow: 131_072,
+	assetsDir: "/tmp/assets",
+	modelPath: "/tmp/model.gguf",
+	visionPath: "/tmp/mmproj.gguf",
+	draftDir: "/tmp/dflash2",
+	memoryGb: 32,
+	platform: "darwin",
+	env: {},
+});
+assert.equal(ds4LowMemArgs.includes("--ngrams-in-ram"), false);
+assert.ok(ds4LowMemArgs.includes("--ssd-streaming"));
+
+// 3b. Build Splash serve args (CAST + OpenCC s2tw default stack, off switches, opt-in mask)
 const defaultArgs = mod.buildSplashServeArgs({
 	port: 11508,
 	contextWindow: 524_288,
@@ -204,39 +302,45 @@ const customMaskArgs = mod.buildSplashServeArgs({
 const customSuppressIdx = customMaskArgs.indexOf("--suppress-tokens");
 assert.ok(customSuppressIdx >= 0 && customMaskArgs[customSuppressIdx + 1] === "/tmp/custom-mask.json");
 
-// 4. Child registration checks (unpinned mode guarantees registration on any host OS)
-const unpinned = runProbe({ PI_KAMI_SPLASH_UNPINNED: "1", PI_KAMI_MAX_CONTEXT: "512K" });
-assert.deepEqual(unpinned.providerIds, ["splash"]);
-assert.equal(unpinned.providerIds.includes("ds4"), false);
-assert.equal(unpinned.providerIds.includes("kapitsa"), false);
-assert.equal(unpinned.providerIds.includes("rec"), false);
-assert.deepEqual(unpinned.commandNames, ["kami", "kami-decide", "kami-extract"]);
-assert.deepEqual(unpinned.toolNames, ["kami_decide", "kami_extract"]);
+// 4. Child registration checks (default ds4 backend + splash opt-in)
+const unpinnedDs4 = runProbe({ PI_KAMI_DS4_UNPINNED: "1", PI_KAMI_MAX_CONTEXT: "512K" });
+assert.equal(unpinnedDs4.providerId, "ds4");
+assert.equal(unpinnedDs4.managedBy, "pi-kami-ds4");
+assert.deepEqual(unpinnedDs4.providerIds, ["ds4"]);
+assert.deepEqual(unpinnedDs4.commandNames, ["kami", "kami-decide", "kami-extract"]);
+assert.deepEqual(unpinnedDs4.toolNames, ["kami_decide", "kami_extract"]);
+assert.equal(unpinnedDs4.api, "openai-completions");
+assert.equal(unpinnedDs4.baseUrl, "http://127.0.0.1:11508/v1");
+assert.equal(unpinnedDs4.model.id, "qwen4-35b-a3b");
+assert.equal(unpinnedDs4.model.contextWindow, 524_288);
+assert.deepEqual(unpinnedDs4.model.input, ["text", "image"]);
+assert.equal(unpinnedDs4.seeded.seed, 42);
+assert.equal(unpinnedDs4.explicitMinusOne, null, "explicit seed=-1 must not be overwritten");
+
+const unpinnedSplash = runProbe({ PI_KAMI_BACKEND: "splash", PI_KAMI_SPLASH_UNPINNED: "1", PI_KAMI_MAX_CONTEXT: "512K" });
+assert.equal(unpinnedSplash.providerId, "splash");
+assert.equal(unpinnedSplash.managedBy, "pi-kami-splash");
+assert.deepEqual(unpinnedSplash.providerIds, ["splash"]);
+assert.equal(unpinnedSplash.providerIds.includes("ds4"), false);
 assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_BASE_URL: "max" }), "http://127.0.0.1:11508");
 assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_BASE_URL: "max-alt" }), "http://127.0.0.1:11531");
 assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_BASE_URL: "dgx" }), "http://127.0.0.1:18088");
 assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_BASE_URL: "msi" }), "http://127.0.0.1:8767");
-assert.equal(unpinned.api, "openai-completions");
-assert.equal(unpinned.baseUrl, "http://127.0.0.1:11508/v1");
-assert.equal(unpinned.model.id, "qwen4-35b-a3b");
-assert.equal(unpinned.model.contextWindow, 524_288);
-assert.deepEqual(unpinned.model.input, ["text", "image"]);
-assert.equal(unpinned.seeded.seed, 42);
-assert.equal(unpinned.explicitMinusOne, null, "explicit seed=-1 must not be overwritten");
+assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_DS4_PORT: "11536" }), "http://127.0.0.1:11536");
 
-const anthropic = runProbe({ PI_KAMI_SPLASH_UNPINNED: "1", PI_KAMI_PROTOCOL: "anthropic" });
+const anthropic = runProbe({ PI_KAMI_DS4_UNPINNED: "1", PI_KAMI_PROTOCOL: "anthropic" });
 assert.equal(anthropic.api, "anthropic-messages");
 assert.equal(anthropic.baseUrl, "http://127.0.0.1:11508");
 
-const responses = runProbe({ PI_KAMI_SPLASH_UNPINNED: "1", PI_KAMI_PROTOCOL: "openai-responses" });
+const responses = runProbe({ PI_KAMI_DS4_UNPINNED: "1", PI_KAMI_PROTOCOL: "openai-responses" });
 assert.equal(responses.api, "openai-responses");
 assert.equal(responses.baseUrl, "http://127.0.0.1:11508/v1");
 
 if (process.platform !== "darwin") {
-	const gated = runProbe({});
-	assert.deepEqual(gated.providerIds, [], "non-macOS host must not register splash without PI_KAMI_SPLASH_UNPINNED=1");
+	const gatedSplash = runProbe({ PI_KAMI_BACKEND: "splash" });
+	assert.deepEqual(gatedSplash.providerIds, [], "non-macOS host must not register splash without PI_KAMI_SPLASH_UNPINNED=1");
 }
 
 console.log(
-	`Provider verified (CAST v0.9.0): splash/qwen4-35b-a3b, /kami, /kami-decide, /kami-extract, kami_decide & kami_extract tools, protocols (chat/responses/anthropic), hardware guards, seed=42 & seed=-1 opt-out`,
+	`Provider verified (CAST ds4-primary + splash opt-in): ds4/qwen4-35b-a3b, splash opt-in, /kami, /kami-decide, /kami-extract, kami_decide & kami_extract tools, protocols (chat/responses/anthropic), hardware guards, seed=42 & seed=-1 opt-out`,
 );
