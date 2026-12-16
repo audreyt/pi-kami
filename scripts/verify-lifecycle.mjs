@@ -460,10 +460,11 @@ async function testManagedLaunchAndShutdown() {
 			await rm(home, { recursive: true, force: true });
 		}
 	}
-	// YASAKANI exposes /health.loaded and /v1/models but no /ready or /status.
-	{
+	// GB10 shares system memory; discrete cards can plan offload from free VRAM.
+	for (const [gpu, offload] of [["12.1, [N/A]", "off"], ["12.0, 24576", "auto"]]) {
 		const home = await mkdtemp(join(tmpdir(), "pi-kami-yskn-"));
 		try {
+			await writeFile(join(home, "nvidia-smi"), `#!/bin/sh\necho '${gpu}'\n`, { mode: 0o755 });
 			const bin = join(home, "yasakani");
 			const argsLog = join(home, "yskn-args.json");
 			const draft = join(home, "r12.yskn");
@@ -472,6 +473,7 @@ async function testManagedLaunchAndShutdown() {
 			await writeMockServer(bin, argsLog, "qwen4-35b-a3b-yskn");
 			const res = await runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
 				HOME: home,
+				PATH: `${home}:${process.env.PATH}`,
 				PI_KAMI_BACKEND: "yasakani",
 				PI_KAMI_YASAKANI_BIN: bin,
 				PI_KAMI_YASAKANI_MODEL_DIR: home,
@@ -488,6 +490,7 @@ async function testManagedLaunchAndShutdown() {
 			const argv = JSON.parse(await readFile(argsLog, "utf8"));
 			assert.equal(argv[argv.indexOf("--model-dir") + 1], home);
 			assert.equal(argv[argv.indexOf("--dflash2") + 1], draft);
+			assert.equal(argv[argv.indexOf("--host-expert-layers") + 1], offload, gpu);
 			assert.equal(await waitFor(() => !pidAlive(out.state.pid), 6000), true);
 		} finally {
 			await rm(home, { recursive: true, force: true });

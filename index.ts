@@ -27,6 +27,7 @@ import {
 	SPLASH_VERSION,
 	splashOnPath,
 	yasakaniCommand,
+	yasakaniHostExpertLayers,
 	type KamiBackend,
 } from "./backend.ts";
 import { ensureYasakaniModels, YASAKANI_ID } from "./yasakani.ts";
@@ -684,7 +685,7 @@ export function buildYasakaniServeArgs(options: {
 		"--dflash2", options.draftPath,
 		"--host", SPLASH_HOST, "--port", String(options.port ?? SPLASH_PORT),
 		"--max-ctx", String(options.contextWindow),
-		"--host-expert-layers", "auto",
+		"--host-expert-layers", yasakaniHostExpertLayers(),
 		...buildCommonModelPolicyArgs({ backend: "yasakani", assetsDir: options.assetsDir, env }),
 	];
 }

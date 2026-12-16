@@ -61,6 +61,12 @@ export function parseBackend(rawValue: string | undefined, preferred: KamiBacken
 	}
 }
 
+export function yasakaniHostExpertLayers(): "auto" | "off" {
+	// Spark shares system RAM. Its driver reports [N/A], which the offload planner cannot budget.
+	const gpu = inspect("nvidia-smi", ["--query-gpu=compute_cap,memory.free", "--format=csv,noheader,nounits"]);
+	return /^12\.1,\s*\[?N\/A\]?$/i.test(gpu.trim().split(/\r?\n/)[0]) ? "off" : "auto";
+}
+
 export function yasakaniCommand() {
 	const binary = process.env.PI_KAMI_YASAKANI_BIN?.trim();
 	const command = binary || "yasakani";
