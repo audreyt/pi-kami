@@ -21,6 +21,16 @@ import { dirname, join, resolve } from "node:path";
 import { realpath } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import {
+	parseBackend,
+	preferredBackend,
+	SPLASH_UNPACK_DIR,
+	SPLASH_VERSION,
+	splashOnPath,
+	yasakaniCommand,
+	type KamiBackend,
+} from "./backend.ts";
+import { ensureYasakaniModels, YASAKANI_ID } from "./yasakani.ts";
+import {
 	CLAIRIC_PARAMETERS,
 	KAMI_DECIDE_COMMAND_NAME,
 	KAMI_DECIDE_PARAMETERS,
@@ -31,6 +41,7 @@ import {
 	KAMI_EXTRACT_TOOL_NAME,
 	SNAP_PARAMETERS,
 	isUnsupportedSystemOneResponse,
+	localProviderPort,
 	normalizeKamiBaseUrl,
 	probeKamiDecide,
 	probeKamiExtract,
@@ -66,29 +77,30 @@ export {
 
 const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));
 
-export type KamiBackend = "ds4" | "splash";
-export const DEFAULT_BACKEND: KamiBackend = "ds4";
+export type { KamiBackend };
+const SPLASH_MIN_RAM_GB = 32;
+const SPLASH_MIN_MACOS_MAJOR = 26;
+const SPLASH_MIN_MACOS_MINOR = 4;
+const SPLASH_MIN_APPLE_GEN = 3;
+export const DEFAULT_BACKEND = preferredBackend(process, process.platform === "darwin" && !splashHardwareProblem());
 
 export function selectedBackend(rawValue: string | undefined = process.env.PI_KAMI_BACKEND): KamiBackend {
-	const raw = rawValue?.trim().toLowerCase();
-	if (!raw || raw === "ds4" || raw === "ds4-server") return "ds4";
-	if (raw === "splash" || raw === "mlx") return "splash";
-	throw new Error(`Invalid PI_KAMI_BACKEND=${rawValue}; expected ds4 or splash`);
+	return parseBackend(rawValue, DEFAULT_BACKEND);
 }
 
 export const BACKEND: KamiBackend = selectedBackend();
 export const PROVIDER_ID = BACKEND;
-export const MODEL_ID = "qwen4-35b-a3b";
-export const MANAGED_BY = BACKEND === "ds4" ? "pi-kami-ds4" : "pi-kami-splash";
+export const MODEL_ID = BACKEND === "yasakani" ? YASAKANI_ID : "qwen4-35b-a3b";
+export const MANAGED_BY = `pi-kami-${BACKEND}`;
+const backendLabel = { ds4: "ds4", splash: "Splash", yasakani: "YASAKANI" }[BACKEND];
 export const STEERING_VARIANT = "cast" as const;
 
 const KAMI_DIR = join(homedir(), ".pi", "kami");
 const KAMI_LOCK_DIR = join(KAMI_DIR, "lock");
-const SPLASH_DIR = join(KAMI_DIR, "splash");
 const DS4_DIR = join(KAMI_DIR, "ds4");
-const SERVER_DIR = BACKEND === "ds4" ? DS4_DIR : SPLASH_DIR;
+const SERVER_DIR = join(KAMI_DIR, BACKEND);
 const RUNTIME_DIR = join(SERVER_DIR, "runtime");
-const MODELS_DIR = join(SERVER_DIR, "models");
+const MODELS_DIR = join(BACKEND === "yasakani" ? SERVER_DIR : DS4_DIR, "models");
 const ASSETS_DIR = join(SERVER_DIR, "assets");
 const CLIENT_DIR = join(SERVER_DIR, "clients");
 const STATE_FILE = join(SERVER_DIR, "server.json");
@@ -97,17 +109,20 @@ const LEASE_FILE = join(CLIENT_DIR, `${process.pid}.json`);
 
 export const DS4_FORK_REPO = process.env.PI_KAMI_DS4_REPO?.trim() || "https://github.com/audreyt/ds4.git";
 export const DS4_FORK_REF = process.env.PI_KAMI_DS4_REF?.trim() || "main";
-export const DS4_MODEL_REPO = process.env.PI_KAMI_DS4_MODEL_REPO?.trim() || "audreyt/Qwen4-35B-A3B-DS4-GGUF";
-export const DS4_MODEL_REV = process.env.PI_KAMI_DS4_MODEL_REV?.trim() || "92c5a28e5797e3482f8306e9d5d40768d7a05ec1";
-export const DS4_DRAFT_REPO = "RadixArk/Qwen4-35B-A3B-Dflash2";
-export const DS4_DRAFT_REV = "cb9d9b21871526620506c9a6fb4d3f5ffff1bdc7";
+const ASTRA_REPO = "audreyt/Qwen4-Max-Astra";
+const ASTRA_REV = "75a074248ad1d5c1d401b0527c7de0d2b3af4839";
+export const DS4_MODEL_REPO = process.env.PI_KAMI_DS4_MODEL_REPO?.trim() || ASTRA_REPO;
+export const DS4_MODEL_REV = process.env.PI_KAMI_DS4_MODEL_REV?.trim() || ASTRA_REV;
+export const DS4_DRAFT_REPO = "audreyt/Qwen4-35B-A3B-DFlash2-r12";
+export const DS4_DRAFT_REV = "0ac0b4691b8749192ba3031ec9d0212865ae25c1";
+const DRAFT_DIR_NAME = "Qwen4-35B-A3B-DFlash2-r12";
 
 export const DS4_PINNED_FILES = {
 	model: {
-		file: "Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf",
+		file: "Qwen4-Max-Astra-DS4-Q4K-Q8-PLE4.gguf",
 		size: 33_249_570_816,
-		sha256: process.env.PI_KAMI_DS4_MODEL_SHA256?.trim() || "2910e7a4b82ebeb7503a9e0696bf039d74fea4e4039b6a59ef60e3c5429a7b60",
-		label: "Qwen4-35B-A3B compact Q4_K+Q8_0+PLE4 GGUF (30.97 GiB)",
+		sha256: process.env.PI_KAMI_DS4_MODEL_SHA256?.trim() || "69a4f185ee043f757a1eb3e95295cb5e7f5f18c6ea24a9625d72d45097cecfd8",
+		label: "Qwen4-Max-Astra Q4_K+Q8_0+PLE4 GGUF (30.97 GiB)",
 	},
 	vision: {
 		file: "mmproj-BF16.gguf",
@@ -119,25 +134,21 @@ export const DS4_PINNED_FILES = {
 		file: "config.json",
 		size: 2_072,
 		sha256: "62812584d0cb5a1824a8141d7996cd546a97df952fe785a8e6e0c07e96a0801f",
-		label: "DFlash2 upstream config.json",
+		label: "DFlash2 R12 config.json",
 	},
 	draftWeights: {
 		file: "model.safetensors",
-		size: 790_326_352,
-		sha256: "50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d",
-		label: "DFlash2 upstream weights (754 MiB)",
+		size: 790_326_328,
+		sha256: "3c67d5be6236ff2dbd6c5f051849b708425d5c6965fe52a94f35353940136b76",
+		label: "DFlash2 R12 weights (754 MiB)",
 	},
 } as const;
 
-// Pinned Splash runtime release (opt-in via PI_KAMI_BACKEND=splash). Override binary with
-// PI_KAMI_SPLASH_BIN, PI_KAMI_SPLASH_TARBALL_URL + PI_KAMI_SPLASH_TARBALL_SHA256, or PI_KAMI_SPLASH_UNPINNED=1.
-const SPLASH_VERSION = process.env.PI_KAMI_SPLASH_VERSION?.trim() || "1.7.8-cast";
 const SPLASH_TARBALL_NAME = `splash-${SPLASH_VERSION}-arm64-macos26.tar.gz`;
 const SPLASH_TARBALL_URL =
 	process.env.PI_KAMI_SPLASH_TARBALL_URL?.trim() ||
 	`https://github.com/incoai/splash/releases/download/${SPLASH_VERSION}/${SPLASH_TARBALL_NAME}`;
 const SPLASH_TARBALL_SHA256 = (process.env.PI_KAMI_SPLASH_TARBALL_SHA256 ?? "").trim();
-const SPLASH_UNPACK_DIR = join(RUNTIME_DIR, `splash-${SPLASH_VERSION}-arm64-macos26`);
 const SPLASH_RUNTIME_DIR = RUNTIME_DIR;
 const SPLASH_ASSETS_DIR = ASSETS_DIR;
 const SPLASH_CLIENT_DIR = CLIENT_DIR;
@@ -145,14 +156,14 @@ const SPLASH_STATE_FILE = STATE_FILE;
 const SPLASH_LOG_FILE = LOG_FILE;
 const SPLASH_LEASE_FILE = LEASE_FILE;
 
-export const SPLASH_MODEL_REPO = "mlx-community/Qwen4-35B-A3B-4bit";
-export const SPLASH_MODEL_REV = "8f55c0174eea7d6ee46ccaefdc1b59b219800209";
+export const SPLASH_MODEL_REPO = DS4_MODEL_REPO;
+export const SPLASH_MODEL_REV = DS4_MODEL_REV;
 export const SPLASH_DRAFT_REPO = DS4_DRAFT_REPO;
 export const SPLASH_DRAFT_REV = DS4_DRAFT_REV;
 
-export const STEERING_REPO = process.env.PI_KAMI_STEERING_REPO?.trim() || "audreyt/Qwen4-35B-A3B-Steering";
-export const STEERING_REV = process.env.PI_KAMI_STEERING_REV?.trim() || "main";
-export const DEFAULT_OPENCC_CONFIG = "s2tw";
+export const STEERING_REPO = process.env.PI_KAMI_STEERING_REPO?.trim() || ASTRA_REPO;
+export const STEERING_REV = process.env.PI_KAMI_STEERING_REV?.trim() || (STEERING_REPO === ASTRA_REPO ? ASTRA_REV : "main");
+export const DEFAULT_OPENCC_CONFIG = "off";
 
 export const PINNED_ASSETS = {
 	refusalSteer: {
@@ -178,30 +189,26 @@ export const PINNED_ASSETS = {
 } as const;
 
 const SPLASH_HOST = "127.0.0.1";
-const SPLASH_PORT = Number(process.env.PI_KAMI_DS4_PORT ?? process.env.PI_KAMI_SPLASH_PORT ?? 11508) || 11508;
+const SPLASH_PORT = localProviderPort();
 const BASE_URL = `http://${SPLASH_HOST}:${SPLASH_PORT}`;
 const API_BASE_URL = `${BASE_URL}/v1`;
 const HEALTH_URL = `${BASE_URL}/health`;
 const READY_URL = `${BASE_URL}/ready`;
-const STATUS_URL = `${BASE_URL}/status`;
 
 const DS4_MIN_RAM_GB = 32;
 const DS4_MIN_MACOS_MAJOR = 14;
-const SPLASH_MIN_RAM_GB = 32;
-const SPLASH_MIN_MACOS_MAJOR = 26;
-const SPLASH_MIN_MACOS_MINOR = 4;
-const SPLASH_MIN_APPLE_GEN = 3;
 
 const DS4_UNPINNED = envFlagEnabled(process.env.PI_KAMI_DS4_UNPINNED ?? process.env.PI_KAMI_SPLASH_UNPINNED, false);
 const SPLASH_UNPINNED = envFlagEnabled(process.env.PI_KAMI_SPLASH_UNPINNED, false);
 const SPLASH_ALLOW_EXTERNAL = envFlagEnabled(
-	process.env.PI_KAMI_DS4_EXTERNAL ?? process.env.PI_KAMI_SPLASH_EXTERNAL ?? process.env.PI_KAMI_EXTERNAL,
+	(BACKEND === "yasakani" ? process.env.PI_KAMI_YASAKANI_EXTERNAL : process.env.PI_KAMI_DS4_EXTERNAL ?? process.env.PI_KAMI_SPLASH_EXTERNAL) ?? process.env.PI_KAMI_EXTERNAL,
 	false,
 );
+const skipHardwareCheck = SPLASH_ALLOW_EXTERNAL || (BACKEND === "splash" ? SPLASH_UNPINNED : BACKEND === "ds4" && DS4_UNPINNED);
 const REPRODUCIBLE = envFlagEnabled(process.env.PI_KAMI_REPRODUCIBLE, true);
 const REPRODUCIBLE_SEED = REPRODUCIBLE ? parseReproducibleSeed(process.env.PI_KAMI_REPRODUCIBLE_SEED) : 42;
 
-const WATCHDOG_SCRIPT_NAME = "kami-watchdog.sh";
+const WATCHDOG_SCRIPT_NAME = process.platform === "win32" ? "kami-watchdog.ps1" : "kami-watchdog.sh";
 const WATCHDOG_SCRIPT = process.env.PI_KAMI_WATCHDOG_SCRIPT
 	? resolve(process.env.PI_KAMI_WATCHDOG_SCRIPT)
 	: join(EXTENSION_DIR, WATCHDOG_SCRIPT_NAME);
@@ -264,7 +271,6 @@ type SplashProbe = {
 	ready: boolean;
 	modelId?: string;
 	summary?: string;
-	maxContextTokens?: number;
 };
 
 type StatusCallback = (message: string | undefined) => void;
@@ -446,7 +452,7 @@ export function ds4HardwareProblem(host: HostInfo = currentHostInfo()): string |
 
 export function splashHardwareProblem(host: HostInfo = currentHostInfo()): string | undefined {
 	if (host.platform !== "darwin" || host.arch !== "arm64") {
-		return "Managed pi-kami through Splash runs on Apple Silicon Macs (M3+, 32 GB+, macOS 26.4+). On Linux or Windows with an NVIDIA GPU, use the default ds4 backend or YASAKANI.";
+		return "Managed pi-kami through Splash runs on Apple Silicon Macs (M3+, 32 GB+, macOS 26.4+). On Linux or Windows with a supported NVIDIA GPU, use YASAKANI.";
 	}
 	if (
 		host.macOs &&
@@ -469,6 +475,11 @@ export function detectHardwareProblem(
 	backend: KamiBackend = BACKEND,
 	host: HostInfo = currentHostInfo(),
 ): string | undefined {
+	if (backend === "yasakani") {
+		if (process.env.PI_KAMI_YASAKANI_BIN?.trim() ||
+			((host.platform === "linux" || host.platform === "win32") && (host.arch === "x64" || host.arch === "arm64"))) return undefined;
+		return "Use a supported YASAKANI GPU on Linux or Windows, or connect with PI_KAMI_YASAKANI_EXTERNAL=1.";
+	}
 	return backend === "splash" ? splashHardwareProblem(host) : ds4HardwareProblem(host);
 }
 
@@ -520,6 +531,7 @@ function splitSemicolonSpecs(raw: string | undefined): string[] {
 function buildCommonModelPolicyArgs(options: {
 	assetsDir: string;
 	env: NodeJS.ProcessEnv;
+	backend: KamiBackend;
 }): string[] {
 	const { env, assetsDir } = options;
 	const verifyRows = env.PI_KAMI_VERIFY_ROWS?.trim() || "all";
@@ -563,9 +575,8 @@ function buildCommonModelPolicyArgs(options: {
 	}
 
 	return [
-		...(defaultSeed !== undefined ? ["--default-seed", String(defaultSeed)] : []),
-		"--verify-rows",
-		verifyRows,
+		...(defaultSeed !== undefined ? [options.backend === "yasakani" ? "--seed" : "--default-seed", String(defaultSeed)] : []),
+		...(options.backend === "yasakani" ? [] : ["--verify-rows", verifyRows]),
 		...steerArgs,
 		...openccArgs,
 		...suppressArgs,
@@ -589,7 +600,7 @@ export function buildDs4ServeArgs(options: {
 	const platform = options.platform ?? process.platform;
 	const modelPath = options.modelPath ?? join(MODELS_DIR, DS4_PINNED_FILES.model.file);
 	const visionPath = options.visionPath ?? join(MODELS_DIR, DS4_PINNED_FILES.vision.file);
-	const draftDir = options.draftDir ?? join(MODELS_DIR, "Qwen4-35B-A3B-Dflash2");
+	const draftDir = options.draftDir ?? join(MODELS_DIR, DRAFT_DIR_NAME);
 
 	const defaultNgramsInRam = memoryGb >= 64;
 	const ngramsInRam = envFlagEnabled(env.PI_KAMI_NGRAMS_IN_RAM, defaultNgramsInRam);
@@ -611,7 +622,7 @@ export function buildDs4ServeArgs(options: {
 		...(ngramsInRam ? ["--ngrams-in-ram"] : []),
 		...(ssdStreaming ? ["--ssd-streaming"] : []),
 		...(prefillChunk ? ["--prefill-chunk", prefillChunk] : []),
-		...buildCommonModelPolicyArgs({ assetsDir: options.assetsDir, env }),
+		...buildCommonModelPolicyArgs({ backend: "ds4", assetsDir: options.assetsDir, env }),
 	];
 }
 
@@ -619,6 +630,9 @@ export function buildSplashServeArgs(options: {
 	port?: number;
 	contextWindow: number;
 	assetsDir: string;
+	modelPath?: string;
+	visionPath?: string;
+	draftDir?: string;
 	env?: NodeJS.ProcessEnv;
 }): string[] {
 	const env = options.env ?? process.env;
@@ -634,17 +648,40 @@ export function buildSplashServeArgs(options: {
 		String(port),
 		"--model",
 		SPLASH_MODEL_REPO,
-		"--revision",
-		SPLASH_MODEL_REV,
+		"--offline",
+		"--model-dir",
+		options.modelPath ?? join(MODELS_DIR, DS4_PINNED_FILES.model.file),
+		"--mmproj",
+		options.visionPath ?? join(MODELS_DIR, DS4_PINNED_FILES.vision.file),
 		"--draft-model",
-		SPLASH_DRAFT_REPO,
-		"--draft-revision",
-		SPLASH_DRAFT_REV,
+		options.draftDir ?? join(MODELS_DIR, DRAFT_DIR_NAME),
+		"--served-model-name",
+		"qwen4-35b-a3b",
+		"--announce-served-name",
 		"--max-context",
 		String(options.contextWindow),
 		...(maxMemory ? ["--max-memory", maxMemory] : []),
 		...(loopAdapter ? ["--loop-adapter", loopAdapter] : []),
-		...buildCommonModelPolicyArgs({ assetsDir: options.assetsDir, env }),
+		...buildCommonModelPolicyArgs({ backend: "splash", assetsDir: options.assetsDir, env }),
+	];
+}
+
+export function buildYasakaniServeArgs(options: {
+	port?: number;
+	contextWindow: number;
+	assetsDir: string;
+	modelDir: string;
+	draftPath: string;
+	env?: NodeJS.ProcessEnv;
+}): string[] {
+	const env = options.env ?? process.env;
+	return [
+		"serve", "--model-dir", options.modelDir,
+		"--dflash2", options.draftPath,
+		"--host", SPLASH_HOST, "--port", String(options.port ?? SPLASH_PORT),
+		"--max-ctx", String(options.contextWindow),
+		"--host-expert-layers", "auto",
+		...buildCommonModelPolicyArgs({ backend: "yasakani", assetsDir: options.assetsDir, env }),
 	];
 }
 
@@ -779,6 +816,11 @@ async function processArgs(pid: number): Promise<string | undefined> {
 }
 
 async function processStart(pid: number): Promise<string | undefined> {
+	if (process.platform === "win32") {
+		const stamp = (await execCapture("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+			`(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().Ticks`], 5000))?.trim();
+		return stamp && /^\d+$/.test(stamp) ? stamp : undefined;
+	}
 	return (
 		(await execCapture("ps", ["-p", String(pid), "-o", "lstart="], 2_000, { ...process.env, LC_ALL: "C" }))?.trim() ||
 		undefined
@@ -791,7 +833,10 @@ async function getOwnProcessStart(): Promise<string> {
 }
 
 async function findListeningPidsOnPort(port: number): Promise<number[]> {
-	const output = await execCapture("lsof", ["-nP", `-tiTCP:${port}`, "-sTCP:LISTEN"], 2_000);
+	const output = process.platform === "win32"
+		? await execCapture("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+			`(Get-NetTCPConnection -State Listen -LocalPort ${port} -ErrorAction SilentlyContinue).OwningProcess`], 5000)
+		: await execCapture("lsof", ["-nP", `-tiTCP:${port}`, "-sTCP:LISTEN"], 2_000);
 	const pids: number[] = [];
 	const seen = new Set<number>();
 	for (const line of (output ?? "").split(/\r?\n/)) {
@@ -806,7 +851,7 @@ async function findListeningPidsOnPort(port: number): Promise<number[]> {
 
 async function looksLikeSplashServer(pid: number): Promise<boolean> {
 	const args = await processArgs(pid);
-	return !!args && /(?:^|[/\s])(?:ds4-server|splash|launcher\.py)(?:\s|$)/.test(args);
+	return !!args && /(?:^|[/\s])(?:ds4-server|splash|launcher\.py|yasakani)(?:\s|$)/.test(args);
 }
 
 async function withKamiLock<T>(fn: () => Promise<T>, cancellable = true): Promise<T> {
@@ -865,7 +910,7 @@ async function readLogTail(): Promise<string[]> {
 		if (lines.at(-1) === "") lines.pop();
 		return lines.slice(-LOG_MAX_LINES);
 	} catch (error: any) {
-		const label = BACKEND === "ds4" ? "ds4" : "Splash";
+		const label = backendLabel;
 		if (error?.code === "ENOENT") return [`No ${label} server log yet: ${SPLASH_LOG_FILE}`];
 		return [`Failed to read ${SPLASH_LOG_FILE}: ${describeError(error)}`];
 	}
@@ -970,7 +1015,7 @@ class KamiLogViewer implements Component {
 		while (visible.length < bodyHeight) visible.unshift("");
 
 		const state = this.scrollFromBottom === 0 ? "live" : `${this.scrollFromBottom} lines up`;
-		const label = BACKEND === "ds4" ? "ds4" : "Splash";
+		const label = backendLabel;
 		const title = `pi-kami ${label} log • ${state}`;
 		const help = `↑↓ scroll • Pg page • g/G top/live • q/Esc close • ${SPLASH_LOG_FILE}`;
 		const lines = [
@@ -1110,8 +1155,6 @@ async function downloadPinnedFile(options: {
 			await writeJsonAtomic(stampFile, { size: existing.size, mtimeMs: existing.mtimeMs, sha256 });
 			return;
 		}
-		await removeFile(dest);
-		await removeFile(stampFile);
 	}
 
 	await mkdir(dirname(dest), { recursive: true });
@@ -1243,11 +1286,6 @@ async function resolveSplashCommand(onStatus?: StatusCallback): Promise<ServerCo
 		return { command: resolved, prefixArgs: [], version: SPLASH_VERSION };
 	}
 
-	if (SPLASH_UNPINNED) {
-		const version = (await execCapture("splash", ["--version"], 5_000))?.trim();
-		if (version) return { command: "splash", prefixArgs: [], version: SPLASH_VERSION };
-	}
-
 	const packagedPython = join(SPLASH_UNPACK_DIR, "python", "bin", "python3");
 	const packagedLauncher = join(SPLASH_UNPACK_DIR, "install", "launcher.py");
 	const packagedBin = join(SPLASH_UNPACK_DIR, "bin", "splash");
@@ -1267,12 +1305,8 @@ async function resolveSplashCommand(onStatus?: StatusCallback): Promise<ServerCo
 		return { command: packagedBin, prefixArgs: [], version: SPLASH_VERSION };
 	}
 
-	if (!SPLASH_TARBALL_SHA256) {
-		throw new Error(
-			`Splash ${SPLASH_VERSION} release tarball is not pinned yet (awaiting upstream incoai/splash PRs #846, #998, #1032 steer_v2 CAST and #1035 --opencc release). ` +
-				`Omit PI_KAMI_BACKEND=splash to use the default audreyt/ds4 engine, or point PI_KAMI_SPLASH_BIN=/path/to/splash.`,
-		);
-	}
+	if (splashOnPath()) return { command: "splash", prefixArgs: [], version: SPLASH_VERSION };
+	if (!SPLASH_TARBALL_SHA256) throw new Error("Set PI_KAMI_SPLASH_BIN to a Qwen4 GGUF + CAST capable Splash launcher, or select PI_KAMI_BACKEND=ds4.");
 
 	await mkdir(SPLASH_RUNTIME_DIR, { recursive: true });
 	const tarball = join(SPLASH_RUNTIME_DIR, `${SPLASH_TARBALL_NAME}.partial`);
@@ -1308,6 +1342,7 @@ async function resolveSplashCommand(onStatus?: StatusCallback): Promise<ServerCo
 }
 
 async function resolveServerCommand(onStatus?: StatusCallback): Promise<ServerCommand> {
+	if (BACKEND === "yasakani") return yasakaniCommand();
 	return BACKEND === "splash" ? resolveSplashCommand(onStatus) : resolveDs4Command(onStatus);
 }
 
@@ -1319,7 +1354,7 @@ async function ensureDs4Models(onStatus?: StatusCallback): Promise<{ modelPath: 
 
 	const modelPath = explicitModel ? resolve(explicitModel) : join(modelDir, DS4_PINNED_FILES.model.file);
 	const visionPath = explicitVision ? resolve(explicitVision) : join(modelDir, DS4_PINNED_FILES.vision.file);
-	const draftDir = explicitDraft ? resolve(explicitDraft) : join(modelDir, "Qwen4-35B-A3B-Dflash2");
+	const draftDir = explicitDraft ? resolve(explicitDraft) : join(modelDir, DRAFT_DIR_NAME);
 
 	if (!explicitModel) {
 		await downloadPinnedFile({
@@ -1337,7 +1372,7 @@ async function ensureDs4Models(onStatus?: StatusCallback): Promise<{ modelPath: 
 
 	if (!explicitVision) {
 		await downloadPinnedFile({
-			url: hfResolveUrl(DS4_MODEL_REPO, DS4_MODEL_REV, DS4_PINNED_FILES.vision.file),
+			url: hfResolveUrl("audreyt/Qwen4-35B-A3B-DS4-GGUF", "92c5a28e5797e3482f8306e9d5d40768d7a05ec1", DS4_PINNED_FILES.vision.file),
 			dest: visionPath,
 			size: DS4_PINNED_FILES.vision.size,
 			sha256: DS4_PINNED_FILES.vision.sha256,
@@ -1407,29 +1442,36 @@ async function ensureManagedAssets(onStatus?: StatusCallback): Promise<string> {
 function modelIdMatchesQwen4(id: string | undefined): boolean {
 	if (!id) return false;
 	const lower = id.toLowerCase();
+	if (BACKEND === "yasakani") return lower === MODEL_ID;
 	return lower === MODEL_ID || lower === SPLASH_MODEL_REPO.toLowerCase() || lower.includes("qwen4-35b-a3b");
 }
 
 async function probeSplashEndpoint(): Promise<SplashProbe> {
+	let ready = false;
 	try {
 		const health = await fetch(HEALTH_URL, {
 			headers: { Connection: "close" },
 			signal: AbortSignal.timeout(HTTP_CHECK_TIMEOUT_MS),
 		});
 		if (!health.ok) return { ok: false, ready: false };
+		if (BACKEND === "yasakani") {
+			const status = await health.json();
+			ready = status.loaded === true;
+		}
 	} catch {
 		return { ok: false, ready: false };
 	}
 
-	let ready = false;
-	try {
-		const readyRes = await fetch(READY_URL, {
-			headers: { Connection: "close" },
-			signal: AbortSignal.timeout(HTTP_CHECK_TIMEOUT_MS),
-		});
-		ready = readyRes.ok;
-	} catch {
-		ready = false;
+	if (BACKEND !== "yasakani") {
+		try {
+			const readyRes = await fetch(READY_URL, {
+				headers: { Connection: "close" },
+				signal: AbortSignal.timeout(HTTP_CHECK_TIMEOUT_MS),
+			});
+			ready = readyRes.ok;
+		} catch {
+			return { ok: true, ready: false };
+		}
 	}
 
 	let modelId: string | undefined;
@@ -1450,25 +1492,11 @@ async function probeSplashEndpoint(): Promise<SplashProbe> {
 				summary = items.map((item) => item.id ?? "unknown").join(", ") || "none";
 			}
 		}
-	} catch {}
+	} catch {
+		return { ok: true, ready: false };
+	}
 
-	let maxContextTokens: number | undefined;
-	try {
-		const statusRes = await fetch(STATUS_URL, {
-			headers: { Connection: "close" },
-			signal: AbortSignal.timeout(HTTP_CHECK_TIMEOUT_MS),
-		});
-		if (statusRes.ok) {
-			const statusBody = (await statusRes.json()) as {
-				capabilities?: { max_context_tokens?: number };
-			};
-			if (typeof statusBody?.capabilities?.max_context_tokens === "number") {
-				maxContextTokens = statusBody.capabilities.max_context_tokens;
-			}
-		}
-	} catch {}
-
-	return { ok: true, ready, modelId, summary, maxContextTokens };
+	return { ok: true, ready, modelId, summary };
 }
 
 function isVerifiedSplashModel(probe: SplashProbe): boolean {
@@ -1558,13 +1586,14 @@ async function findRunningWatchdogPid(): Promise<number | undefined> {
 
 async function ensureWatchdog(): Promise<void> {
 	if (watchdogPid && isPidAlive(watchdogPid)) {
+		if (process.platform === "win32") return;
 		const args = await processArgs(watchdogPid);
 		if (args?.includes(`${WATCHDOG_SCRIPT_NAME} ${SERVER_DIR}`)) return;
 	}
 	watchdogPid = undefined;
 
 	await access(WATCHDOG_SCRIPT, constants.F_OK);
-	const existing = await findRunningWatchdogPid();
+	const existing = process.platform === "win32" ? undefined : await findRunningWatchdogPid();
 	if (existing) {
 		watchdogPid = existing;
 		return;
@@ -1573,8 +1602,12 @@ async function ensureWatchdog(): Promise<void> {
 	await mkdir(SERVER_DIR, { recursive: true });
 	const logFd = openSync(SPLASH_LOG_FILE, "a");
 	try {
-		const child = spawn("/bin/sh", [WATCHDOG_SCRIPT, SERVER_DIR], {
+		const windows = process.platform === "win32";
+		const child = spawn(windows ? "powershell.exe" : "/bin/sh", [
+			...(windows ? ["-NoProfile", "-NonInteractive", "-File"] : []), WATCHDOG_SCRIPT, SERVER_DIR,
+		], {
 			detached: true,
+			windowsHide: true,
 			stdio: ["ignore", logFd, logFd],
 			env: {
 				...process.env,
@@ -1624,7 +1657,7 @@ async function stopOwnedSplash(): Promise<void> {
 
 async function waitForSplashReady(child: ChildProcess): Promise<void> {
 	const deadline = Date.now() + READY_TIMEOUT_MS;
-	const label = BACKEND === "ds4" ? "ds4" : "Splash";
+	const label = backendLabel;
 	while (Date.now() < deadline) {
 		if (child.exitCode !== null || child.signalCode !== null) {
 			throw new Error(`${label} exited before becoming ready; see ${SPLASH_LOG_FILE}`);
@@ -1660,7 +1693,7 @@ async function startSplashServer(cmd: ServerCommand, serveArgs: string[], contex
 		}
 	}
 
-	const label = BACKEND === "ds4" ? "ds4" : "Splash";
+	const label = backendLabel;
 	const fullArgs = [...cmd.prefixArgs, ...serveArgs];
 	onStatus?.(`starting ${label} (${MODEL_ID}, ${Math.round(contextWindow / 1024)}K ctx)`);
 	await appendLog(`\n[${new Date().toISOString()}] starting ${label}: ${cmd.command} ${fullArgs.join(" ")}\n`);
@@ -1671,6 +1704,7 @@ async function startSplashServer(cmd: ServerCommand, serveArgs: string[], contex
 		child = spawn(cmd.command, fullArgs, {
 			cwd: cmd.cwd ?? SERVER_DIR,
 			detached: true,
+			windowsHide: true,
 			stdio: ["ignore", logFd, logFd],
 			env,
 		});
@@ -1708,11 +1742,10 @@ async function splashSessionHealthy(): Promise<boolean> {
 }
 
 async function ensureSplashReadyInner(onStatus?: StatusCallback): Promise<void> {
-	const unpinned = BACKEND === "splash" ? SPLASH_UNPINNED : DS4_UNPINNED;
-	const problem = unpinned ? undefined : detectHardwareProblem();
+	const problem = skipHardwareCheck ? undefined : detectHardwareProblem();
 	if (problem) throw new Error(problem);
-	const label = BACKEND === "ds4" ? "ds4" : "Splash";
-	const extEnvHint = BACKEND === "ds4" ? "PI_KAMI_DS4_EXTERNAL=1 (or PI_KAMI_SPLASH_EXTERNAL=1)" : "PI_KAMI_SPLASH_EXTERNAL=1";
+	const label = backendLabel;
+	const extEnvHint = `PI_KAMI_${BACKEND.toUpperCase()}_EXTERNAL=1`;
 
 	await withKamiLock(async () => {
 		const state = await ownedServer();
@@ -1760,17 +1793,13 @@ async function ensureSplashReadyInner(onStatus?: StatusCallback): Promise<void> 
 		const assetsDir = await ensureManagedAssets(onStatus);
 		const contextWindow = defaultContextForBackend();
 		let expectedArgs: string[];
-		if (BACKEND === "splash") {
-			expectedArgs = buildSplashServeArgs({ contextWindow, assetsDir });
+		if (BACKEND === "yasakani") {
+			const models = await ensureYasakaniModels(MODELS_DIR, downloadPinnedFile, onStatus);
+			expectedArgs = buildYasakaniServeArgs({ contextWindow, assetsDir, ...models });
 		} else {
-			const ds4Models = await ensureDs4Models(onStatus);
-			expectedArgs = buildDs4ServeArgs({
-				contextWindow,
-				assetsDir,
-				modelPath: ds4Models.modelPath,
-				visionPath: ds4Models.visionPath,
-				draftDir: ds4Models.draftDir,
-			});
+			const models = await ensureDs4Models(onStatus);
+			const build = BACKEND === "splash" ? buildSplashServeArgs : buildDs4ServeArgs;
+			expectedArgs = build({ contextWindow, assetsDir, ...models });
 		}
 
 		if (state) {
@@ -1869,13 +1898,12 @@ function isSplashModel(model: { provider?: string; id?: string } | undefined): b
 }
 
 function registerSplashProvider(pi: ExtensionAPI): void {
-	const unpinned = BACKEND === "splash" ? SPLASH_UNPINNED : DS4_UNPINNED;
-	if (!unpinned && detectHardwareProblem()) return;
+	if (!skipHardwareCheck && detectHardwareProblem()) return;
 	const api = selectedProtocol();
 	const baseUrl = api === "anthropic-messages" ? BASE_URL : API_BASE_URL;
 	const contextWindow = defaultContextForBackend();
 	const maxTokens = advertisedMaxTokens(contextWindow);
-	const displayName = BACKEND === "ds4" ? "Qwen4-35B-A3B (ds4 local)" : "Qwen4-35B-A3B (Splash local)";
+	const displayName = `Qwen4-Max-Astra (${backendLabel} local)`;
 
 	pi.registerProvider(PROVIDER_ID, {
 		name: displayName,
@@ -1928,7 +1956,7 @@ function registerSplashProvider(pi: ExtensionAPI): void {
 }
 
 function registerKamiCommand(pi: ExtensionAPI): void {
-	const label = BACKEND === "ds4" ? "ds4" : "Splash";
+	const label = backendLabel;
 	pi.registerCommand("kami", {
 		description: `Show the live ${label} server log`,
 		handler: async (_args, ctx) => {
@@ -1996,12 +2024,10 @@ export default function (pi: ExtensionAPI) {
 
 	registerSplashProvider(pi);
 	registerKamiCommand(pi);
-	const backendLabel = BACKEND === "ds4" ? "ds4" : "Splash";
-	const unpinned = BACKEND === "splash" ? SPLASH_UNPINNED : DS4_UNPINNED;
 	registerSystemOne(pi, {
 		ensureReady: async () => {
 			if (await splashSessionHealthy()) return;
-			if (!unpinned && detectHardwareProblem()) return;
+			if (!skipHardwareCheck && detectHardwareProblem()) return;
 			await ensureSplashReady();
 		},
 	});
@@ -2025,7 +2051,7 @@ export default function (pi: ExtensionAPI) {
 		};
 		try {
 			await ensureSplashReady(notify);
-			ctx.ui.notify(`Qwen4-35B-A3B (${backendLabel}) ready`, "info");
+			ctx.ui.notify(`Qwen4-Max-Astra (${backendLabel}) ready`, "info");
 		} catch (error) {
 			const err = error instanceof Error ? error : new Error(describeError(error));
 			pendingStartupError = err;
@@ -2054,7 +2080,7 @@ export default function (pi: ExtensionAPI) {
 		try {
 			await releaseSplash();
 		} catch (error) {
-			ctx.ui.notify(`Splash shutdown failed: ${describeError(error)}`, "error");
+			ctx.ui.notify(`${backendLabel} shutdown failed: ${describeError(error)}`, "error");
 		}
 	});
 }

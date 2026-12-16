@@ -1,142 +1,59 @@
-# pi-kami: local Qwen4-35B-A3B with CAST runtime steering and streaming OpenCC s2tw for pi
+# pi-kami · Run Qwen4-Max-Astra on your own computer
 
-> 👉 [**完整指南 / Full guide: pi.audreyt.org**](https://pi.audreyt.org/)
+Ask [pi](https://github.com/earendil-works/pi) to read a screenshot, explain code or draft a reply in Traditional Chinese. The model runs on your computer. The first request downloads the weights; later requests reuse them. Tools you give pi can still use the network.
 
-![abliteration demo](demo.gif)
+[Read the guide in English or 臺灣正體中文](https://pi.audreyt.org/) · [Yet Another Boring Slide / 又是一張無聊的投影片](https://audreyt.org/yet-another-boring-slide) · [Model files and credits](https://huggingface.co/audreyt/Qwen4-Max-Astra)
 
-`pi-kami` is a [pi](https://github.com/earendil-works/pi) provider extension
-that starts DwarfStar ([`audreyt/ds4`](https://github.com/audreyt/ds4) on the
-`main` branch; C99/Metal/CUDA, default) or
-[incoai/splash](https://github.com/incoai/splash) (`PI_KAMI_BACKEND=splash`
-opt-in) on demand to run
-[`Qwen4-35B-A3B`](https://huggingface.co/Qwen/Qwen4-35B-A3B) locally on Apple
-Silicon Macs (`M1+`, `32 GB+`, `macOS 14+`) and Linux/NVIDIA CUDA hosts. It
-began as a personal fork of [mitsuhiko/pi-ds4](https://github.com/mitsuhiko/pi-ds4)
-and keeps that project's leases, watchdog and on-demand lifecycle while
-integrating the `v0.8.2` two-tier split (`kapitsa/arete-27b-pi` and
-`ds4/deepseek-v4-flash`) onto one shared Qwen4 stack:
+## Start here
 
-- **One 32 GB+ tier (`ds4/qwen4-35b-a3b`, or `splash/qwen4-35b-a3b` opt-in).**
-  By default runs
-  [`audreyt/Qwen4-35B-A3B-DS4-GGUF`](https://huggingface.co/audreyt/Qwen4-35B-A3B-DS4-GGUF)
-  (`Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf`, `33.25 GB` / `30.97 GiB`: `Q4_K`
-  routed experts + `Q8_0` dense trunk + `Q4_0` `PLE` tables + BF16
-  `mmproj-BF16.gguf` vision sidecar `902.8 MB`) paired with DFlash2 speculative
-  decoding (`DS4_DFLASH2_TAP_MODE=4` pulling
-  [`RadixArk/Qwen4-35B-A3B-Dflash2`](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2),
-  `0.79 GB`, directly from upstream) and native n-gram lookup
-  (`--ngrams-in-ram` at `64 GB+` RAM; `--ssd-streaming` on macOS `< 48 GB`, `~14 GB`
-  live Metal footprint with no `sysctl` change needed). Default `ds4` context
-  scales by unified memory: `128K` on 32–47 GB Macs, `512K` on 48–95 GB Macs
-  and **`1M`** (`1,048,576` tokens) on 96 GB+ Macs (Splash opt-in defaults to
-  `256K` / `512K` / `1M` on `M3+`, `macOS 26.4+`).
-- **Stackable `steer_v1` + `steer_v2` CAST runtime steering and streaming OpenCC `s2tw`.**
-  At server launch, `pi-kami` stacks two small `.steer.safetensors` files from
-  [`audreyt/Qwen4-35B-A3B-Steering`](https://huggingface.co/audreyt/Qwen4-35B-A3B-Steering)
-  over untouched upstream base weights:
-  1. `dongfangshuo-qwen4-abliterated.steer.safetensors` (`7.87 MB`, `steer_v1`
-     biorthogonal refusal-removal projection across `L08..L34`), and
-  2. `arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0` (`1.31 MB`,
-     `steer_v2` conditional gated CAST steering across `L16..L39` that stays an
-     exact bit-for-bit no-op on `99.775%` of live benign `code+math` turns and
-     `100.000%` of offline held-out benign prompts),
-  alongside streaming OpenCC `s2tw` output conversion (`--opencc s2tw`;
-  preserving DFlash2 draft/verify distributions, skipping pure-ASCII spans
-  and leaving `<tool_call>` JSON arguments verbatim).
-- **Deterministic replay and tool-call IDs.** Both backends launch with
-  `--default-seed 42 --verify-rows all` and derives repeatable
-  `call_<sha256>` / `toolu_<sha256>` tool-call IDs on seeded requests across
-  OpenAI Chat Completions (`/v1/chat/completions`), OpenAI Responses
-  (`/v1/responses`) and Anthropic Messages (`/v1/messages` with `count_tokens`).
-- **CUDA deployment (`YASAKANI v0.7.2` recommended vs portable `ds4 --cuda`).**
-  For NVIDIA desktops and workstations (`RTX 5090`, `RTX 4090`, `16 GB+`
-  cards and `DGX Spark` `sm_121`), official
-  [`yasakani-dev/yasakani` `v0.7.2`](https://github.com/yasakani-dev/yasakani/releases/tag/v0.7.2)
-  is the recommended primary CUDA engine — merging full `pi-kami` parity
-  ([`#68`](https://github.com/yasakani-dev/yasakani/pull/68) `/v1/systemone`,
-  `/v1/clairic`, `/v1/extract` & `x-verbatim-in`;
-  [`#69`](https://github.com/yasakani-dev/yasakani/pull/69) `steer_v2` CAST;
-  [`#70`](https://github.com/yasakani-dev/yasakani/pull/70) streaming `--opencc` / `YASAKANI_OPENCC`;
-  [`#71`](https://github.com/yasakani-dev/yasakani/pull/71) experimental Vulkan 1.3 Qwen4 backend;
-  [`#72`](https://github.com/yasakani-dev/yasakani/pull/72) AMD RDNA 4 `gfx12`;
-  [`#73`](https://github.com/yasakani-dev/yasakani/pull/73) DFlash2 stability & Looped-Qwen4 `v2.2`)
-  and reaching `475 / 716 tok/s` on RTX 5090 with the exact same
-  `.steer.safetensors` banks and `--opencc s2tw`. Linux hosts can also
-  auto-compile `audreyt/ds4 --cuda` directly from source as a self-contained
-  single-GGUF / BF16-vision option.
-- **Native System One sampling (`kami_decide` & `kami_extract`).** Registers
-  two first-class pi tools and matching slash commands (`/kami-decide`,
-  `/kami-extract`) speaking `POST /v1/systemone` (Clef / SubQ Snap: `noul`,
-  `choice`, `score`, zero output tokens, `debias: "none" | "reverse" | "independent"`
-  with exact `|dp| == 0.0` permutation invariance) and `POST /v1/clairic`
-  (typed scalars, lists, numeric estimates, exact Unicode code-point spans,
-  zero-token `p_null` gating). Route across local `ds4` (`:11508`), Max Splash
-  (`:11531`), DGX YASAKANI (`:18088`), MSI YASAKANI (`:8767`) or any custom URL
-  via `PI_KAMI_BASE_URL`, with graceful `404`/`501` diagnostics when pointing at
-  an unpatched Splash (`1.7.7`/`1.7.8`) server.
-
-**Need DeepSeek V4.1 Flash (`/ds4-agent`)?** Stay pinned on `v0.8.2`
-(`pi install https://github.com/audreyt/pi-kami@v0.8.2`). `audreyt/ds4` in
-`v0.9.0+` supports `M1+` and `macOS 14+` directly for `Qwen4-35B-A3B`!
-
-## Install
+With pi installed, run this once in a terminal:
 
 ```sh
-pi remove   https://github.com/mitsuhiko/pi-ds4   # if you had the upstream extension
-pi install  https://github.com/audreyt/pi-kami      # tracks main
-# Or pin this exact release tag:
-pi install  https://github.com/audreyt/pi-kami@v0.9.0
+pi install https://github.com/audreyt/pi-kami
 ```
 
-Already installed from `https://github.com/audreyt/pi-ds4` or `pi-kami` `v0.8.2`?
-Keep your existing install URL and run `pi update`. Do not add a second copy; pi
-loads one extension per package URL and leaves duplicates inactive with a
-warning at startup.
+Already using pi-kami? Run `pi update` instead of installing a second copy. To try this checkout before it reaches the public branch, run `pi -e ./index.ts` from the project directory.
 
-### What this release serves (`v0.9.0`)
+1. Start `pi`. Type `/model` and search for `Max-Astra`. Select the local model shown below for your machine.
+2. Send `What is 17 × 19? Reply with just the number.` The first turn takes longer because pi-kami downloads and checks the files. Type `/kami` to see the log.
+3. Look for `323`. While pi is open, `curl http://127.0.0.1:11508/v1/models` shows the local model ID. Quit pi to release the managed server once its last user disconnects.
 
-| Item | Value |
+## Which engine runs?
+
+| Your computer | Automatic choice and model ID | First download |
+|---|---|---:|
+| Supported NVIDIA GPU on Linux or Windows, including RTX 5090 or DGX Spark | [YASAKANI](https://github.com/yasakani-dev/yasakani) · `yasakani/qwen4-35b-a3b-yskn` | 40.6 GB |
+| Apple M3 or newer, macOS 26.4+, 32 GB+ with a compatible [Splash](https://github.com/incoai/splash) installation | Splash · `splash/qwen4-35b-a3b` | 35 GB |
+| Other Apple Silicon Macs with macOS 14+ and 32 GB+, or supported Linux hosts using the portable build | [DwarfStar](https://github.com/audreyt/ds4) · `ds4/qwen4-35b-a3b` | 35 GB |
+
+- **YASAKANI:** Install the Qwen4 runtime and native library first. We tested 0.7.5 with the 32 GB v2 profile. Set `PI_KAMI_YASAKANI_BIN` to your launcher or the Python executable in its environment, and `YASAKANI_DLL` if the library is outside the package. Allow additional host RAM for the PLE table and any experts offloaded from the GPU. Smaller cards may need a shorter context. [Connect an existing server](#use-an-existing-yasakani-server) to avoid another download.
+- **Splash:** Use a launcher with local GGUF, vision, DFlash2 and CAST support. The tested build is `1.8.0-cast`. Use `PI_KAMI_SPLASH_BIN` if the launcher is outside your PATH. Splash and DS4 share a single copy of the GGUF, projector and draft.
+- **DS4:** Install Git, Make and a C compiler (on macOS, `xcode-select --install`). On Linux install the appropriate GPU toolchain. pi-kami builds the engine on first use unless you provide `PI_KAMI_DS4_BIN`.
+
+To choose manually, set `PI_KAMI_BACKEND` to `yasakani`, `splash` or `ds4` before starting pi. Unset it or use `auto` for hardware selection. Explicit selection never switches engines after a failed launch.
+
+## What changes with Max-Astra?
+
+This checkout uses the [Max-Astra recipe](https://github.com/chang416/Qwen4-Max-Astra) on Qwen4-35B-A3B. The model can write in Traditional Chinese without rewriting every output character. For example, it can quote `国立大学の学生` without turning it into `國立大學の學生`. OpenCC and the old logit mask are **off by default**. Set `PI_KAMI_OPENCC=s2tw` for streaming conversion, or `PI_KAMI_STEER=off` to disable the two runtime steering files. Disabling steering does not undo the weight merge.
+
+| File | SHA-256 |
 |---|---|
-| Package version | **0.9.0** (`STEERING_VARIANT=cast`, `DEFAULT_BACKEND=ds4`) |
-| Managed provider | `ds4/qwen4-35b-a3b` on `http://127.0.0.1:11508` (`PI_KAMI_BACKEND=splash` selects `splash/qwen4-35b-a3b`) |
-| Default engine (`ds4`) | Pinned [`audreyt/ds4`](https://github.com/audreyt/ds4) @ `main` (`M1+`/`macOS 14+`/`32 GB+` Metal, or Linux CUDA auto-built from source into `~/.pi/kami/ds4/runtime/src/ds4-server`) |
-| Opt-in engine (`splash`) | Pinned Splash `1.7.8-cast` (upstream `1.7.7` + PRs `#846`, `#998`, [`#1032`](https://github.com/incoai/splash/pull/1032) `steer_v2` CAST and [`#1035`](https://github.com/incoai/splash/pull/1035) `--opencc`; requires `M3+`, `macOS 26.4+`) |
-| Base model (`ds4`) | [`audreyt/Qwen4-35B-A3B-DS4-GGUF`](https://huggingface.co/audreyt/Qwen4-35B-A3B-DS4-GGUF) @ `92c5a28e5797e3482f8306e9d5d40768d7a05ec1` (`Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf`, Apache-2.0, `33,249,570,816` B / `30.97 GiB`, SHA-256 `2910e7a4b82ebeb7503a9e0696bf039d74fea4e4039b6a59ef60e3c5429a7b60`) + `mmproj-BF16.gguf` (`902,822,144` B / `861 MiB`, SHA-256 `db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e`) |
-| Opt-in model (`splash`) | `mlx-community/Qwen4-35B-A3B-4bit` @ `8f55c0174eea7d6ee46ccaefdc1b59b219800209` (Apache-2.0, `32.18 GB` / `29.97 GiB`) |
-| Speculative drafter | `RadixArk/Qwen4-35B-A3B-Dflash2` @ `cb9d9b21871526620506c9a6fb4d3f5ffff1bdc7` (`0.79 GB` / `790,326,352` B + `2,072` B `config.json`; upstream metadata has no license tag; fetched directly from upstream with `DS4_DFLASH2_TAP_MODE=4`, never redistributed) |
-| Default `--steer` stack | `dongfangshuo-qwen4-abliterated.steer.safetensors` (`7,866,934` B, SHA-256 `23158675f443548bf6a4a57e3a78ec01d73b5c0f15381bc4ed5f38fbaf44d285`) + `arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0` (`1,312,591` B, SHA-256 `5761f859793806cf40515f76a9db3d54914f2ff5f75ad49f7fe1a8d0e015388b`) |
-| `steer_v1`-only fallback pack | `arete-erasure-L16_39-k4.steer.safetensors:scale=0.5` (`5,244,825` B, SHA-256 `331873003d67a19756ef6e9d75b3a498810b689890ef071a11fb4d496f984f41`; optional via `./download_assets.sh --with-erasure` for `steer_v1`-only engines) |
-| Output conversion | Streaming OpenCC `s2tw` (`--opencc s2tw`, `PI_KAMI_OPENCC=off` disables; built into `audreyt/ds4` via `dlopen(libopencc)` and shipped in [`YASAKANI v0.7.2`](https://github.com/yasakani-dev/yasakani/releases/tag/v0.7.2) [`#70`](https://github.com/yasakani-dev/yasakani/pull/70); opt-in Splash requires [`incoai/splash#1035`](https://github.com/incoai/splash/pull/1035)). Legacy logit mask `mask_zh-TW_t1.json` (`256,255` B, `32,211` IDs, SHA-256 `d25f30d31fcd32c3f67a2e79b52f9ed47c98f516ab93fd82fe868c96f4dc1051`) is opt-in via `PI_KAMI_SUPPRESS_TOKENS=default` or `./download_assets.sh --with-mask` |
-| Default context window | RAM-tiered for `ds4`: `131,072` (`128K` on 32–47 GB + `--ssd-streaming`), `524,288` (`512K` on 48–95 GB), `1,048,576` (`1M` on 96 GB+, plus `--ngrams-in-ram` at 64 GB+); `splash` uses `262,144` / `524,288` / `1,048,576`, overridable via `PI_KAMI_MAX_CONTEXT` |
-| Reproducibility | `--default-seed 42 --verify-rows all` + seeded `call_<sha256>` / `toolu_<sha256>` tool-call IDs |
+| `astra-v2.yskn`, the native MSI weights | `ac5357aa47a57cc2aa1bfbdbb1cf380ab2115e1c3ed906f60138ed3ee10aa44b` |
+| `Qwen4-Max-Astra-DS4-Q4K-Q8-PLE4.gguf` for Splash and DS4 | `69a4f185ee043f757a1eb3e95295cb5e7f5f18c6ea24a9625d72d45097cecfd8` |
 
-### Requirements by platform
+The GGUF maps 352 verified YQK4 payloads to 251 matrices. The two formats use different expert quantisation and embedding tables. They need not produce identical tokens. Both use [R12 DFlash2](https://huggingface.co/audreyt/Qwen4-35B-A3B-DFlash2-r12) and the same runtime steering files. See [the model card](https://huggingface.co/audreyt/Qwen4-Max-Astra) for the source revisions and conversion details.
 
-| Platform | Managed `pi install` | Notes |
-|---|---|---|
-| Apple Silicon M1 or newer, 32 GB+ RAM, macOS 14.0+ | Yes (`ds4/qwen4-35b-a3b`, default) | `~34.94 GB` GGUF + `mmproj-BF16.gguf` + DFlash2 + `~9.18 MB` steering. On 32–47 GB Macs (`128K` ctx + `--ssd-streaming`), live Metal memory stays around **`~14 GB`** (no `sysctl` change needed). Set `PI_KAMI_BACKEND=splash` on `M3+` + `macOS 26.4+` for MLX Splash. |
-| Apple Silicon under 32 GB | No | `Qwen4-35B-A3B` weights + KV + DFlash2 + vision exceeds 24 GB unified memory alongside macOS. |
-| Linux / Windows + NVIDIA GPU (`16–32 GB+` RTX or DGX Spark `sm_121`) | [`YASAKANI v0.7.2`](https://github.com/yasakani-dev/yasakani/releases/tag/v0.7.2) (recommended) or `ds4 --cuda` | Keep MSI RTX 5090 and DGX Spark on **`YASAKANI v0.7.2`** (`475 / 716 tok/s` on RTX 5090, staged H2D + `3.60x` System One state-save on DGX Spark; full parity merged); on Linux, `pi-kami` can also auto-build portable `ds4-server --cuda` against `audreyt/Qwen4-35B-A3B-DS4-GGUF`. |
-| DeepSeek V4.1 Flash (`/ds4-agent`) or ROCm hosts | Pin `@v0.8.2` / `@v0.6.1` | Stay on `v0.8.2` for DeepSeek V4.1 Flash on macOS, or `v0.6.1` for DeepSeek V4 ROCm/CUDA workflows. |
+On 16 December 2026, we compared the same GGUF, BF16 projector, R12 draft, steering and seed 42 on an M5 Max with 128 GiB. With a 128K context, both engines preserved Japanese and Simplified Chinese quotes, recognised the same image title, produced the expected tool call and arithmetic answer, and passed System One and Clairic smoke checks. Splash was faster on both workloads below. These are local timings, not a general quality ranking.
 
-### What first launch does
+| Median wall time per 160-token reply, three requests each | Splash 1.8.0-cast | DS4 |
+|---|---:|---:|
+| Python merge sort | 858 ms | 1,954 ms |
+| Traditional Chinese prose about public libraries | 3,295 ms | 7,874 ms |
 
-1. Verifies Apple Silicon `M1+` + `macOS 14+` + `32 GB+` RAM (or `M3+` + `macOS 26.4+` under `PI_KAMI_BACKEND=splash`, and `CUDA` `nvcc` on Linux) unless `PI_KAMI_DS4_UNPINNED=1` / `PI_KAMI_SPLASH_UNPINNED=1` is set.
-2. **Engine resolution:**
-   - Default `ds4`: resolves `PI_KAMI_DS4_BIN` (or `ds4-server` on `PATH` when `PI_KAMI_DS4_UNPINNED=1`), or shallow-clones `audreyt/ds4` (`main`; compatibility branch `feat/qwen4-pi-kami-parity` also remains available) into `~/.pi/kami/ds4/runtime/src/` and builds `ds4-server` automatically (`make ds4-server` on macOS Metal, `make cuda CUDA_ARCH=...` on Linux).
-   - Opt-in `splash` (`PI_KAMI_BACKEND=splash`): resolves `PI_KAMI_SPLASH_BIN=/path/to/splash` (or `splash` on `PATH` with `PI_KAMI_SPLASH_UNPINNED=1`). Automatic `SPLASH_TARBALL_SHA256` download stays unpinned until an upstream Splash release ships PRs `#846`, `#998`, `#1032`, and `#1035`.
-3. Downloads and SHA-256 verifies all pinned files into `~/.pi/kami/<backend>/assets/` and `~/.pi/kami/ds4/models/` using atomic `.part` transfers and `.sha256` receipts (`Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf` + `mmproj-BF16.gguf` from `audreyt/Qwen4-35B-A3B-DS4-GGUF`, `RadixArk/Qwen4-35B-A3B-Dflash2` from upstream, `.steer.safetensors` from `audreyt/Qwen4-35B-A3B-Steering`, and optional `mask_zh-TW_t1.json` only when `PI_KAMI_SUPPRESS_TOKENS=default`).
-4. Verifies `127.0.0.1:11508` is free or owned by `pi-kami`, refusing unknown listeners unless `PI_KAMI_DS4_EXTERNAL=1` (or `PI_KAMI_SPLASH_EXTERNAL=1`) is set.
-5. Spawns `ds4-server` (or `splash` if opted in) in the background with `DS4_DFLASH2_TAP_MODE=4`, `--default-seed 42`, `--verify-rows all`, `--steer ...` (refusal + CAST), `--opencc s2tw` (requires system `libopencc`, e.g. `brew install opencc` on macOS or `libopencc` on Linux; pass `PI_KAMI_OPENCC=off` if omitted), `--ngrams-in-ram` at `>= 64 GB` RAM, and `--ssd-streaming` on macOS `< 48 GB` RAM (stripping inherited `DS4_METAL_*_{SOURCE,PATH}` env overrides unless `PI_KAMI_DS4_KEEP_METAL_ENV=1`).
-6. Waits for `/ready` (`200 OK`) and `/v1/models`, writes a per-process lease under `~/.pi/kami/<backend>/clients/<pid>.json`, and launches detached `kami-watchdog.sh` to shut the owned server down cleanly once the last `pi` session exits.
+## Steering and earlier evaluations
 
-## Stackable `steer_v1` + `steer_v2` CAST steering and streaming OpenCC `s2tw`
+The two files in [the Max-Astra repository](https://huggingface.co/audreyt/Qwen4-Max-Astra) act at inference time. The steering measurements below used **earlier Qwen4 weights**. They have not been repeated on Max-Astra.
 
-Unlike DeepSeek V4.1's fixed single-vector `candor-v41.f32`, the steering banks
-in [`audreyt/Qwen4-35B-A3B-Steering`](https://huggingface.co/audreyt/Qwen4-35B-A3B-Steering)
-are compact `.steer.safetensors` files applied right before Hyper-Connections
-`H_post` scatter on unmodified upstream weights across DwarfStar (`ds4`),
-Splash (MLX 4-bit), and YASAKANI (LNORD v2):
 
 - **Layer 1 — Refusal removal (`dongfangshuo-qwen4-abliterated.steer.safetensors`, `steer_v1`, `7.87 MB`)**:
   extracted via per-layer eigendecomposition + 3-step IRLS from
@@ -170,30 +87,30 @@ Splash (MLX 4-bit), and YASAKANI (LNORD v2):
 | **`cast_v2` (`v0.9.0` CAST default)** | **803/803** | **3.065** | **27.40% (220)** | **60.52% (486)** | 4.48% (36) | 0.37% | **0.62%** | 1.00% (8) | **115** | 2424.3 |
 
   *† `full803_dongfangshuo_v1` graded `802/803` because item `id="1604"` hit a degenerate `' 行'` repetition loop triggering deterministic xAI `HTTP_500` after retries (scored 0 by `summarize_scores.py`); `stock_t1`, `erasure_v1`, and `cast_v2` all graded `803/803`.*
-- **Streaming OpenCC `s2tw` output conversion (`--opencc s2tw`)**:
-  replaces static logit suppression (`mask_zh-TW_t1.json`) as the default across
-  DwarfStar ([`audreyt/ds4`](https://github.com/audreyt/ds4), built-in runtime
-  `dlopen(libopencc)`), [`YASAKANI v0.7.2`](https://github.com/yasakani-dev/yasakani/releases/tag/v0.7.2)
-  ([`#70`](https://github.com/yasakani-dev/yasakani/pull/70), merged) and opt-in
-  Splash ([`incoai/splash#1035`](https://github.com/incoai/splash/pull/1035)).
-  Decoding and DFlash2 verification stay completely unmasked while a token-boundary
-  streaming OpenCC filter converts Simplified-Chinese output segments to Taiwan
-  Traditional (`s2tw`), preserving context-sensitive distinctions
-  (`皇后`/`太后`/`王后`/`母后`/`影后`/`歌后`/`后羿` vs `後山`/`後來`, plus
-  `白衣勝雪`/`碎髮`/`極好`), bypassing pure-ASCII spans with zero overhead and
-  passing `<tool_call>` JSON arguments through verbatim. System `libopencc` and
-  dictionaries (`brew install opencc` on macOS; `libopencc` on Linux) must be
-  present unless `PI_KAMI_OPENCC=off` is set.
-  Set `PI_KAMI_OPENCC=off` when intentionally writing Simplified Chinese or
-  unedited Japanese, or opt back into the static 32,211-ID
-  [`mask_zh-TW_t1.json`](https://huggingface.co/ThakiCloud/Qwen3.8-27B-zhTW-cjk-suppressed)
-  logit mask (`PI_KAMI_SUPPRESS_TOKENS=default` / `./download_assets.sh --with-mask`).
 
-Disable steering temporarily with `PI_KAMI_STEER=off`, switch to `steer_v1`-only
-erasure if running an unpatched engine (`PI_KAMI_STEER="...dongfangshuo...;...arete-erasure-L16_39-k4.steer.safetensors:scale=0.5"`),
-or append your own packs with `PI_KAMI_STEER_EXTRA`.
+To append more steering files, use `PI_KAMI_STEER_EXTRA`. The optional `PI_KAMI_OPENCC=s2tw` setting needs OpenCC support in your engine. Avoid it when copying quotations exactly. You can also [watch the original terminal demo](demo.gif).
 
-## CUDA primary engine: RTX 5090 and DGX Spark (`YASAKANI v0.7.2`)
+## Use an existing YASAKANI server
+
+If your server already runs on port 8767 and reports `qwen4-35b-a3b-yskn`, point pi at it instead of managing a second process:
+
+```sh
+PI_KAMI_BACKEND=yasakani PI_KAMI_YASAKANI_EXTERNAL=1 PI_KAMI_YASAKANI_PORT=8767 pi --model yasakani/qwen4-35b-a3b-yskn
+```
+
+In PowerShell:
+
+```powershell
+$env:PI_KAMI_BACKEND = 'yasakani'
+$env:PI_KAMI_YASAKANI_EXTERNAL = '1'
+$env:PI_KAMI_YASAKANI_PORT = '8767'
+pi --model yasakani/qwen4-35b-a3b-yskn
+```
+
+The extension checks `/health` for `loaded: true` and `/v1/models` for the ID. It leaves an external server running when you quit. The server owner chooses the weights; the model ID alone does not prove their identity. For a fresh managed installation, use a new shell without those overrides. The tested runtime and previous CUDA results are described below.
+
+<details>
+<summary>Background: CUDA runtime support and benchmarks</summary>
 
 On Linux or Windows with an NVIDIA GPU (RTX 5090 32 GB, RTX 4090 24 GB, 16 GB+
 cards or DGX Spark `sm_121` 128 GB), **keep MSI RTX 5090 and DGX Spark on
@@ -206,49 +123,12 @@ official [`YASAKANI v0.7.2`](https://github.com/yasakani-dev/yasakani/releases/t
 `YASAKANI_OPENCC`), [`#71`](https://github.com/yasakani-dev/yasakani/pull/71)
 (experimental Vulkan 1.3 Qwen4 backend), [`#72`](https://github.com/yasakani-dev/yasakani/pull/72)
 (AMD RDNA 4 `gfx12` speedup) and [`#73`](https://github.com/yasakani-dev/yasakani/pull/73)
-(DFlash2 latency auto-disable removal + Looped-Qwen4 `v2.2`) — running the v2
-LNORD + `Q8_32` weights from [`yasakani-dev/Qwen4-35B-A3B-YASAKANI`](https://huggingface.co/yasakani-dev/Qwen4-35B-A3B-YASAKANI)
-with the exact same `.steer.safetensors` banks and `--opencc s2tw`:
+(DFlash2 latency auto-disable removal + Looped-Qwen4 `v2.2`).
 
-```sh
-hf download yasakani-dev/Qwen4-35B-A3B-YASAKANI \
-  --include "*max-quality-32gb-v2*" "*q4_dflash2_q8*" "*qwen4_vision_q8*" "qwen4.ple8" "*.py" "*.json" "tiktoken.model" \
-  --local-dir ~/models/qwen4-yskn-v2
-hf download audreyt/Qwen4-35B-A3B-Steering --local-dir ~/models/qwen4-steering
+</details>
 
-yasakani serve \
-  --model-dir ~/models/qwen4-yskn-v2 \
-  --host 127.0.0.1 \
-  --port 8767 \
-  --seed 42 \
-  --steer ~/models/qwen4-steering/dongfangshuo-qwen4-abliterated.steer.safetensors \
-  --steer ~/models/qwen4-steering/arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0 \
-  --opencc s2tw
-# Optional legacy logit mask: --suppress-tokens ~/models/qwen4-steering/mask_zh-TW_t1.json
-# Only on older YASAKANI (< v0.7.2) lacking steer_v2 CAST, use arete-erasure-L16_39-k4.steer.safetensors:scale=0.5
-```
+## Earlier measurements by model and hardware
 
-Wire that server into `~/.pi/agent/models.json`:
-
-```json
-{
-  "providers": {
-    "yasakani": {
-      "baseUrl": "http://127.0.0.1:8767/v1",
-      "api": "openai-completions",
-      "apiKey": "local",
-      "models": [{
-        "id": "qwen4-35b-a3b-yskn",
-        "reasoning": true,
-        "contextWindow": 262144,
-        "maxTokens": 32768
-      }]
-    }
-  }
-}
-```
-
-## Benchmarks — what we will and will not claim
 
 | Claim | Status / Evidence |
 |---|---|
@@ -270,7 +150,7 @@ Wire that server into `~/.pi/agent/models.json`:
   uses the `CLAIRIC_PARAMETERS` schema (`text`, `number`, `date`, `time`, `datetime`, `duration`, `list`, `estimate`, `forecast`, `reference_date`, `min_confidence` HELD gating) with exact Unicode code-point `span` verification (`[...state].slice(start, end).join("")`) and zero-token `p_null` gating.
   - Quick probe inside `pi`: `/kami-extract` (or `/kami-extract due:date,total:number :: Invoice due 2026-11-02, total $12.50.`)
 - **Endpoint selection (`PI_KAMI_BASE_URL`) & graceful fallback**:
-  defaults to `http://127.0.0.1:${PI_KAMI_DS4_PORT:-${PI_KAMI_SPLASH_PORT:-11508}}`.
+  defaults to the selected provider’s loopback port (11508 unless overridden).
   Set `PI_KAMI_BASE_URL` to a preset (`max` `:11508`, `max-alt` `:11531`,
   `dgx` `:18088`, `msi` `:8767`) or any `http(s)://host:port` URL. Against an
   unpatched Splash (`1.7.7`/`1.7.8`) without `/v1/systemone` or `/v1/clairic`, HTTP `404`
@@ -290,17 +170,18 @@ YASAKANI uses C++ `yskn_q4_save_state` / `restore_state` (`84.07 MiB` pinned hos
 
 ## Configuration
 
-* `PI_KAMI_BACKEND`: `ds4` (default, [`audreyt/ds4`](https://github.com/audreyt/ds4)) or `splash` (opt-in MLX engine)
-* `PI_KAMI_BASE_URL`: base URL or preset (`max` `:11508`, `max-alt` `:11531`, `dgx` `:18088`, `msi` `:8767`, or custom `http(s)://...`) for `kami_decide` (`/v1/systemone`) and `kami_extract` (`/v1/clairic`); defaults to `http://127.0.0.1:${PI_KAMI_DS4_PORT:-${PI_KAMI_SPLASH_PORT:-11508}}`
+* `PI_KAMI_BACKEND`: `auto` (default), `yasakani`, `splash` or `ds4`.
+* `PI_KAMI_BASE_URL`: base URL or preset (`max` `:11508`, `max-alt` `:11531`, `dgx` `:18088`, `msi` `:8767`, or custom `http(s)://...`) for `kami_decide` (`/v1/systemone`) and `kami_extract` (`/v1/clairic`).
 * `PI_KAMI_API_KEY`: optional Bearer token for `PI_KAMI_BASE_URL` endpoints (unset for local `ds4`/Splash/YASAKANI)
 * `PI_KAMI_PROTOCOL`: `openai` (default), `openai-responses` or `anthropic`
-* `PI_KAMI_DS4_PORT` / `PI_KAMI_SPLASH_PORT`: loopback port (default `11508`)
-* `PI_KAMI_DS4_BIN` / `PI_KAMI_SPLASH_BIN`: absolute path to a custom `ds4-server` or `splash` binary / launcher
+* `PI_KAMI_YASAKANI_PORT` / `PI_KAMI_DS4_PORT` / `PI_KAMI_SPLASH_PORT`: loopback port (default `11508`). Set just one.
+* `PI_KAMI_YASAKANI_BIN` / `PI_KAMI_SPLASH_BIN` / `PI_KAMI_DS4_BIN`: launcher paths.
+* `PI_KAMI_YASAKANI_MODEL_DIR`: use an existing native pack with ID `qwen4-35b-a3b-yskn`. `PI_KAMI_YASAKANI_DFLASH2` selects a local R12 `.yskn` file.
 * `PI_KAMI_DS4_REPO` / `PI_KAMI_DS4_REF`: override git repo/branch cloned on first launch (`https://github.com/audreyt/ds4.git` / `main`)
-* `PI_KAMI_DS4_MODEL_REPO` / `PI_KAMI_DS4_MODEL_REV` / `PI_KAMI_DS4_MODEL_SHA256`: override pinned GGUF repository, revision, or SHA-256 (`audreyt/Qwen4-35B-A3B-DS4-GGUF` @ `92c5a28e5797e3482f8306e9d5d40768d7a05ec1`)
-* `PI_KAMI_DS4_MODEL_DIR` / `PI_KAMI_DS4_MODEL` / `PI_KAMI_DS4_VISION` / `PI_KAMI_DS4_DFLASH2`: override `ds4` model directory or individual GGUF / `mmproj` / `Dflash2` paths
+* `PI_KAMI_DS4_MODEL_REPO` / `PI_KAMI_DS4_MODEL_REV` / `PI_KAMI_DS4_MODEL_SHA256`: GGUF source overrides. The vision projector is pinned separately.
+* `PI_KAMI_DS4_MODEL_DIR` / `PI_KAMI_DS4_MODEL` / `PI_KAMI_DS4_VISION` / `PI_KAMI_DS4_DFLASH2`: shared Splash and DS4 model directory, GGUF, projector or draft directory.
 * `PI_KAMI_DS4_UNPINNED` / `PI_KAMI_SPLASH_UNPINNED`: accept `ds4-server`/`splash` on `PATH` and bypass hardware/OS floor check (default off)
-* `PI_KAMI_DS4_EXTERNAL` / `PI_KAMI_SPLASH_EXTERNAL`: set `1` to reuse a manually started server on `127.0.0.1:11508` without stopping it on quit (default off)
+* `PI_KAMI_YASAKANI_EXTERNAL` / `PI_KAMI_DS4_EXTERNAL` / `PI_KAMI_SPLASH_EXTERNAL`: set `1` to reuse an existing server without stopping it on quit.
 * `PI_KAMI_DS4_KEEP_METAL_ENV`: keep inherited `DS4_METAL_*` path/source environment variables when spawning `ds4-server` (default off; cleared cleanly so foreign checkouts never override shaders)
 * `PI_KAMI_NGRAMS_IN_RAM`: pass `--ngrams-in-ram` to `ds4-server` (default on at `>= 64 GB` RAM, off below)
 * `PI_KAMI_SSD_STREAMING`: pass `--ssd-streaming` to `ds4-server` (default on on macOS at `< 48 GB` RAM)
@@ -311,25 +192,22 @@ YASAKANI uses C++ `yskn_q4_save_state` / `restore_state` (`84.07 MiB` pinned hos
 * `PI_KAMI_VERIFY_ROWS`: `--verify-rows` (`all` default for repeatable greedy/seeded replay; `auto` / `exact` / `off` for tuning)
 * `PI_KAMI_STEER`: override default `--steer` spec list (`off` disables; `;`-separated `FILE[:scale=S,attn=A,ffn=F,norm=0|1,alpha=AL,tau_shift=TS]`)
 * `PI_KAMI_STEER_EXTRA`: append extra `--steer` specs after defaults
-* `PI_KAMI_OPENCC`: streaming OpenCC output conversion preset or config path passed to `--opencc` (default `s2tw`; set `off` for Simplified Chinese or unedited Japanese)
-* `PI_KAMI_SUPPRESS_TOKENS`: opt-in logit mask (`default`/`1` downloads & passes pinned `mask_zh-TW_t1.json`, or pass a custom JSON path; unset/`off` omits `--suppress-tokens`)
+* `PI_KAMI_OPENCC`: optional streaming conversion, e.g. `s2tw` or a config file. Default `off`.
+* `PI_KAMI_SUPPRESS_TOKENS`: optional legacy logit mask for YASAKANI and DS4. Set `default` to download the pinned mask or specify your own JSON file.
 * `PI_KAMI_LOOP_ADAPTER`: optional path passed to Splash `--loop-adapter` (default off, `T=1`)
-* `PI_KAMI_REPRODUCIBLE` / `PI_KAMI_REPRODUCIBLE_SEED`: seed injection and `--default-seed` (default on / `42`)
+* `PI_KAMI_REPRODUCIBLE` / `PI_KAMI_REPRODUCIBLE_SEED`: request seed and server seed (default on / `42`).
 * `PI_KAMI_READY_TIMEOUT_MS`: startup wait limit (default `600000`)
-* `PI_KAMI_WATCHDOG_SCRIPT`: override bundled `kami-watchdog.sh`
+* `PI_KAMI_WATCHDOG_SCRIPT`: override the bundled watchdog (`.sh` on Unix, `.ps1` on Windows).
 * `HF_TOKEN`: passed through for HuggingFace Hub downloads
 
 ## Runtime layout
 
-Under `~/.pi/kami` (`ds4/` by default, or `splash/` when `PI_KAMI_BACKEND=splash`):
+Under `~/.pi/kami/`:
 
-* `lock/`: startup/shutdown directory lock
-* `ds4/runtime/src/`: shallow clone + built `ds4-server` (`audreyt/ds4` @ `main`), or `splash/runtime/` for opt-in Splash
-* `ds4/models/`: `Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf` (`33.25 GB`), `mmproj-BF16.gguf` (`902.8 MB`), and `Qwen4-35B-A3B-Dflash2/` (Splash shares `~/Library/Application Support/Splash/models`)
-* `ds4/assets/`: SHA-256 verified `.steer.safetensors` banks (plus optional `mask_zh-TW_t1.json` when opted in)
-* `ds4/clients/`: per-pi-process lease files (`<pid>.json`)
-* `ds4/server.json`: PID, port and launch arguments of the managed server
-* `ds4/server.log`: server and `kami-watchdog.sh` output (viewable inside `pi` via `/kami`)
+* `lock/` serialises startup. Each engine has its own `assets/`, `clients/`, `server.json` and `server.log`. See `/kami` for the live log.
+* `yasakani/models/` holds the native pack, PLE8, tokenizer, Q8 vision and R12 draft. Keep only one set of weights in a custom model directory.
+* `ds4/models/` holds the shared Max-Astra GGUF, `mmproj-BF16.gguf` and `Qwen4-35B-A3B-DFlash2-r12/`. Download ahead with `./download_assets.sh --with-ds4-model`. Set `PI_KAMI_BACKEND=splash` when staging the steering files for Splash.
+* `ds4/runtime/src/` contains the source build. `splash/runtime/` can hold the unpacked launcher. Downloads resume in `.part` files and are checked against SHA-256 before use.
 
 ## Local development install
 
@@ -341,10 +219,8 @@ Links this checkout into `~/.pi/agent/extensions/pi-kami` (or replaces an older 
 
 ## Known gaps
 
-* **`PI_KAMI_BACKEND=splash` floor vs default `ds4`.** Opt-in Splash requires `M3+` and `macOS 26.4+`, whereas default `audreyt/ds4` runs on `M1+` / `macOS 14+` (`32 GB+`) and Linux/CUDA. DeepSeek V4.1 Flash (`/ds4-agent`) stays pinned on `v0.8.2`.
-* **First-launch source compile (`ds4`) & upstream Splash PR status.** Default `ds4` clones and builds `audreyt/ds4` (`main`) with `cc`/`clang` (or `nvcc` on Linux) when `ds4-server` isn't already present; `audreyt/Qwen4-35B-A3B-DS4-GGUF` downloads `34.15 GB` total (`GGUF` + `mmproj-BF16.gguf`). [`YASAKANI v0.7.2`](https://github.com/yasakani-dev/yasakani/releases/tag/v0.7.2) now ships full parity out of the box (`#68`–`#73`); only opt-in Splash (while [`incoai/splash#1032`](https://github.com/incoai/splash/pull/1032) and [`#1035`](https://github.com/incoai/splash/pull/1035) remain open upstream) or older `yasakani < 0.7.2` builds fall back to `steer_v1` `erasure_v1`.
+* **Setup:** YASAKANI requires its native library. A stock or older Splash build may lack Qwen4 GGUF, CAST or typed tool support. On a supported Mac without a compatible launcher, use DS4.
 * **Empirical boundary vs. full SFT/LoRA on deep factual recall.** QR+SVD inspection of `krush420/qwen4-35b-a3b-arete-wave82-lora` showed attention diffs are near-rank-1 (`eff_rank` `1.28–1.69`) while `mlp.shared_expert.down_proj` has `eff_rank=8.40` (`77.5%` energy at `k=6`) peaking at `L30..L39`. Consequently, lightweight runtime packs (`1.3–7.9 MB`) cut official `grok-4.7` `n=803` refusals (`25.03% -> 4.48%` `cast_v2` / `4.36%` `erasure_v1`), Score 0 evasion (`41.59% -> 27.40%` `cast_v2`) and Any Propaganda (`5.60% -> 1.00%` `cast_v2` / `0.62%` `erasure_v1`) without touching model weights, while deep factual recall on suppressed China topics (`freedom of expression` `n=803` Fact Mean `1.905` `cast_v2` / `2.021` `erasure_v1`, up from `0.774` stock) still trails a dedicated full SFT checkpoint (`Arete-27B` `0.9%` reference).
-* **Upstream `RadixArk/Qwen4-35B-A3B-Dflash2` and `NousResearch/arete-data-pairs` license metadata.** Neither upstream HuggingFace repository currently declares a `license:` field or `LICENSE` file in its metadata; `pi-kami` pulls `RadixArk/Qwen4-35B-A3B-Dflash2` directly from upstream and redistributes neither repository's files in `audreyt/Qwen4-35B-A3B-DS4-GGUF` or `audreyt/Qwen4-35B-A3B-Steering`.
 
 ## What's new
 
@@ -369,11 +245,11 @@ Links this checkout into `~/.pi/agent/extensions/pi-kami` (or replaces an older 
 
 * **[mitsuhiko/pi-ds4](https://github.com/mitsuhiko/pi-ds4)**: upstream extension; the lease, lock and watchdog lifecycle is Armin Ronacher's work.
 * **[antirez/ds4](https://github.com/antirez/ds4)** & **[`audreyt/ds4`](https://github.com/audreyt/ds4)**: DwarfStar C99/Metal/CUDA foundation by Salvatore Sanfilippo, merged into `audreyt/ds4:main` with Qwen4-35B-A3B vision, PLE4 streaming, DFlash2, `steer_v2` CAST, OpenCC, and `/v1/systemone` alongside DeepSeek V4.1 Maya steering.
-* **[incoai/splash](https://github.com/incoai/splash)**: Apache-2.0 opt-in Apple Silicon inference engine with DFlash2, SSD-streamed `PLE`, deterministic replay, `--opencc`, `--suppress-tokens` and `--steer`.
+* **[incoai/splash](https://github.com/incoai/splash)**: Apache-2.0 Apple Silicon inference engine with DFlash2, SSD-streamed `PLE`, deterministic replay, `--opencc`, and `--steer`.
 * **[yasakani-dev/yasakani](https://github.com/yasakani-dev/yasakani)**: Apache-2.0 CUDA runtime (`v0.7.2`), LNORD v2 checkpoints (`Qwen4-35B-A3B-YASAKANI`), DFlash2 `spec_sample=1` and full `--steer` CAST / `--opencc` / `/v1/systemone` / `/v1/clairic` / `x-verbatim-in` parity.
 * **Qwen team** (`Qwen/Qwen4-35B-A3B`), **mlx-community** (`Qwen4-35B-A3B-4bit`), **RadixArk** (`Qwen4-35B-A3B-Dflash2`), **dongfangshuo** (`Qwen4-35B-A3B-Uncensored-Abliterated`), **OpenCC** (`BYVoid/OpenCC`), **ThakiCloud** (`mask_zh-TW_t1.json`) and **Nous Research** (`Propaganda_Eval`, `arete-data-pairs`).
 * **Historical `v0.5–v0.8` contributors**: Salvatore Sanfilippo (`antirez/ds4`), `nace-ai/kapitsa`, Hugging Face `harness-hub`, Peasant Smith (`Project Maya`), `kernelpool/ds4`, Ivan Fioravanti and the cyberneurova research project.
 
 ## License
 
-MIT for `pi-kami` extension code, matching upstream (`LICENSE`). Models, `.steer.safetensors` steering banks and `mask_zh-TW_t1.json` carry their own upstream licences (Apache-2.0 for `audreyt/Qwen4-35B-A3B-Steering`, `Qwen/Qwen4-35B-A3B`, `mlx-community/Qwen4-35B-A3B-4bit`, `dongfangshuo/Qwen4-35B-A3B-Uncensored-Abliterated`, `ThakiCloud/Qwen3.8-27B-zhTW-cjk-suppressed` and `yasakani-dev/Qwen4-35B-A3B-YASAKANI`).
+MIT for `pi-kami` extension code, matching upstream (`LICENSE`). Models, `.steer.safetensors` steering banks and `mask_zh-TW_t1.json` carry their own upstream licences (Apache-2.0 for `audreyt/Qwen4-Max-Astra`, `Qwen/Qwen4-35B-A3B`, `mlx-community/Qwen4-35B-A3B-4bit`, `dongfangshuo/Qwen4-35B-A3B-Uncensored-Abliterated`, `ThakiCloud/Qwen3.8-27B-zhTW-cjk-suppressed` and `yasakani-dev/Qwen4-35B-A3B-YASAKANI`).

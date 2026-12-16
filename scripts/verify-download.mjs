@@ -10,6 +10,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const scriptPath = join(root, "download_assets.sh");
 await access(scriptPath, constants.X_OK);
 const source = await readFile(scriptPath, "utf8");
+const nativeManifest = await readFile(join(root, "yasakani-files.txt"), "utf8");
 
 const refusalBuf = Buffer.from("refusal-steer-payload\n");
 const castBuf = Buffer.from("cast-steer-payload\n");
@@ -46,6 +47,10 @@ async function makeFixture(corruptCast = false) {
 	await mkdir(join(cwd, "bin"));
 	await mkdir(join(cwd, "dest"));
 	await writeFile(join(cwd, "download_assets.sh"), patchedScript, { mode: 0o755 });
+	await writeFile(join(cwd, "yasakani-files.txt"), nativeManifest.replace(
+		/^(\S+) \d+ [0-9a-f]{64} /gm,
+		(_, name) => `${name} ${name.length} ${sha(name)} `,
+	));
 	await writeFile(join(cwd, "refusal.bin"), refusalBuf);
 	await writeFile(join(cwd, "cast.bin"), corruptCast ? Buffer.from("CORRUPT-CAST-PAYLOAD!") : castBuf);
 	await writeFile(join(cwd, "erasure.bin"), erasureBuf);
@@ -73,10 +78,12 @@ case "$url" in
   *arete-cast-only-L16_39.steer.safetensors) cp "$CAST_PAYLOAD" "$dest" ;;
   *arete-erasure-L16_39-k4.steer.safetensors) cp "$ERASURE_PAYLOAD" "$dest" ;;
   *mask_zh-TW_t1.json) cp "$MASK_PAYLOAD" "$dest" ;;
-  *Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf) cp "$DS4_MODEL_PAYLOAD" "$dest" ;;
+  *Qwen4-Max-Astra-DS4-Q4K-Q8-PLE4.gguf) cp "$DS4_MODEL_PAYLOAD" "$dest" ;;
   *mmproj-BF16.gguf) cp "$DS4_VISION_PAYLOAD" "$dest" ;;
-  *Qwen4-35B-A3B-Dflash2/*/config.json) cp "$DS4_DRAFT_CFG_PAYLOAD" "$dest" ;;
-  *Qwen4-35B-A3B-Dflash2/*/model.safetensors) cp "$DS4_DRAFT_WT_PAYLOAD" "$dest" ;;
+  *Qwen4-35B-A3B-DFlash2-r12/*/config.json) cp "$DS4_DRAFT_CFG_PAYLOAD" "$dest" ;;
+  *Qwen4-35B-A3B-DFlash2-r12/*/model.safetensors) cp "$DS4_DRAFT_WT_PAYLOAD" "$dest" ;;
+  *audreyt/Qwen4-Max-Astra/*/astra-v2.yskn|*yasakani-dev/Qwen4-35B-A3B-YASAKANI/*|*audreyt/Qwen4-35B-A3B-DFlash2-r12/*/q4_dflash2_r12_q8.yskn)
+    printf '%s' "\${url##*/}" > "$dest" ;;
   *) echo "unexpected URL: $url" >&2; exit 22 ;;
 esac
 `,
@@ -85,7 +92,7 @@ esac
 	return cwd;
 }
 
-async function runScript(cwd, extraArgs = [], targetArg = join(cwd, "dest")) {
+async function runScript(cwd, extraArgs = [], targetArg = join(cwd, "dest"), backend = "auto") {
 	const cleanEnv = { ...process.env };
 	for (const key of Object.keys(cleanEnv)) {
 		if (/^(?:PI_KAMI_|DS4_)/.test(key)) delete cleanEnv[key];
@@ -94,6 +101,7 @@ async function runScript(cwd, extraArgs = [], targetArg = join(cwd, "dest")) {
 		cwd,
 		env: {
 			...cleanEnv,
+			PI_KAMI_BACKEND: backend,
 			PATH: `${join(cwd, "bin")}:${cleanEnv.PATH ?? ""}`,
 			CURL_CALLS: join(cwd, "calls"),
 			REFUSAL_PAYLOAD: join(cwd, "refusal.bin"),
@@ -175,20 +183,20 @@ try {
 	assert.equal(res.status, 0, res.stderr);
 	assert.deepEqual(await readFile(join(stale, "dest", "mask_zh-TW_t1.json")), maskBuf);
 
-	// 7. --with-ds4-model fetches GGUF + mmproj + upstream DFlash2 into sibling models/
+	// 7. --with-ds4-model fetches GGUF + mmproj + R12 DFlash2 into sibling models/
 	res = await runScript(valid, ["--with-ds4-model"], join(valid, "ds4-dest", "assets"));
 	assert.equal(res.status, 0, res.stderr);
 	assert.deepEqual(
-		await readFile(join(valid, "ds4-dest", "models", "Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf")),
+		await readFile(join(valid, "ds4-dest", "models", "Qwen4-Max-Astra-DS4-Q4K-Q8-PLE4.gguf")),
 		ds4ModelBuf,
 	);
 	assert.deepEqual(await readFile(join(valid, "ds4-dest", "models", "mmproj-BF16.gguf")), ds4VisionBuf);
 	assert.deepEqual(
-		await readFile(join(valid, "ds4-dest", "models", "Qwen4-35B-A3B-Dflash2", "config.json")),
+		await readFile(join(valid, "ds4-dest", "models", "Qwen4-35B-A3B-DFlash2-r12", "config.json")),
 		ds4DraftCfgBuf,
 	);
 	assert.deepEqual(
-		await readFile(join(valid, "ds4-dest", "models", "Qwen4-35B-A3B-Dflash2", "model.safetensors")),
+		await readFile(join(valid, "ds4-dest", "models", "Qwen4-35B-A3B-DFlash2-r12", "model.safetensors")),
 		ds4DraftWtBuf,
 	);
 
@@ -196,13 +204,23 @@ try {
 	res = await runScript(valid, ["--with-ds4-model"], `${join(valid, "ds4-slash", "assets")}/`);
 	assert.equal(res.status, 0, res.stderr);
 	assert.deepEqual(
-		await readFile(join(valid, "ds4-slash", "models", "Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf")),
+		await readFile(join(valid, "ds4-slash", "models", "Qwen4-Max-Astra-DS4-Q4K-Q8-PLE4.gguf")),
 		ds4ModelBuf,
 	);
 	await assert.rejects(stat(join(valid, "ds4-slash", "assets", "models")));
 
+	const nativeDir = join(valid, "native");
+	res = await runScript(valid, ["--with-model"], join(nativeDir, "assets"), "yasakani");
+	assert.equal(res.status, 0, res.stderr);
+	const native = join(nativeDir, "models", "qwen4-35b-a3b-yskn");
+	for (const file of ["astra-v2.yskn", "qwen4.ple8", "qwen4_vision_q8.yskn", "tiktoken.model", "config.json", "tokenizer_config.json"]) {
+		assert.equal(await readFile(join(native, file), "utf8"), file);
+	}
+	assert.equal(await readFile(join(nativeDir, "models", "q4_dflash2_r12_q8.yskn"), "utf8"), "q4_dflash2_r12_q8.yskn");
+	await assert.rejects(stat(join(nativeDir, "models", "Qwen4-Max-Astra-DS4-Q4K-Q8-PLE4.gguf")));
+
 	console.log(
-		"Downloader verified (CAST ds4-primary): SHA-256, cached reuse, --with-erasure, --with-mask, --with-ds4-model, trailing-slash assets path, fail-closed corruption handling",
+		"Downloader verified (Max-Astra YQK4 + GGUF + R12): SHA-256, cached reuse, --with-erasure, --with-mask, native and shared assets paths, fail-closed corruption handling",
 	);
 } finally {
 	await Promise.all([valid, invalid, stale].map((dir) => rm(dir, { recursive: true, force: true })));

@@ -232,7 +232,7 @@ async function seedCachedPinnedAssets(home, backend = "ds4") {
 			JSON.stringify({ size: st.size, mtimeMs: st.mtimeMs, sha256: asset.sha256 }),
 		);
 	}
-	if (backend === "ds4") {
+	if (backend === "ds4" || backend === "splash") {
 		const modelsDir = join(home, ".pi", "kami", "ds4", "models");
 		const draftDir = join(modelsDir, "Qwen4-35B-A3B-Dflash2");
 		await mkdir(draftDir, { recursive: true });
@@ -255,12 +255,16 @@ import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 const args = process.argv.slice(2);
+if (args.includes("--help")) {
+  console.log("serve --model-dir --dflash2 --steer --opencc");
+  process.exit(0);
+}
 writeFileSync(${JSON.stringify(argsLogPath)}, JSON.stringify(args));
 const portIdx = args.indexOf("--port");
 const port = portIdx >= 0 ? Number(args[portIdx + 1]) : 11508;
 
 const server = createServer((req, res) => {
-  if (req.url === "/health" || req.url === "/ready" || req.url === "/status") {
+  if (req.url === "/health" || (!${servedId.endsWith("-yskn")} && (req.url === "/ready" || req.url === "/status"))) {
     res.writeHead(200, { "Content-Type": "application/json", Connection: "close" });
     res.end(JSON.stringify({ status: "ok", ready: true, loaded: true }));
     return;
@@ -304,6 +308,7 @@ async function testPortProtectionAndExternal() {
 		// Without PI_KAMI_DS4_EXTERNAL=1 -> refuses unknown listener and streamSimple fails closed
 		let res = await runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
 			HOME: home,
+			PI_KAMI_BACKEND: "ds4",
 			PI_KAMI_DS4_UNPINNED: "1",
 			PI_KAMI_DS4_PORT: String(port),
 			LIFECYCLE_ACTION: "refuse-unknown",
@@ -316,6 +321,7 @@ async function testPortProtectionAndExternal() {
 		// With PI_KAMI_DS4_EXTERNAL=1 -> connects cleanly and leaves external listener alive on quit
 		res = await runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
 			HOME: home,
+			PI_KAMI_BACKEND: "ds4",
 			PI_KAMI_DS4_UNPINNED: "1",
 			PI_KAMI_DS4_PORT: String(port),
 			PI_KAMI_DS4_EXTERNAL: "1",
@@ -333,7 +339,7 @@ async function testPortProtectionAndExternal() {
 }
 
 async function testManagedLaunchAndShutdown() {
-	// 1. Test default ds4 backend managed launch, CLI args, lease & watchdog shutdown
+	// 1. ds4 fallback
 	{
 		const home = await mkdtemp(join(tmpdir(), "pi-kami-ds4-"));
 		const port = await freePort();
@@ -345,6 +351,7 @@ async function testManagedLaunchAndShutdown() {
 		try {
 			const res = await runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
 				HOME: home,
+				PI_KAMI_BACKEND: "ds4",
 				PI_KAMI_DS4_UNPINNED: "1",
 				PI_KAMI_DS4_BIN: mockBin,
 				PI_KAMI_DS4_MODEL: seeded.modelPath,
@@ -371,7 +378,7 @@ async function testManagedLaunchAndShutdown() {
 			assert.ok(argv.some((a) => a.endsWith("/dongfangshuo-qwen4-abliterated.steer.safetensors")));
 			assert.ok(argv.some((a) => a.endsWith("/arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0")));
 			const openccIdx = argv.indexOf("--opencc");
-			assert.ok(openccIdx >= 0 && argv[openccIdx + 1] === "s2tw");
+			assert.ok(openccIdx >= 0 && argv[openccIdx + 1] === "off");
 			assert.equal(argv.includes("--suppress-tokens"), false);
 
 			const exited = await waitFor(() => !pidAlive(out.state.pid), 6000);
@@ -381,14 +388,14 @@ async function testManagedLaunchAndShutdown() {
 		}
 	}
 
-	// 2. Test opt-in PI_KAMI_BACKEND=splash backward compatibility
+	// 2. Splash must reuse the local GGUF and R12 instead of downloading MLX weights.
 	{
 		const home = await mkdtemp(join(tmpdir(), "pi-kami-splash-"));
 		const port = await freePort();
 		const mockBin = join(home, "mock-splash");
 		const argsLog = join(home, "splash-args.json");
-		await seedCachedPinnedAssets(home, "splash");
-		await writeMockServer(mockBin, argsLog, "mlx-community/Qwen4-35B-A3B-4bit");
+		const seeded = await seedCachedPinnedAssets(home, "splash");
+		await writeMockServer(mockBin, argsLog);
 
 		try {
 			const res = await runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
@@ -396,6 +403,9 @@ async function testManagedLaunchAndShutdown() {
 				PI_KAMI_BACKEND: "splash",
 				PI_KAMI_SPLASH_UNPINNED: "1",
 				PI_KAMI_SPLASH_BIN: mockBin,
+				PI_KAMI_DS4_MODEL: seeded.modelPath,
+				PI_KAMI_DS4_VISION: seeded.visionPath,
+				PI_KAMI_DS4_DFLASH2: seeded.draftDir,
 				PI_KAMI_SPLASH_PORT: String(port),
 				PI_KAMI_MAX_CONTEXT: "256K",
 				LIFECYCLE_ACTION: "managed-roundtrip",
@@ -409,6 +419,9 @@ async function testManagedLaunchAndShutdown() {
 
 			const argv = JSON.parse(await readFile(argsLog, "utf8"));
 			assert.equal(argv[0], "serve");
+			assert.equal(argv[argv.indexOf("--model-dir") + 1], seeded.modelPath);
+			assert.equal(argv[argv.indexOf("--mmproj") + 1], seeded.visionPath);
+			assert.equal(argv[argv.indexOf("--draft-model") + 1], seeded.draftDir);
 			assert.ok(argv.includes("--default-seed") && argv.includes("42"));
 			assert.ok(argv.includes("--verify-rows") && argv.includes("all"));
 			assert.ok(argv.includes("--max-context") && argv.includes("262144"));
@@ -419,11 +432,44 @@ async function testManagedLaunchAndShutdown() {
 			await rm(home, { recursive: true, force: true });
 		}
 	}
+	// YASAKANI exposes /health.loaded and /v1/models but no /ready or /status.
+	{
+		const home = await mkdtemp(join(tmpdir(), "pi-kami-yskn-"));
+		try {
+			const bin = join(home, "yasakani");
+			const argsLog = join(home, "yskn-args.json");
+			const draft = join(home, "r12.yskn");
+			await writeFile(draft, "draft");
+			await seedCachedPinnedAssets(home, "yasakani");
+			await writeMockServer(bin, argsLog, "qwen4-35b-a3b-yskn");
+			const res = await runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
+				HOME: home,
+				PI_KAMI_BACKEND: "yasakani",
+				PI_KAMI_YASAKANI_BIN: bin,
+				PI_KAMI_YASAKANI_MODEL_DIR: home,
+				PI_KAMI_YASAKANI_DFLASH2: draft,
+				PI_KAMI_YASAKANI_PORT: String(await freePort()),
+				PI_KAMI_READY_TIMEOUT_MS: "6000",
+				LIFECYCLE_ACTION: "managed-roundtrip",
+			});
+			assert.equal(res.status, 0, res.stderr);
+			const out = JSON.parse(res.stdout);
+			assert.equal(out.state.managedBy, "pi-kami-yasakani");
+			assert.equal(out.leasesDuring.length, 1);
+			assert.equal(out.leasesAfter.length, 0);
+			const argv = JSON.parse(await readFile(argsLog, "utf8"));
+			assert.equal(argv[argv.indexOf("--model-dir") + 1], home);
+			assert.equal(argv[argv.indexOf("--dflash2") + 1], draft);
+			assert.equal(await waitFor(() => !pidAlive(out.state.pid), 6000), true);
+		} finally {
+			await rm(home, { recursive: true, force: true });
+		}
+	}
 }
 
 await testLocalInstaller();
 await testPortProtectionAndExternal();
 await testManagedLaunchAndShutdown();
 console.log(
-	"Lifecycle verified (ds4-primary + splash opt-in): installer backup/--force, unknown-port refusal + fail-closed streamSimple, external reuse, managed CLI args, leases & watchdog clean shutdown",
+	"Lifecycle verified: installer, unknown-port refusal, external reuse, YASAKANI/Splash/ds4 launch, leases and watchdog shutdown",
 );

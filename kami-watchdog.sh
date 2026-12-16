@@ -4,6 +4,7 @@ set -u
 default_managed_by() {
   case "${1:-}" in
     */splash|*/splash/) printf '%s\n' "pi-kami-splash" ;;
+    */yasakani|*/yasakani/) printf '%s\n' "pi-kami-yasakani" ;;
     *) printf '%s\n' "pi-kami-ds4" ;;
   esac
 }
@@ -19,7 +20,7 @@ managed_by=${PI_KAMI_MANAGED_BY:-$(default_managed_by "$server_dir")}
 client_dir=${PI_KAMI_SERVER_CLIENT_DIR:-${PI_KAMI_SPLASH_CLIENT_DIR:-$server_dir/clients}}
 state_file=${PI_KAMI_SERVER_STATE_FILE:-${PI_KAMI_SPLASH_STATE_FILE:-$server_dir/server.json}}
 log_file=${PI_KAMI_SERVER_LOG_FILE:-${PI_KAMI_SPLASH_LOG_FILE:-$server_dir/server.log}}
-server_port=${PI_KAMI_SERVER_PORT:-${PI_KAMI_DS4_PORT:-${PI_KAMI_SPLASH_PORT:-11508}}}
+server_port=${PI_KAMI_SERVER_PORT:-${PI_KAMI_YASAKANI_PORT:-${PI_KAMI_DS4_PORT:-${PI_KAMI_SPLASH_PORT:-11508}}}}
 base_url=${PI_KAMI_SERVER_BASE_URL:-${PI_KAMI_SPLASH_BASE_URL:-http://127.0.0.1:${server_port}/v1}}
 lease_ttl_s=${PI_KAMI_LEASE_TTL_S:-45}
 poll_s=${PI_KAMI_WATCHDOG_POLL_S:-2}
@@ -35,7 +36,10 @@ pid_alive() {
 }
 
 mtime_sec() {
-  stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0
+  case "$(uname -s)" in
+    Darwin) stat -f %m "$1" 2>/dev/null || echo 0 ;;
+    *) stat -c %Y "$1" 2>/dev/null || echo 0 ;;
+  esac
 }
 
 process_args() {
@@ -53,7 +57,7 @@ json_string_field() {
 }
 
 looks_like_kami_server() {
-  process_args "$1" | grep -Eq '(^|[/[:space:]])ds4-server([[:space:]]|$)|(^|[/[:space:]])(splash|launcher\.py)([[:space:]]|$).*serve([[:space:]]|$)|(^|[/[:space:]])splash([[:space:]]|$)'
+  process_args "$1" | grep -Eq '(^|[/[:space:]])ds4-server([[:space:]]|$)|(^|[/[:space:]])(yasakani|splash|launcher\.py)([[:space:]]|$).*serve([[:space:]]|$)|(^|[/[:space:]])splash([[:space:]]|$)'
 }
 
 looks_like_splash_server() {

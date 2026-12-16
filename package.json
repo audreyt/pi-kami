@@ -1,7 +1,7 @@
 {
   "name": "pi-kami",
   "version": "0.9.0",
-  "description": "Pi provider for deterministic local Qwen4-35B-A3B inference (default DwarfStar audreyt/ds4 on Apple Silicon M1+/macOS 14+/32 GB+ & Linux CUDA, with Splash opt-in): up to 1M context, native vision, DFlash2, stackable --steer (including steer_v2 CAST), native /v1/systemone & /v1/clairic, and streaming OpenCC s2tw Traditional Mandarin output conversion.",
+  "description": "Run Qwen4-Max-Astra locally in pi with YASAKANI, Splash or DS4, R12 DFlash2, vision, steering and optional OpenCC conversion.",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -16,6 +16,8 @@
   "keywords": [
     "pi-package",
     "pi-extension",
+    "yasakani",
+    "max-astra",
     "ds4",
     "dwarfstar",
     "splash",
@@ -38,8 +40,12 @@
   },
   "files": [
     "index.ts",
+    "backend.ts",
+    "yasakani.ts",
+    "yasakani-files.txt",
     "systemone.ts",
     "kami-watchdog.sh",
+    "kami-watchdog.ps1",
     "install-pi-extension-local.sh",
     "download_assets.sh",
     "README.md",

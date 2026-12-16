@@ -91,17 +91,20 @@ export function normalizeKamiBaseUrl(raw: string): string {
 	return `${parsed.origin}${pathname}`;
 }
 
+export function localProviderPort(env: NodeJS.ProcessEnv = process.env): number {
+	return Number(env.PI_KAMI_YASAKANI_PORT ?? env.PI_KAMI_DS4_PORT ?? env.PI_KAMI_SPLASH_PORT ?? 11508) || 11508;
+}
+
 /**
  * Resolve the effective base URL for pi-kami System One calls.
- * Precedence: explicit override -> env.PI_KAMI_BASE_URL -> http://127.0.0.1:${env.PI_KAMI_DS4_PORT || env.PI_KAMI_SPLASH_PORT || 11508}.
+ * Precedence: explicit override -> env.PI_KAMI_BASE_URL -> local provider port.
  */
 export function resolveKamiBaseUrl(env: NodeJS.ProcessEnv = process.env, explicitBaseUrl?: string): string {
 	const raw = explicitBaseUrl?.trim() || env.PI_KAMI_BASE_URL?.trim();
 	if (raw) {
 		return normalizeKamiBaseUrl(raw);
 	}
-	const port = Number(env.PI_KAMI_DS4_PORT ?? env.PI_KAMI_SPLASH_PORT ?? 11508) || 11508;
-	return `http://127.0.0.1:${port}`;
+	return `http://127.0.0.1:${localProviderPort(env)}`;
 }
 
 export function hasExplicitKamiBaseUrl(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -540,7 +543,7 @@ export async function runKamiDecide(params: any, opts: RunKamiOptions = {}): Pro
 		if (typeof params.model === "string" && params.model.trim()) body.model = params.model.trim();
 		if (images) body.images = images;
 		const one = await postChunk(JSON.stringify(body));
-		if ("isError" in one) return one;
+		if ("content" in one) return one;
 		Object.assign(merged.answers, one.answers);
 		merged.input_tokens += Number(one.usage?.input_tokens ?? 0);
 		merged.output_tokens += Number(one.usage?.output_tokens ?? 0);

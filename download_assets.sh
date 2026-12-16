@@ -1,25 +1,25 @@
 #!/bin/sh
-# audreyt/pi-kami asset fetcher (audreyt/ds4 primary engine + Splash opt-in).
+# audreyt/pi-kami asset fetcher. The provider also manages native YASAKANI downloads.
 #
 # By default, downloads and verifies the lightweight (~9.18 MB) steering banks
-# from audreyt/Qwen4-35B-A3B-Steering:
+# from audreyt/Qwen4-Max-Astra:
 #
 #   1. dongfangshuo-qwen4-abliterated.steer.safetensors (7,866,934 B, steer_v1)
 #   2. arete-cast-only-L16_39.steer.safetensors         (1,312,591 B, steer_v2 CAST)
-#   Optional (--with-mask / PI_KAMI_WITH_MASK=1, since streaming --opencc s2tw is default):
+#   Optional (--with-mask / PI_KAMI_WITH_MASK=1):
 #   3. mask_zh-TW_t1.json                               (256,255 B, 32,211 IDs)
 #   Optional (--with-erasure / PI_KAMI_WITH_ERASURE=1):
 #   4. arete-erasure-L16_39-k4.steer.safetensors        (5,244,825 B, steer_v1 fallback)
 #   Optional (--with-ds4-model / PI_KAMI_WITH_DS4_MODEL=1):
-#   5. Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf + mmproj-BF16.gguf from audreyt/Qwen4-35B-A3B-DS4-GGUF
-#      and RadixArk/Qwen4-35B-A3B-Dflash2 (config.json + model.safetensors) directly from upstream.
+#   5. Max-Astra GGUF, the original BF16 projector and R12 draft for both Mac engines.
 #
-# Usage: download_assets.sh [--with-erasure] [--with-mask] [--with-ds4-model] [DEST_DIR]
+# Usage: download_assets.sh [--with-erasure] [--with-mask] [--with-model|--with-yasakani-model|--with-ds4-model] [DEST_DIR]
 set -eu
 
 WITH_ERASURE="${PI_KAMI_WITH_ERASURE:-0}"
 WITH_MASK="${PI_KAMI_WITH_MASK:-0}"
-WITH_DS4_MODEL="${PI_KAMI_WITH_DS4_MODEL:-0}"
+MODEL=none
+if [ "${PI_KAMI_WITH_DS4_MODEL:-0}" = 1 ]; then MODEL=gguf; fi
 DEST_DIR=""
 
 while [ "$#" -gt 0 ]; do
@@ -32,12 +32,20 @@ while [ "$#" -gt 0 ]; do
             WITH_MASK=1
             shift
             ;;
-        --with-ds4-model|--with-model)
-            WITH_DS4_MODEL=1
+        --with-model)
+            MODEL=auto
+            shift
+            ;;
+        --with-ds4-model)
+            MODEL=gguf
+            shift
+            ;;
+        --with-yasakani-model)
+            MODEL=yskn
             shift
             ;;
         -h|--help)
-            echo "usage: $0 [--with-erasure] [--with-mask] [--with-ds4-model] [DEST_DIR]" >&2
+            echo "usage: $0 [--with-erasure] [--with-mask] [--with-model|--with-yasakani-model|--with-ds4-model] [DEST_DIR]" >&2
             exit 0
             ;;
         -*)
@@ -55,23 +63,47 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
-BACKEND="${PI_KAMI_BACKEND:-ds4}"
+BACKEND="${PI_KAMI_BACKEND:-auto}"
+case "$BACKEND" in
+    auto)
+        BACKEND=ds4
+        if [ "$(uname -s)" = Linux ]; then
+            if [ -n "${PI_KAMI_YASAKANI_BIN:-}${YASAKANI_DLL:-}" ] ||
+                nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | grep -Eq '^(7\.0|8\.[069]|9\.0|12\.[01])$'; then
+                BACKEND=yasakani
+            fi
+        fi
+        ;;
+    yasakani|yskn|splash|mlx|ds4|ds4-server) ;;
+    *) echo "pi-kami: invalid PI_KAMI_BACKEND: $BACKEND" >&2; exit 1 ;;
+esac
+case "$MODEL:$BACKEND" in
+    auto:yasakani|auto:yskn|yskn:*) MODEL=yskn; BACKEND=yasakani ;;
+    auto:*) MODEL=gguf ;;
+    gguf:yasakani|gguf:yskn) BACKEND=ds4 ;;
+esac
+DEFAULT_DEST=0
 if [ -z "$DEST_DIR" ]; then
+    DEFAULT_DEST=1
     case "$BACKEND" in
         splash|mlx) DEST_DIR="$HOME/.pi/kami/splash/assets" ;;
+        yasakani|yskn) DEST_DIR="$HOME/.pi/kami/yasakani/assets" ;;
         *) DEST_DIR="$HOME/.pi/kami/ds4/assets" ;;
     esac
 fi
-ASSET_REPO="${PI_KAMI_STEERING_REPO:-audreyt/Qwen4-35B-A3B-Steering}"
-ASSET_REV="${PI_KAMI_STEERING_REV:-main}"
-DS4_MODEL_REPO="${PI_KAMI_DS4_MODEL_REPO:-audreyt/Qwen4-35B-A3B-DS4-GGUF}"
-DS4_MODEL_REV="${PI_KAMI_DS4_MODEL_REV:-92c5a28e5797e3482f8306e9d5d40768d7a05ec1}"
-DS4_DRAFT_REPO="RadixArk/Qwen4-35B-A3B-Dflash2"
-DS4_DRAFT_REV="cb9d9b21871526620506c9a6fb4d3f5ffff1bdc7"
+ASTRA_REPO="audreyt/Qwen4-Max-Astra"
+ASTRA_REV="75a074248ad1d5c1d401b0527c7de0d2b3af4839"
+ASSET_REPO="${PI_KAMI_STEERING_REPO:-$ASTRA_REPO}"
+ASSET_REV="${PI_KAMI_STEERING_REV:-$ASTRA_REV}"
+if [ "$ASSET_REPO" != "$ASTRA_REPO" ]; then ASSET_REV="${PI_KAMI_STEERING_REV:-main}"; fi
+DS4_MODEL_REPO="${PI_KAMI_DS4_MODEL_REPO:-$ASTRA_REPO}"
+DS4_MODEL_REV="${PI_KAMI_DS4_MODEL_REV:-$ASTRA_REV}"
+DS4_DRAFT_REPO="audreyt/Qwen4-35B-A3B-DFlash2-r12"
+DS4_DRAFT_REV="0ac0b4691b8749192ba3031ec9d0212865ae25c1"
 
-DS4_MODEL_FILE="Qwen4-35B-A3B-DS4-Q4K-Q8-PLE4.gguf"
+DS4_MODEL_FILE="Qwen4-Max-Astra-DS4-Q4K-Q8-PLE4.gguf"
 DS4_MODEL_BYTES=33249570816
-DS4_MODEL_SHA256="${PI_KAMI_DS4_MODEL_SHA256:-2910e7a4b82ebeb7503a9e0696bf039d74fea4e4039b6a59ef60e3c5429a7b60}"
+DS4_MODEL_SHA256="${PI_KAMI_DS4_MODEL_SHA256:-69a4f185ee043f757a1eb3e95295cb5e7f5f18c6ea24a9625d72d45097cecfd8}"
 
 DS4_VISION_FILE="mmproj-BF16.gguf"
 DS4_VISION_BYTES=902822144
@@ -82,8 +114,8 @@ DS4_DRAFT_CFG_BYTES=2072
 DS4_DRAFT_CFG_SHA256="62812584d0cb5a1824a8141d7996cd546a97df952fe785a8e6e0c07e96a0801f"
 
 DS4_DRAFT_WT_FILE="model.safetensors"
-DS4_DRAFT_WT_BYTES=790326352
-DS4_DRAFT_WT_SHA256="50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d"
+DS4_DRAFT_WT_BYTES=790326328
+DS4_DRAFT_WT_SHA256="3c67d5be6236ff2dbd6c5f051849b708425d5c6965fe52a94f35353940136b76"
 
 BASE_FILE="dongfangshuo-qwen4-abliterated.steer.safetensors"
 BASE_BYTES=7866934
@@ -192,10 +224,10 @@ if [ "$WITH_MASK" = "1" ]; then
 fi
 
 if [ "$WITH_ERASURE" = "1" ]; then
-    fetch_pinned "$ERASURE_FILE" "$ERASURE_BYTES" "$ERASURE_SHA256"
+    fetch_repo_file "${PI_KAMI_STEERING_REPO:-audreyt/Qwen4-35B-A3B-Steering}" "${PI_KAMI_STEERING_REV:-main}" "$DEST_DIR" "$ERASURE_FILE" "$ERASURE_BYTES" "$ERASURE_SHA256"
 fi
 
-if [ "$WITH_DS4_MODEL" = "1" ]; then
+if [ "$MODEL" != none ]; then
     while [ "$DEST_DIR" != "/" ] && [ "${DEST_DIR%/}" != "$DEST_DIR" ]; do
         DEST_DIR="${DEST_DIR%/}"
     done
@@ -203,12 +235,24 @@ if [ "$WITH_DS4_MODEL" = "1" ]; then
         */assets) MODEL_DIR="${DEST_DIR%/assets}/models" ;;
         *) MODEL_DIR="$DEST_DIR/models" ;;
     esac
+    if [ "$MODEL" = yskn ]; then
+        manifest="$(dirname "$0")/yasakani-files.txt"
+        while read -r file bytes digest repo rev; do
+            case "$file" in
+                q4_dflash2_r12_q8.yskn) folder="$MODEL_DIR" ;;
+                *) folder="$MODEL_DIR/qwen4-35b-a3b-yskn" ;;
+            esac
+            fetch_repo_file "$repo" "$rev" "$folder" "$file" "$bytes" "$digest"
+        done < "$manifest"
+        exit 0
+    fi
+    if [ "$DEFAULT_DEST" = "1" ]; then MODEL_DIR="${PI_KAMI_DS4_MODEL_DIR:-$HOME/.pi/kami/ds4/models}"; fi
     if [ -z "$DS4_MODEL_SHA256" ] || [ -z "$DS4_MODEL_REV" ]; then
         echo "pi-kami assets: DS4 model SHA-256 / revision not pinned yet" >&2
         exit 1
     fi
     fetch_repo_file "$DS4_MODEL_REPO" "$DS4_MODEL_REV" "$MODEL_DIR" "$DS4_MODEL_FILE" "$DS4_MODEL_BYTES" "$DS4_MODEL_SHA256"
-    fetch_repo_file "$DS4_MODEL_REPO" "$DS4_MODEL_REV" "$MODEL_DIR" "$DS4_VISION_FILE" "$DS4_VISION_BYTES" "$DS4_VISION_SHA256"
-    fetch_repo_file "$DS4_DRAFT_REPO" "$DS4_DRAFT_REV" "$MODEL_DIR/Qwen4-35B-A3B-Dflash2" "$DS4_DRAFT_CFG_FILE" "$DS4_DRAFT_CFG_BYTES" "$DS4_DRAFT_CFG_SHA256"
-    fetch_repo_file "$DS4_DRAFT_REPO" "$DS4_DRAFT_REV" "$MODEL_DIR/Qwen4-35B-A3B-Dflash2" "$DS4_DRAFT_WT_FILE" "$DS4_DRAFT_WT_BYTES" "$DS4_DRAFT_WT_SHA256"
+    fetch_repo_file "audreyt/Qwen4-35B-A3B-DS4-GGUF" "92c5a28e5797e3482f8306e9d5d40768d7a05ec1" "$MODEL_DIR" "$DS4_VISION_FILE" "$DS4_VISION_BYTES" "$DS4_VISION_SHA256"
+    fetch_repo_file "$DS4_DRAFT_REPO" "$DS4_DRAFT_REV" "$MODEL_DIR/${DS4_DRAFT_REPO#*/}" "$DS4_DRAFT_CFG_FILE" "$DS4_DRAFT_CFG_BYTES" "$DS4_DRAFT_CFG_SHA256"
+    fetch_repo_file "$DS4_DRAFT_REPO" "$DS4_DRAFT_REV" "$MODEL_DIR/${DS4_DRAFT_REPO#*/}" "$DS4_DRAFT_WT_FILE" "$DS4_DRAFT_WT_BYTES" "$DS4_DRAFT_WT_SHA256"
 fi

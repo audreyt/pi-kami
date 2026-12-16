@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { preferredBackend } from "../backend.ts";
+import { ensureYasakaniModels } from "../yasakani.ts";
 
 async function registeredExtension() {
 	const mod = await import("../index.ts");
@@ -78,23 +80,34 @@ for (const k of Object.keys(process.env)) {
 
 const { mod } = await registeredExtension();
 
-// 1. Constants & variant identity (ds4 default + splash opt-in compatibility)
-assert.equal(mod.DEFAULT_BACKEND, "ds4");
-assert.equal(mod.selectedBackend(undefined), "ds4");
+// The test machine can itself have any of the three engines installed.
+assert.equal(mod.selectedBackend(undefined), mod.DEFAULT_BACKEND);
+assert.equal(mod.selectedBackend("auto"), mod.DEFAULT_BACKEND);
+assert.equal(mod.selectedBackend("yskn"), "yasakani");
+assert.equal(mod.selectedBackend("yasakani"), "yasakani");
 assert.equal(mod.selectedBackend("ds4"), "ds4");
 assert.equal(mod.selectedBackend("splash"), "splash");
 assert.throws(() => mod.selectedBackend("unknown"), /Invalid PI_KAMI_BACKEND/);
-assert.equal(mod.PROVIDER_ID, "ds4");
-assert.equal(mod.MANAGED_BY, "pi-kami-ds4");
-assert.equal(mod.MODEL_ID, "qwen4-35b-a3b");
+process.env.PI_KAMI_YASAKANI_BIN = "/opt/yasakani/bin/yasakani";
+process.env.PI_KAMI_SPLASH_BIN = "/opt/splash";
+for (const platform of ["linux", "win32"]) {
+	assert.equal(preferredBackend({ platform, arch: "x64" }, false), "yasakani");
+}
+assert.equal(preferredBackend({ platform: "darwin", arch: "arm64" }, true), "splash");
+assert.equal(preferredBackend({ platform: "darwin", arch: "arm64" }, false), "ds4");
+process.env.PI_KAMI_SUPPRESS_TOKENS = "default";
+assert.equal(preferredBackend({ platform: "darwin", arch: "arm64" }, true), "ds4");
+delete process.env.PI_KAMI_SUPPRESS_TOKENS;
+delete process.env.PI_KAMI_YASAKANI_BIN;
+delete process.env.PI_KAMI_SPLASH_BIN;
 assert.equal(mod.STEERING_VARIANT, "cast");
-assert.equal(mod.DEFAULT_OPENCC_CONFIG, "s2tw");
-assert.equal(mod.DS4_MODEL_REPO, "audreyt/Qwen4-35B-A3B-DS4-GGUF");
-assert.equal(mod.DS4_MODEL_REV, "92c5a28e5797e3482f8306e9d5d40768d7a05ec1");
-assert.equal(mod.DS4_PINNED_FILES.model.sha256, "2910e7a4b82ebeb7503a9e0696bf039d74fea4e4039b6a59ef60e3c5429a7b60");
-assert.equal(mod.DS4_DRAFT_REPO, "RadixArk/Qwen4-35B-A3B-Dflash2");
-assert.equal(mod.SPLASH_MODEL_REPO, "mlx-community/Qwen4-35B-A3B-4bit");
-assert.equal(mod.SPLASH_DRAFT_REPO, "RadixArk/Qwen4-35B-A3B-Dflash2");
+assert.equal(mod.DEFAULT_OPENCC_CONFIG, "off");
+assert.equal(mod.DS4_MODEL_REPO, "audreyt/Qwen4-Max-Astra");
+assert.match(mod.DS4_MODEL_REV, /^[0-9a-f]{40}$/);
+assert.equal(mod.DS4_PINNED_FILES.model.sha256, "69a4f185ee043f757a1eb3e95295cb5e7f5f18c6ea24a9625d72d45097cecfd8");
+assert.equal(mod.DS4_DRAFT_REPO, "audreyt/Qwen4-35B-A3B-DFlash2-r12");
+assert.equal(mod.SPLASH_MODEL_REPO, "audreyt/Qwen4-Max-Astra");
+assert.equal(mod.SPLASH_DRAFT_REPO, "audreyt/Qwen4-35B-A3B-DFlash2-r12");
 assert.equal(mod.PINNED_ASSETS.refusalSteer.file, "dongfangshuo-qwen4-abliterated.steer.safetensors");
 assert.equal(mod.PINNED_ASSETS.castSteer.file, "arete-cast-only-L16_39.steer.safetensors");
 assert.equal(mod.PINNED_ASSETS.castSteer.modifier, ":alpha=0.50,norm=0");
@@ -242,7 +255,7 @@ assert.ok(ds4HighMemArgs.includes("--ngrams-in-ram"));
 assert.equal(ds4HighMemArgs.includes("--ssd-streaming"), false);
 assert.ok(ds4HighMemArgs.includes("--default-seed") && ds4HighMemArgs.includes("42"));
 assert.ok(ds4HighMemArgs.includes("--verify-rows") && ds4HighMemArgs.includes("all"));
-assert.ok(ds4HighMemArgs.includes("--opencc") && ds4HighMemArgs.includes("s2tw"));
+assert.equal(ds4HighMemArgs[ds4HighMemArgs.indexOf("--opencc") + 1], "off");
 assert.ok(ds4HighMemArgs.includes("/tmp/assets/dongfangshuo-qwen4-abliterated.steer.safetensors"));
 assert.ok(ds4HighMemArgs.includes("/tmp/assets/arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0"));
 
@@ -260,7 +273,7 @@ const ds4LowMemArgs = mod.buildDs4ServeArgs({
 assert.equal(ds4LowMemArgs.includes("--ngrams-in-ram"), false);
 assert.ok(ds4LowMemArgs.includes("--ssd-streaming"));
 
-// 3b. Build Splash serve args (CAST + OpenCC s2tw default stack, off switches, opt-in mask)
+// 3b. Splash loads the same GGUF locally instead of resolving a separate MLX model.
 const defaultArgs = mod.buildSplashServeArgs({
 	port: 11508,
 	contextWindow: 524_288,
@@ -272,7 +285,9 @@ assert.ok(defaultArgs.includes("--verify-rows") && defaultArgs.includes("all"));
 assert.ok(defaultArgs.includes("/tmp/assets/dongfangshuo-qwen4-abliterated.steer.safetensors"));
 assert.ok(defaultArgs.includes("/tmp/assets/arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0"));
 const openccIdx = defaultArgs.indexOf("--opencc");
-assert.ok(openccIdx >= 0 && defaultArgs[openccIdx + 1] === "s2tw");
+assert.ok(openccIdx >= 0 && defaultArgs[openccIdx + 1] === "off");
+assert.match(defaultArgs[defaultArgs.indexOf("--model-dir") + 1], /Qwen4-Max-Astra-DS4-Q4K-Q8-PLE4\.gguf$/);
+assert.match(defaultArgs[defaultArgs.indexOf("--draft-model") + 1], /DFlash2-r12$/);
 assert.equal(defaultArgs.includes("--suppress-tokens"), false);
 
 const offArgs = mod.buildSplashServeArgs({
@@ -306,8 +321,27 @@ const customMaskArgs = mod.buildSplashServeArgs({
 const customSuppressIdx = customMaskArgs.indexOf("--suppress-tokens");
 assert.ok(customSuppressIdx >= 0 && customMaskArgs[customSuppressIdx + 1] === "/tmp/custom-mask.json");
 
-// 4. Child registration checks (default ds4 backend + splash opt-in)
-const unpinnedDs4 = runProbe({ PI_KAMI_DS4_UNPINNED: "1", PI_KAMI_MAX_CONTEXT: "512K" });
+// 4. Native YASAKANI uses the MSI pack, not the GGUF or the base-model draft.
+const nativeDownloads = [];
+const nativeModels = await ensureYasakaniModels("/tmp/models", async (asset) => nativeDownloads.push(asset));
+assert.deepEqual(nativeDownloads.map((asset) => asset.url.split("/").pop()), [
+	"astra-v2.yskn", "qwen4.ple8", "config.json", "tiktoken.model", "tokenizer_config.json",
+	"qwen4_vision_q8.yskn", "q4_dflash2_r12_q8.yskn",
+]);
+assert.equal(nativeDownloads[0].sha256, "ac5357aa47a57cc2aa1bfbdbb1cf380ab2115e1c3ed906f60138ed3ee10aa44b");
+assert.equal(nativeDownloads.at(-1).sha256, "dc161ba34c0f20b6af990f64c9483dc095fa70ad8e92a04cc5d7a5243fab8c8e");
+const nativeArgs = mod.buildYasakaniServeArgs({ ...nativeModels, contextWindow: 131072, assetsDir: "/tmp/assets", env: {} });
+assert.equal(nativeArgs[nativeArgs.indexOf("--dflash2") + 1], nativeDownloads.at(-1).dest);
+assert.equal(nativeArgs[nativeArgs.indexOf("--seed") + 1], "42");
+assert.equal(nativeArgs[nativeArgs.indexOf("--opencc") + 1], "off");
+assert.equal(nativeArgs.includes("--verify-rows"), false);
+const native = runProbe({ PI_KAMI_BACKEND: "yasakani", PI_KAMI_YASAKANI_EXTERNAL: "1", PI_KAMI_YASAKANI_PORT: "8767" });
+assert.deepEqual(native.providerIds, ["yasakani"]);
+assert.equal(native.model.id, "qwen4-35b-a3b-yskn");
+assert.equal(native.baseUrl, "http://127.0.0.1:8767/v1");
+assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_YASAKANI_PORT: "8767" }), "http://127.0.0.1:8767");
+
+const unpinnedDs4 = runProbe({ PI_KAMI_BACKEND: "ds4", PI_KAMI_DS4_UNPINNED: "1", PI_KAMI_MAX_CONTEXT: "512K" });
 assert.equal(unpinnedDs4.providerId, "ds4");
 assert.equal(unpinnedDs4.managedBy, "pi-kami-ds4");
 assert.deepEqual(unpinnedDs4.providerIds, ["ds4"]);
@@ -332,11 +366,11 @@ assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_BASE_URL: "dgx" }), "http://127.0.
 assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_BASE_URL: "msi" }), "http://127.0.0.1:8767");
 assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_DS4_PORT: "11536" }), "http://127.0.0.1:11536");
 
-const anthropic = runProbe({ PI_KAMI_DS4_UNPINNED: "1", PI_KAMI_PROTOCOL: "anthropic" });
+const anthropic = runProbe({ PI_KAMI_BACKEND: "ds4", PI_KAMI_DS4_UNPINNED: "1", PI_KAMI_PROTOCOL: "anthropic" });
 assert.equal(anthropic.api, "anthropic-messages");
 assert.equal(anthropic.baseUrl, "http://127.0.0.1:11508");
 
-const responses = runProbe({ PI_KAMI_DS4_UNPINNED: "1", PI_KAMI_PROTOCOL: "openai-responses" });
+const responses = runProbe({ PI_KAMI_BACKEND: "ds4", PI_KAMI_DS4_UNPINNED: "1", PI_KAMI_PROTOCOL: "openai-responses" });
 assert.equal(responses.api, "openai-responses");
 assert.equal(responses.baseUrl, "http://127.0.0.1:11508/v1");
 
@@ -346,5 +380,5 @@ if (process.platform !== "darwin") {
 }
 
 console.log(
-	`Provider verified (CAST ds4-primary + splash opt-in): ds4/qwen4-35b-a3b, splash opt-in, /kami, /kami-decide, /kami-extract, kami_decide & kami_extract tools, protocols (chat/responses/anthropic), hardware guards, seed=42 & seed=-1 opt-out`,
+	`Provider verified: Max-Astra, YASAKANI, Splash, ds4, commands, tools, protocols, hardware guards and seeds`,
 );
