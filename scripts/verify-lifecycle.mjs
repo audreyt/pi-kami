@@ -227,11 +227,13 @@ if (childMode) {
 	process.exit(2);
 }
 
-async function seedCachedPinnedAssets(home, backend = "ds4") {
+async function seedCachedPinnedAssets(home, backend = "ds4", withCast = false) {
 	const { PINNED_ASSETS } = await import("../index.ts");
 	const assetsDir = join(home, ".pi", "kami", backend, "assets");
 	await mkdir(assetsDir, { recursive: true });
-	for (const asset of [PINNED_ASSETS.refusalSteer, PINNED_ASSETS.castSteer]) {
+	const assets = [PINNED_ASSETS.refusalSteer];
+	if (withCast) assets.push(PINNED_ASSETS.castSteer);
+	for (const asset of assets) {
 		const dest = join(assetsDir, asset.file);
 		await writeFile(dest, "");
 		await truncate(dest, asset.size);
@@ -373,7 +375,7 @@ async function testManagedLaunchAndShutdown() {
 		const port = await freePort();
 		const mockBin = join(home, "mock-ds4-server");
 		const argsLog = join(home, "ds4-args.json");
-		const seeded = await seedCachedPinnedAssets(home, "ds4");
+		const seeded = await seedCachedPinnedAssets(home, "ds4", true);
 		await writeMockServer(mockBin, argsLog, "qwen4-35b-a3b");
 
 		try {
@@ -382,6 +384,7 @@ async function testManagedLaunchAndShutdown() {
 				PI_KAMI_BACKEND: "ds4",
 				PI_KAMI_DS4_UNPINNED: "1",
 				PI_KAMI_DS4_BIN: mockBin,
+				PI_KAMI_WITH_CAST: "1",
 				PI_KAMI_DS4_MODEL: seeded.modelPath,
 				PI_KAMI_DS4_VISION: seeded.visionPath,
 				PI_KAMI_DS4_DFLASH2: seeded.draftDir,
@@ -488,6 +491,11 @@ async function testManagedLaunchAndShutdown() {
 			const argv = JSON.parse(await readFile(argsLog, "utf8"));
 			assert.equal(argv[argv.indexOf("--model-dir") + 1], home);
 			assert.equal(argv[argv.indexOf("--dflash2") + 1], draft);
+			assert.deepEqual(argv.filter((_, i) => argv[i - 1] === "--steer"), [
+				join(home, ".pi", "kami", "yasakani", "assets", "dongfangshuo-qwen4-abliterated.steer.safetensors"),
+			]);
+			assert.equal(argv[argv.indexOf("--opencc") + 1], "off");
+			assert.equal(argv.includes("--suppress-tokens"), false);
 			assert.equal(await waitFor(() => !pidAlive(out.state.pid), 6000), true);
 		} finally {
 			await rm(home, { recursive: true, force: true });

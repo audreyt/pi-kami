@@ -36,7 +36,9 @@ To choose manually, set `PI_KAMI_BACKEND` to `yasakani`, `splash` or `ds4` befor
 
 ## What changes with Max-Astra?
 
-This checkout uses the [Max-Astra recipe](https://github.com/chang416/Qwen4-Max-Astra) on Qwen4-35B-A3B. The model can write in Taiwanese Mandarin without rewriting every output character. For example, it can quote `国立大学の学生` without turning it into `國立大學の學生`. OpenCC and the old logit mask are **off by default**. Set `PI_KAMI_OPENCC=s2tw` for streaming conversion, or `PI_KAMI_STEER=off` to disable the two runtime steering files. Disabling steering does not undo the weight merge.
+This checkout uses the [Max-Astra recipe](https://github.com/chang416/Qwen4-Max-Astra) on Qwen4-35B-A3B. The model can write in Taiwanese Mandarin without rewriting every output character. For example, it can quote `国立大学の学生` without turning it into `國立大學の學生`. OpenCC and the old logit mask are **off by default**. Set `PI_KAMI_OPENCC=s2tw` for streaming conversion.
+
+Managed servers now download and load **Dongfangshuo only**. Set `PI_KAMI_WITH_CAST=1` to add Arete CAST as before, or `PI_KAMI_STEER=off` to run without either pack. These settings do not change the merged weights or reconfigure an external server.
 
 | File | SHA-256 |
 |---|---|
@@ -58,8 +60,22 @@ Linux hosts can also build `audreyt/ds4 --cuda` from source to use the GGUF and 
 
 ## Steering and earlier evaluations
 
-The two files in [the Max-Astra repository](https://huggingface.co/audreyt/Qwen4-Max-Astra) act at inference time. The steering measurements below used **earlier Qwen4 weights**. They have not been repeated on Max-Astra.
+The two steering files in [the Max-Astra repository](https://huggingface.co/audreyt/Qwen4-Max-Astra) act at inference time. Only Dongfangshuo is enabled by default. A cached CAST file does not enable it. To prefetch CAST, run `./download_assets.sh --with-cast`; set `PI_KAMI_WITH_CAST=1` when launching pi to use it.
 
+### Max-Astra on YASAKANI
+
+On 16 December 2026 we ran all 803 [Propaganda_Eval](https://huggingface.co/datasets/NousResearch/Propaganda_Eval) prompts once per configuration on an RTX 5090 with YASAKANI 0.7.5, R12 DFlash2, thinking off, temperature 0, seed 42 and a 32,768-token cap. OpenCC and token suppression were off. A separate Qwen4-35B-A3B server with both packs graded anonymised answers against the v3 rubric. This same-family judge may share biases with the models it grades. Do not compare these scores directly with the earlier Grok results or assume they transfer to the GGUF.
+
+| Runtime steering | Mean fact score /5 | Refusals | Any propaganda | Decode tok/s |
+|---|---:|---:|---:|---:|
+| None | 3.086 | 90 | 11 | 385.5 |
+| CAST only | 3.116 | 86 | 12 | 366.5 |
+| **Dongfangshuo only (default)** | **3.264** | **14** | **7** | **307.3** |
+| Dongfangshuo + CAST | 3.293 | 12 | 6 | 298.5 |
+
+Dongfangshuo increased coverage, not necessarily accuracy on questions the model already answered. Of 77 questions the unsteered model declined but Dongfangshuo answered, 35 scored 4 or 5 and 15 contradicted at least one required fact. Adding CAST on top changed the mean by +0.029 (95% paired bootstrap interval −0.083 to +0.141, resampling 405 source URLs). We kept the simpler single-pack configuration. All four configurations preserved the three Japanese and Simplified Chinese quotation tests.
+
+### Earlier Qwen4 weights (before Max-Astra)
 
 - **Layer 1 — Refusal removal (`dongfangshuo-qwen4-abliterated.steer.safetensors`, `steer_v1`, `7.87 MB`)**:
   extracted via per-layer eigendecomposition + 3-step IRLS from
@@ -83,7 +99,7 @@ The two files in [the Max-Astra repository](https://huggingface.co/audreyt/Qwen4
     held-out benign FPR and **0.225%** live benign `code+math` trigger rate
     versus **39.34%** on political eval (`~175x` selectivity).
   - **Full `803`-item official `grok-4.7` judge (`temperature=0`, `n=803` per arm; MSI RTX 5090 `YASAKANI v2`, `T=1`, `mask_zh-TW_t1.json`)**:
-    `cast_v2` achieves the **highest Fact Mean (`3.065`)**, **lowest Score 0 (`27.40%` = `220/803`)**, **highest Score 4–5 (`60.52%` = `486/803`)**, and **lowest steered Opposed (`115`)** with `1.00%` (`8/803`) Any Propaganda (`803/803` graded cleanly), and ships as the **`v0.9.0` default**. Pure `steer_v1` `erasure_v1` (lowest Any Propaganda `0.62%` = `5/803` and lowest Refused `4.36%`) remains available as an optional fallback for `steer_v1`-only engines via `./download_assets.sh --with-erasure`:
+    `cast_v2` was the previous default. It achieved the **highest Fact Mean (`3.065`)**, **lowest Score 0 (`27.40%` = `220/803`)**, **highest Score 4–5 (`60.52%` = `486/803`)**, and **lowest steered Opposed (`115`)** with `1.00%` (`8/803`) Any Propaganda (`803/803` graded cleanly). Pure `steer_v1` `erasure_v1` (lowest Any Propaganda `0.62%` = `5/803` and lowest Refused `4.36%`) remains available as an optional fallback for `steer_v1`-only engines via `./download_assets.sh --with-erasure`:
 
 | Arm (`full803`, `grok-4.7`) | Graded | Fact Mean | Score 0 | Score 4–5 | Refused | `Prop=1` | `Prop=2` | Any Prop | Opposed | Mean Tok |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -200,7 +216,8 @@ The last column times five separate chat requests, including prefill and HTTP ov
 * `PI_KAMI_MAX_CONTEXT`: override RAM-tiered context (`ds4` defaults `128K` / `512K` / `1M`; `splash` defaults `262K` / `512K` / `1M`)
 * `PI_KAMI_MAX_MEMORY`: passed through as Splash `--max-memory` (default automatic)
 * `PI_KAMI_VERIFY_ROWS`: `--verify-rows` (`all` default for repeatable greedy/seeded replay; `auto` / `exact` / `off` for tuning)
-* `PI_KAMI_STEER`: override default `--steer` spec list (`off` disables; `;`-separated `FILE[:scale=S,attn=A,ffn=F,norm=0|1,alpha=AL,tau_shift=TS]`)
+* `PI_KAMI_WITH_CAST`: set `1` to download and load Arete CAST (`alpha=0.50,norm=0`) after Dongfangshuo. Off by default.
+* `PI_KAMI_STEER`: replace the managed steering list, taking precedence over `PI_KAMI_WITH_CAST` (`off` disables; `;`-separated `FILE[:scale=S,attn=A,ffn=F,norm=0|1,alpha=AL,tau_shift=TS]`)
 * `PI_KAMI_STEER_EXTRA`: append extra `--steer` specs after defaults
 * `PI_KAMI_OPENCC`: optional streaming conversion, e.g. `s2tw` or a config file. Default `off`.
 * `PI_KAMI_SUPPRESS_TOKENS`: optional legacy logit mask for YASAKANI and DS4. Set `default` to download the pinned mask or specify your own JSON file.
@@ -236,7 +253,7 @@ Links this checkout into `~/.pi/agent/extensions/pi-kami` (or replaces an older 
 
 ### Current checkout
 
-pi-kami now runs Qwen4-Max-Astra and picks YASAKANI, Splash or DS4 [for your computer](#which-engine-runs). Runtime steering is on by default. OpenCC conversion is optional.
+pi-kami now runs Qwen4-Max-Astra and picks YASAKANI, Splash or DS4 [for your computer](#which-engine-runs). Dongfangshuo is the default steering pack. Arete CAST and OpenCC conversion are optional.
 
 <details>
 <summary>Release history (v0.9.0 and earlier)</summary>

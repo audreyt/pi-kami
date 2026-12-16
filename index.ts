@@ -94,7 +94,7 @@ export const PROVIDER_ID = BACKEND;
 export const MODEL_ID = BACKEND === "yasakani" ? YASAKANI_ID : "qwen4-35b-a3b";
 export const MANAGED_BY = `pi-kami-${BACKEND}`;
 const backendLabel = { ds4: "ds4", splash: "Splash", yasakani: "YASAKANI" }[BACKEND];
-export const STEERING_VARIANT = "cast" as const;
+export const STEERING_VARIANT = "dongfangshuo" as const;
 
 const KAMI_DIR = join(homedir(), ".pi", "kami");
 const KAMI_LOCK_DIR = join(KAMI_DIR, "lock");
@@ -529,6 +529,13 @@ function splitSemicolonSpecs(raw: string | undefined): string[] {
 		.filter(Boolean);
 }
 
+function managedSteering(env: NodeJS.ProcessEnv) {
+	if (env.PI_KAMI_STEER?.trim()) return [];
+	return env.PI_KAMI_WITH_CAST === "1"
+		? [PINNED_ASSETS.refusalSteer, PINNED_ASSETS.castSteer]
+		: [PINNED_ASSETS.refusalSteer];
+}
+
 function buildCommonModelPolicyArgs(options: {
 	assetsDir: string;
 	env: NodeJS.ProcessEnv;
@@ -539,16 +546,11 @@ function buildCommonModelPolicyArgs(options: {
 	const reproducible = envFlagEnabled(env.PI_KAMI_REPRODUCIBLE, true);
 	const defaultSeed = reproducible ? parseReproducibleSeed(env.PI_KAMI_REPRODUCIBLE_SEED) : undefined;
 
-	const steerArgs: string[] = [];
+	const steerArgs = managedSteering(env).flatMap(asset => [
+		"--steer", `${join(assetsDir, asset.file)}${asset.modifier}`,
+	]);
 	const rawSteer = env.PI_KAMI_STEER?.trim();
-	if (rawSteer === undefined || rawSteer === "") {
-		steerArgs.push(
-			"--steer",
-			`${join(assetsDir, PINNED_ASSETS.refusalSteer.file)}${PINNED_ASSETS.refusalSteer.modifier}`,
-			"--steer",
-			`${join(assetsDir, PINNED_ASSETS.castSteer.file)}${PINNED_ASSETS.castSteer.modifier}`,
-		);
-	} else if (!/^(?:0|false|no|off|none)$/i.test(rawSteer)) {
+	if (rawSteer && !/^(?:0|false|no|off|none)$/i.test(rawSteer)) {
 		for (const spec of splitSemicolonSpecs(rawSteer)) {
 			steerArgs.push("--steer", spec);
 		}
@@ -1419,23 +1421,19 @@ async function ensureDs4Models(onStatus?: StatusCallback): Promise<{ modelPath: 
 
 async function ensureManagedAssets(onStatus?: StatusCallback): Promise<string> {
 	await mkdir(SPLASH_ASSETS_DIR, { recursive: true });
-	const rawSteer = process.env.PI_KAMI_STEER?.trim();
-	const useDefaultSteer = rawSteer === undefined || rawSteer === "";
 	const rawSuppress = process.env.PI_KAMI_SUPPRESS_TOKENS?.trim();
 	const useDefaultSuppress = Boolean(rawSuppress && /^(?:1|true|yes|on|default)$/i.test(rawSuppress));
 
-	if (useDefaultSteer) {
-		for (const asset of [PINNED_ASSETS.refusalSteer, PINNED_ASSETS.castSteer]) {
-			await downloadPinnedFile({
-				url: hfResolveUrl(STEERING_REPO, STEERING_REV, asset.file),
-				dest: join(SPLASH_ASSETS_DIR, asset.file),
-				size: asset.size,
-				sha256: asset.sha256,
-				label: asset.label,
-				cwd: SPLASH_ASSETS_DIR,
-				onStatus,
-			});
-		}
+	for (const asset of managedSteering(process.env)) {
+		await downloadPinnedFile({
+			url: hfResolveUrl(STEERING_REPO, STEERING_REV, asset.file),
+			dest: join(SPLASH_ASSETS_DIR, asset.file),
+			size: asset.size,
+			sha256: asset.sha256,
+			label: asset.label,
+			cwd: SPLASH_ASSETS_DIR,
+			onStatus,
+		});
 	}
 	if (useDefaultSuppress) {
 		const mask = PINNED_ASSETS.zhTwMask;
