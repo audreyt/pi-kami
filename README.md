@@ -283,9 +283,11 @@ Links this checkout into `~/.pi/agent/extensions/pi-kami` (or replaces an older 
 
 ## What's new
 
-### Current checkout
+### v0.10.0 (2026-12): Max-Astra, DGX Spark and Basalt
 
 pi-kami now runs Qwen4-Max-Astra and picks YASAKANI, Splash or DS4 [for your computer](#which-engine-runs). Dongfangshuo is the default steering pack. Arete CAST and OpenCC conversion are optional.
+
+On [DGX Spark](#dgx-spark), pi-kami now keeps experts on the GPU when the driver cannot report free VRAM. For [Max-Astra 2.0](#max-astra-20-on-basalt), select `PI_KAMI_BACKEND=basalt` to connect to an existing local Basalt server.
 
 <details>
 <summary>Release history (v0.9.0 and earlier)</summary>
