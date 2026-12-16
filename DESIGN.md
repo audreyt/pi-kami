@@ -1,36 +1,48 @@
-# pi-kami guide: design contract
+# pi-kami · A field guide
 
-The guide at `index.html` is a letter set on pi.dev's graph paper. This file names the tokens and layout rules the page uses, so later edits stay consistent.
+Use the reader's edition of [Beyond the Boring Slide](https://audreyt.org/beyond-the-boring-slide?lang=en) as the visual reference. The small masthead and cinnabar name seal belong to the [audreyt.org](https://audreyt.org/) family. The midnight cover, brass instrument, pale year and numbered chapters belong to this particular essay.
 
-## Tokens
+## Reading order
 
-| Token | Light | Dark | Use |
-|---|---|---|---|
-| `--paper` | `#ebe7e4` (pi.dev moonstone) | `#161d27` (pi.dev navy canvas) | page ground |
-| `--panel` | `#f4f2f0` | `#1b232e` | contents rail |
-| `--ink` | `#252f3d` (evening blue) | `#ebe7e4` | body text, headings |
-| `--ink-2` / `--ink-3` | copy / muted | copy / muted | secondary text, labels |
-| `--rule` / `--rule-2` | hairlines | hairlines | dividers, note edges |
-| `--accent` | `#4b607c` (tidal blue) | `#6a9fcc` | reading thread, focus ring, glossed-term underline, active rail number |
-| `--seal` | `#8f3222` (rust) | `#e8704f` | copy confirmations only |
-| `--term` | `#142433` | `#0d1116` | terminal blocks |
-| `--grid-cell` / `--grid-minor` / `--grid-major` / `--grid-cross` / `--page-vignette` | `20px` cell, `rgba(37, 47, 61, 0.02)` / `0.045` / `0.075`, `rgba(235, 231, 228, 0.24)` | `20px` cell, `hsl(218 60% 80% / 0.0065)` / `0.018` / `0.052`, `rgba(13, 17, 22, 0.16)` | fainter `pi.dev`-style crosshair graph paper (4 px minor lines, 20 px major lines, intersection ticks) fading to `--paper` toward the bottom |
+1. Show what an everyday model can do: explain a function or read an error in a screenshot. Name pi and Qwen4-Max-Astra once. **Copy the install command** is the primary action.
+2. Let the reader find their computer, check free disk space and try one question. Show the expected answer and where to see the log.
+3. Keep technical answers behind questions. Link to the [README](README.md) for engine settings, measurements and release history. Avoid a second installation recipe, a glossary rail or a wall of version numbers.
 
-## Type
+Write short, complete thoughts. Call the language **Taiwanese Mandarin** in English and **臺灣華文** in the page itself. Keep commands identical in both editions. Distinguish local inference from the network access a tool may use.
 
-- Reading: Source Serif 4. zh-TW: Iansui; display lines in Kaiti.
-- Code and rail links: IBM Plex Mono.
-- Labels (chrome, chapter numbers, rail and note headings): Departure Mono, uppercase, 0.12-0.16 em tracking. It is self-hosted under `fonts/`, licensed under SIL OFL 1.1.
+In the colophon, link to the interactive deck *Yet Another Boring Slide* (又是一張無聊的投影片) before the essay *Beyond the Boring Slide* (無聊投影片之外).
+
+## Ink and type
+
+| Role | Paper | Night |
+| --- | --- | --- |
+| `--paper` / `--warm` | `#faf8f5` / `#f4f1ec` | `#111820` / `#161e28` |
+| `--heading` / `--text` | `#0f1923` / `#2a3644` | `#e8e4dc` / `#c9c4bb` |
+| `--muted` / `--rule` | `#586477` / `#e0ddd7` | `#a1adbe` / `#34404e` |
+| `--gold` / `--teal` | `#7d6430` / `#176873` | `#c9a961` / `#78d3db` |
+
+Keep `--ink` (`#0f1923`) dark in both themes. Use `--brass` (`#c9a961`) on ink, `--seal` (`#c23a1c`) only for the chop. Use fine rules and the change of paper tone to separate ideas.
+
+Set the title (4–6 rem) and prose (1.125 rem) in Spectral, the subtitle in italic. Use Noto Serif TC for 臺灣華文 and Kaiti for its subtitle. Reserve Source Sans 3 for controls and tracked labels, monospace for literal input and output.
 
 ## Layout
 
-- One reading column, `--column: 46rem`, centred. Mobile and tablet keep exactly this column.
-- At 80rem (1280 px) and wider, two more pieces appear once the reader is past the hero:
-  - a contents rail fixed to the left of the column: a panel listing the chapters, with the current chapter and section lit (`aria-current`) and the chapter's sections expanded;
-  - margin notes to the right of the column: each glossed term gets its glossary definition beside it, top-aligned with the term and stacked so notes never overlap.
-- Glossed terms are ordinary links to `#gl-…` entries in the glossary, so narrow screens and no-JS readers still reach the definition. The first use of each term in each section is glossed, in each language.
-- State is shown by ink and wash, not by coloured borders. The one exception is a hovered note, whose hairline takes the accent.
+Layout: one installation path across different computers → [broadsheet reader](https://audreyt.org/beyond-the-boring-slide?lang=en); scroll owner: `html`. Keep one reading column and a slim chapter rail outside it. Avoid nested scrolling, cards and fixed panel heights.
 
-## Motion
+Centre the cover within one viewport where space permits. Below 68 rem the chapter rail gives way to the reading column. At 54 rem move the astrolabe above the title; at 38 rem stack the copy button under the command. Let the command wrap without changing the copied string. Use a 680 px reading measure, generous space above each Roman numeral and a warm pause for the first question.
 
-- The hero sea and the settle-in headline are the only ambient motion. The rail fades in past the hero. All of it respects `prefers-reduced-motion`.
+## Controls
+
+| State | Reader sees and can do |
+| --- | --- |
+| No script | Read, follow links, open answers, switch languages with the native checkbox, select the command. Hide script-only controls. |
+| Copy | Keep the button size steady. Announce success only after the clipboard write. On denial select the command for manual copying. |
+| Language | Honour `?lang=en` or `?lang=zh-TW` and legacy language fragments before saved or browser preferences. Keep the chosen chapter in reach. |
+| Theme | Start with the system setting. Offer paper, night and a return to automatic. Keep the choice across visits. |
+| Motion | Keep text visible from first paint. Let the outer ring drift only when motion is welcome. |
+
+Check both languages and themes at phone and desktop widths. At 320 px check the command and model IDs. Tab from the skip link through the controls and questions. Keep focus rings clear of the masthead and allow at least 44 px for touch controls.
+
+## Share image
+
+`og-image.html` pairs the two merge sort measurements inside the cover's brass and teal instruments. Keep both hardware labels, speeds, units and the thinking setting inside the central 630 px square of the 1200 × 630 image. Check the JPEG at phone width. When a reading changes, update the [benchmark notes](README.md#what-changes-with-max-astra), alternative text and preview description together. Run `bun run og:render`, set both image URLs to the first 12 hex digits of the JPEG's SHA-256 hash in `?v=`, then run `bun run og:verify` and `bun run og:check-render`.

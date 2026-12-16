@@ -76,6 +76,7 @@ function renderTo(jpegPath, tmpRoot) {
   const pngPath = join(tmpRoot, "og-pi-ds4.png");
   const chromeArgs = [
     "--headless=new",
+    `--user-data-dir=${join(tmpRoot, "profile")}`,
     ...(process.platform === "linux" ? ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"] : []),
     "--disable-gpu",
     "--hide-scrollbars",

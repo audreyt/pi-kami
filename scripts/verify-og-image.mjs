@@ -116,33 +116,11 @@ if (packageJson.scripts?.["og:verify"] !== "node scripts/verify-og-image.mjs") {
 
 if (!existsSync(ogHtmlPath)) fail("og-image.html source page is missing");
 
-const ogHtml = readUtf8(ogHtmlPath);
-const ogText = textContent(ogHtml);
-for (const required of [
-  "pi-kami Guide",
-  `v ${packageJson.version}`,
-  "pi install https://github.com/audreyt/pi-kami",
-  "Qwen4-35B-A3B",
-  "~35",
-  "128K–1M",
-  "175",
-  "CAST",
-  "steer_v2",
+const staleFacts = [
+  "175 t/s",
+  "175 tok/s",
   "OpenCC s2tw",
-  "ds4",
-  "DwarfStar",
-  "System One",
-  "M1+",
-  "macOS 14+",
-  "Linux CUDA",
-  "Splash",
-  "YASAKANI",
-  "716",
-  "v0.7.2",
-]) {
-  if (!ogText.includes(required)) fail(`og-image.html is missing current fact: ${required}`);
-}
-for (const stale of [
+  "Qwen4-35B-A3B",
   "Arete-27B-pi",
   "DeepSeek V4.1 Flash",
   "Kapitsa",
@@ -164,9 +142,24 @@ for (const stale of [
   "zh-TW mask",
   "0dff39f",
   "⟦",
-]) {
-  if (ogText.includes(stale)) fail(`og-image.html still contains stale OG text: ${stale}`);
+];
+
+function verifyBenchmark(label, text) {
+  for (const fact of ["pi-kami", "Qwen4-Max-Astra", "merge sort", "thinking off"]) {
+    if (!text.toLowerCase().includes(fact.toLowerCase())) fail(`${label} is missing ${fact}`);
+  }
+  // A list of speeds alone would still pass if the two hardware labels were swapped.
+  for (const [device, speed] of [["RTX 5090", 601], ["M5 Max", 186]]) {
+    const pair = new RegExp(`\\b(?:${device}:? ${speed} tok/s|${speed} tok/s on ${device})\\b`);
+    if (!pair.test(text)) fail(`${label} must pair ${device} with ${speed} tok/s`);
+  }
+  for (const stale of staleFacts) {
+    if (text.includes(stale)) fail(`${label} still contains stale OG text: ${stale}`);
+  }
 }
+
+const ogHtml = readUtf8(ogHtmlPath);
+verifyBenchmark("og-image.html", textContent(ogHtml.replace(/^[\s\S]*?<\/head>/i, "")));
 
 const ogJpg = readFileSync(ogJpgPath);
 const ogImageVersion = createHash("sha256").update(ogJpg).digest("hex").slice(0, 12);
@@ -178,32 +171,16 @@ verifyCacheBustedOgImageUrl("og:image", metaContent(indexHtml, "property", "og:i
 verifyCacheBustedOgImageUrl("twitter:image", metaContent(indexHtml, "name", "twitter:image"), ogImageVersion);
 if (!indexHtml.includes('property="og:image:width" content="1200"')) fail("index.html og:image:width is not 1200");
 if (!indexHtml.includes('property="og:image:height" content="630"')) fail("index.html og:image:height is not 630");
-const alt = indexHtml.match(/<meta property="og:image:alt" content="([^"]+)"/);
-if (!alt) fail("index.html is missing og:image:alt");
-const decodedAlt = decodeEntities(alt[1]);
-for (const required of [
-  "Qwen4-35B-A3B",
-  "~35 GB",
-  "128K–1M",
-  "175 t/s",
-  "CAST",
-  "steer_v2",
-  "OpenCC s2tw",
-  "System One",
-  "DwarfStar",
-  "ds4",
-  "M1+",
-  "macOS 14+",
-  "Linux CUDA",
-  "Splash",
-  "YASAKANI",
-  "716",
-  "v0.7.2",
-]) {
-  if (!decodedAlt.includes(required)) fail(`og:image:alt is missing current fact: ${required}`);
-}
-for (const stale of ["Arete-27B-pi", "DeepSeek V4.1 Flash", "Kapitsa", "~20 GB", "~33 GB", "64–256k", "256K–1M", "271 t/s", "279 t/s", "macOS 26.4+", "zh-TW mask", "⟦"]) {
-  if (decodedAlt.includes(stale)) fail(`og:image:alt still contains stale OG text: ${stale}`);
+if (metaContent(indexHtml, "property", "og:image:type") !== "image/jpeg") fail("Expected image/jpeg");
+const alt = metaContent(indexHtml, "property", "og:image:alt");
+verifyBenchmark("og:image:alt", alt);
+if (metaContent(indexHtml, "name", "twitter:image:alt") !== alt) fail("Image descriptions differ");
+const title = metaContent(indexHtml, "property", "og:title");
+const description = metaContent(indexHtml, "property", "og:description");
+verifyBenchmark("OG title and description", `${title} ${description}`);
+const command = indexHtml.match(/<code id="command">([\s\S]*?)<\/code>/)?.[1];
+if (command?.replace(/<[^>]+>/g, "") !== "pi install https://github.com/audreyt/pi-kami") {
+  fail("The guide is missing the copyable pi-kami install command");
 }
 
-console.log(`OG image verified (ds4 CAST v0.9.0): ${width}×${height}, source facts, and metadata are current.`);
+console.log(`OG image verified: ${width}×${height}, both benchmark pairs, metadata and JPEG hash.`);

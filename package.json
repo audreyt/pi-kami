@@ -1,7 +1,12 @@
 {
   "name": "pi-kami",
   "version": "0.9.0",
-  "description": "Run Qwen4-Max-Astra locally in pi with YASAKANI, Splash or DS4, R12 DFlash2, vision, steering and optional OpenCC conversion.",
+  "description": "Run Qwen4-Max-Astra locally in pi to explain code, read screenshots and draft replies.",
+  "homepage": "https://pi.audreyt.org/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/audreyt/pi-kami.git"
+  },
   "type": "module",
   "license": "MIT",
   "scripts": {

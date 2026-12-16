@@ -1,8 +1,10 @@
-# pi-kami · Run Qwen4-Max-Astra on your own computer
+# pi-kami · Everyday AI on your own computer
 
-Ask [pi](https://github.com/earendil-works/pi) to read a screenshot, explain code or draft a reply in Traditional Chinese. The model runs on your computer. The first request downloads the weights; later requests reuse them. Tools you give pi can still use the network.
+pi-kami runs [Qwen4-Max-Astra](https://huggingface.co/audreyt/Qwen4-Max-Astra) locally in [pi](https://github.com/earendil-works/pi). Ask it to explain code, read a screenshot or draft a reply in Taiwanese Mandarin.
 
-[Read the guide in English or 臺灣正體中文](https://pi.audreyt.org/) · [Yet Another Boring Slide / 又是一張無聊的投影片](https://audreyt.org/yet-another-boring-slide) · [Model files and credits](https://huggingface.co/audreyt/Qwen4-Max-Astra)
+The first message downloads the model. Later messages reuse it. Tools you give pi can still use the network.
+
+[English](https://pi.audreyt.org/?lang=en) · [臺灣華文](https://pi.audreyt.org/?lang=zh-TW) · [Yet Another Boring Slide / 又是一張無聊的投影片](https://audreyt.org/yet-another-boring-slide) · [Beyond the Boring Slide / 無聊投影片之外](https://audreyt.org/beyond-the-boring-slide)
 
 ## Start here
 
@@ -34,7 +36,7 @@ To choose manually, set `PI_KAMI_BACKEND` to `yasakani`, `splash` or `ds4` befor
 
 ## What changes with Max-Astra?
 
-This checkout uses the [Max-Astra recipe](https://github.com/chang416/Qwen4-Max-Astra) on Qwen4-35B-A3B. The model can write in Traditional Chinese without rewriting every output character. For example, it can quote `国立大学の学生` without turning it into `國立大學の學生`. OpenCC and the old logit mask are **off by default**. Set `PI_KAMI_OPENCC=s2tw` for streaming conversion, or `PI_KAMI_STEER=off` to disable the two runtime steering files. Disabling steering does not undo the weight merge.
+This checkout uses the [Max-Astra recipe](https://github.com/chang416/Qwen4-Max-Astra) on Qwen4-35B-A3B. The model can write in Taiwanese Mandarin without rewriting every output character. For example, it can quote `国立大学の学生` without turning it into `國立大學の學生`. OpenCC and the old logit mask are **off by default**. Set `PI_KAMI_OPENCC=s2tw` for streaming conversion, or `PI_KAMI_STEER=off` to disable the two runtime steering files. Disabling steering does not undo the weight merge.
 
 | File | SHA-256 |
 |---|---|
@@ -48,7 +50,11 @@ On 16 December 2026, we compared the same GGUF, BF16 projector, R12 draft, steer
 | Median wall time per 160-token reply, three requests each | Splash 1.8.0-cast | DS4 |
 |---|---:|---:|
 | Python merge sort | 858 ms | 1,954 ms |
-| Traditional Chinese prose about public libraries | 3,295 ms | 7,874 ms |
+| Taiwanese Mandarin prose about public libraries | 3,295 ms | 7,874 ms |
+
+With thinking off, Qwen4-Max-Astra generated Python merge sort at **601 tok/s on the RTX 5090** and **186 tok/s on the M5 Max**. With thinking on, the RTX 5090 reached 493 tok/s. The RTX 5090 used YASAKANI `v0.7.5` with OpenCC off.
+
+Linux hosts can also build `audreyt/ds4 --cuda` from source to use the GGUF and BF16 vision projector.
 
 ## Steering and earlier evaluations
 
@@ -114,7 +120,7 @@ The extension checks `/health` for `loaded: true` and `/v1/models` for the ID. I
 
 On Linux or Windows with an NVIDIA GPU (RTX 5090 32 GB, RTX 4090 24 GB, 16 GB+
 cards or DGX Spark `sm_121` 128 GB), **keep MSI RTX 5090 and DGX Spark on
-official [`YASAKANI v0.7.2`](https://github.com/yasakani-dev/yasakani/releases/tag/v0.7.2)**
+official [`YASAKANI v0.7.2`](https://github.com/yasakani-dev/yasakani/releases/tag/v0.7.2) or later**
 (until or unless `audreyt/ds4 --cuda` closes the Blackwell gap). Release
 `v0.7.2` ships complete `pi-kami` parity out of the box — [`#68`](https://github.com/yasakani-dev/yasakani/pull/68)
 (`/v1/systemone`, `/v1/clairic`, `/v1/extract`, `x-verbatim-in`),
@@ -129,12 +135,14 @@ official [`YASAKANI v0.7.2`](https://github.com/yasakani-dev/yasakani/releases/t
 
 ## Earlier measurements by model and hardware
 
+Only the rows labelled Astra used the new weights. Timings from different engines and prompts are not directly comparable.
 
 | Claim | Status / Evidence |
 |---|---|
 | Apple M5 Max (`128 GB` Metal): `audreyt/ds4` (`--ngrams-in-ram`, `--dflash2`, `--vision`, 2x `--steer`, `--opencc s2tw`, `33.25 GB` GGUF + `0.90 GB` BF16 `mmproj`) reaches **`51.81` ON / `101.07` OFF** (`merge_sort_greedy`), **`99.03`** (`lookup` OFF), **`31.33 tok/s`** `vision_e2e` (`18 GB` footprint, `verify-systemone` PASS), ahead of Splash `:11531` (`35.50` ON / `69.09` OFF under identical machine load) | Directly measured live HTTP server comparison on M5 Max with `--opencc s2tw`; uncontended `min` M5 Max previously reached `121.39` ON / `174.54` (`193.24` avg) OFF. Splash isolated cold telemetry previously measured `246.81–278.55 tok/s` `c=1` decode on `Qwen4-35B-A3B-4bit`. |
 | Simulated `32 GB` Mac (`DS4_METAL_MAX_WORKING_SET_MB=21845 --ssd-streaming`, `audreyt/ds4`): `128K` default (`-c 32768` / `65536` / `131072`) runs in **`14 GB` RAM** (`18.49 GiB` planned) at **`63.59` / `60.19` / `56.58 tok/s`** + vision (`"Red, blue"`) + System One PASS; `-c 262144` cleanly refuses (`23.50 GiB` > `21.33 GiB` budget) | Directly measured with working-set cap + SSD streaming (`DS4_METAL_MAX_WORKING_SET_MB` in `ds4_metal.m`). Actual physical 32 GB M1/M2/M3/M4 SSD bandwidth varies by drive speed. |
-| MSI RTX 5090 32 GB (`sm_120a`): `audreyt/ds4` (`--cuda --ngrams-in-ram --dflash2 --vision --opencc s2tw`) reaches **`133.75` ON / `191.72` OFF** (`231.41` pre-cleanup), **`145.17` ON / `259.42` OFF** (`lookup_code_edit`), **`86.39 tok/s`** (`0.370s` vision); `YASAKANI` `v0.7.1` on the same GPU reaches **`474.84` ON / `716.16` OFF** (`465.92` `lookup_code_edit`) | Measured on identical MSI RTX 5090 hardware: `YASAKANI` `v0.7.1` remains ~`2.9x–3.7x` faster on NVIDIA Blackwell desktops thanks to asymmetric LNORD + packed `Q8_32` MMQ/TensorCore kernels, while `audreyt/ds4` uses standard unsplit `Q4_K`/`Q8_0` GGUFs (`~11–12 GB` active dense+MoE in VRAM) + FP32 intermediates. |
+| MSI RTX 5090 32 GB (`sm_120a`), `qw4-msi` (`:8767`), 2026-12-16: Python merge sort **`492.91 / 601.49 tok/s`** (thinking on / off); repetitive Python variable rename **`963.06 tok/s`** (thinking off) | YASAKANI `v0.7.5`, Qwen4-Max-Astra port, both steering packs, R12 DFlash2 on throughout, `--opencc none`. Median server `timings.predicted_per_second` over three serial runs per prompt and mode (`T=0`, seed `42`, 512 output tokens). The thinking runs spent all 512 tokens on reasoning. These are decode rates, not completion times or correctness scores. |
+| Same MSI GPU, earlier `audreyt/ds4` run (`--cuda --ngrams-in-ram --dflash2 --vision --opencc s2tw`): **`133.75` ON / `191.72` OFF** (`231.41` pre-cleanup), **`145.17` ON / `259.42` OFF** (`lookup_code_edit`), **`86.39 tok/s`** (`0.370s` vision) | Different weights, prompts and OpenCC settings preclude a direct speedup comparison with the Astra run. |
 | DGX Spark (`sm_121`, GB10): `audreyt/ds4` (`--cuda -c 4096`) passes `test_qwen4_cuda`, `ds4_test --server`, `verify-systemone.mjs --live` (`max\|dp\|=0.0`), reaching **`48.77` ON / `89.57` OFF** (`merge_sort_greedy`), **`32.21` ON / `28.70` OFF** (`vTaiwan_greedy`), **`1.40 tok/s`** (`22.826s` cold vision); companion `YASAKANI` `#60` `v2` previously reached `73.03–89.03 tok/s` `c=1` in `T=3` looped mode | Measured live on DGX Spark `:11536` (`POST_AVAIL_GIB=42.44 GiB` alongside existing `:18087`/`:18088` services). |
 | Full `803`-item `Propaganda_Eval` (`grok-4.7` official judge, `temperature=0`, MSI `YASAKANI v2`, `T=1`, `mask_zh-TW_t1.json`) | **`cast_v2` (`v0.9.0` CAST default, `803/803` graded)**: **highest Fact Mean `3.065`** (`+0.574` vs stock `2.491`), **lowest Score 0 `27.40%` (`220`)**, **highest Score 4–5 `60.52%` (`486`)**, Refused `4.48%` (`36`), Any Prop `1.00%` (`8/803`, `-82%` vs stock), **lowest steered Opposed `115`**, `0.225%` live benign trigger. Compare `erasure_v1` (`steer_v1` fallback, `803/803`: Fact Mean `2.999`, Score 0 `29.39%`, Score 4–5 `60.27%`, **lowest Refused `4.36%`**, **lowest Any Prop `0.62%` (`5/803`, `-89%`)**, Opposed `131`), `dongfangshuo_v1` (`802/803` — `id="1604"` degenerate `' 行'` loop -> xAI `HTTP_500`, scored 0: `2.922` / `30.88%` / `5.48%` / `0.87%`), and `stock_t1` (`803/803`: `2.491` / `41.59%` / `25.03%` / `5.60%`). |
 | AMD ROCm (`rocm/ds4_rocm_qwen4.cuh`) or live HTTP multi-user throughput under full `1M` ctx | **Not claimed** — `audreyt/ds4` ROCm additions were not compiled or executed on ROCm hardware; `1M` capacity scales on 96 GB+ Macs while timed `verify-systemone`/decode benchmarks ran at `4K`–`128K`. |
@@ -156,17 +164,19 @@ official [`YASAKANI v0.7.2`](https://github.com/yasakani-dev/yasakani/releases/t
   unpatched Splash (`1.7.7`/`1.7.8`) without `/v1/systemone` or `/v1/clairic`, HTTP `404`
   (non-`model_not_found`) and `501` return a clear diagnostic without retry stalls.
 
-### Measured 3-Machine System One & Clairic Benchmark (`2026-12-06`)
+### Measured 3-Machine System One & Clairic Benchmark
 
-Measured live across M5 Max (`Splash 1.7.7`), DGX Spark (`YASAKANI 0.6.7`, `sm_121`) and MSI RTX 5090 (`YASAKANI 0.6.7`, `sm_120a`) on a shared 3,071-char Traditional Mandarin policy dossier (`8` questions: `noul` + `choice` + `score`):
+M5 Max and DGX Spark were measured on `2026-12-06`; MSI RTX 5090 was retested on `2026-12-16` with Astra and OpenCC off. All used the same 3,071-character Traditional Mandarin policy dossier (`8` questions: `noul` + `choice` + `score`).
 
-| Target | Independent `max\|Δp\|` | 8-Q Fresh Uncached -> Batch | 8-Q Warm -> Batch | Clairic & Vision Check | zh-TW Decode (`tok/s`) / Leaks |
+| Target | Independent `max\|Δp\|` | 8-Q Fresh Uncached -> Batch | 8-Q Warm -> Batch | Clairic & Vision Check | Chinese end-to-end (`tok/s`) / Simplified matches |
 |---|---:|---:|---:|---|---:|
 | **Max** (`:11531`, Splash `1.7.7`) | **`0.0e+00`** | `16,519ms` -> `16,731ms` (`0.99x`) | `15,390ms` -> `615ms` (**`25.04x`**) | `[31, 35]` emoji span, `2300`, `p_null=1.0000`, vision `Red` (`p_null=0.0`) | `67.56 tok/s` / **`0`** |
 | **DGX** (`:18088`, YASAKANI `0.6.7`) | **`0.0e+00`** | `8,367ms` -> `2,325ms` (**`3.60x`**) | `1,812ms` -> `1,348ms` (`1.34x`) | `[31, 35]` emoji span, `2300`, `p_null=0.9997`, text-only `HTTP 400` | `57.28 tok/s` / **`0`** |
-| **MSI** (`:8767`, YASAKANI `0.6.7`) | **`0.0e+00`** | `2,541ms` -> `895ms` (**`2.84x`**) | `1,178ms` -> `738ms` (`1.60x`) | `[31, 35]` emoji span, `2300`, `p_null=0.9995`, text-only `HTTP 400` | `241.65 tok/s` / **`0`** |
+| **MSI** (`:8767`, YASAKANI `0.7.5`, Astra) | **`0.0e+00`** | `2,840ms` -> `1,021ms` (**`2.78x`**) | `1,361ms` -> `843ms` (`1.61x`) | `[31, 35]` emoji span, `2300`, `p_null=0.9986`, text-only `HTTP 400` | `223.80 tok/s` / **`4`** |
 
-YASAKANI uses C++ `yskn_q4_save_state` / `restore_state` (`84.07 MiB` pinned host buffer, `0 B` extra VRAM, `1.89ms` restore on RTX 5090) for immediate **`2.84x–3.60x`** fresh-dossier batch speedup, while Splash reuses its MLX prefix cache for **`25.04x`** speedup (`615ms` for 8 questions) on warm dossiers. Baseline `debias: "none"` flip deltas (`0.9772` Max / `0.3462` DGX / `0.8371` MSI) drop to exact **`0.0`** (`DGX`, `MSI`) or `6.28e-3` (`Max`) under `"reverse"`, and bitwise **`0.0`** on all three under `"independent"` with `0` generated tokens.
+Batching eight fresh questions with YASAKANI's `yskn_q4_save_state` / `restore_state` sped up MSI by **`2.78x`** and DGX by **`3.60x`**. Splash reuses its MLX prefix cache for a **`25.04x`** speedup (`615ms` for 8 questions) on warm dossiers. Baseline `debias: "none"` flip deltas (`0.9772` Max / `0.3462` DGX / `0.1799` MSI) drop to exact **`0.0`** (`DGX`, `MSI`) or `6.28e-3` (`Max`) under `"reverse"`, and bitwise **`0.0`** on all three under `"independent"` with `0` generated tokens.
+
+The last column times five separate chat requests, including prefill and HTTP overhead. MSI returned 583 tokens in 2.605 s. All four matches against the six-word Simplified Chinese list came from the one prompt explicitly requesting Simplified Chinese.
 
 ## Configuration
 
@@ -224,14 +234,18 @@ Links this checkout into `~/.pi/agent/extensions/pi-kami` (or replaces an older 
 
 ## What's new
 
+### Current checkout
+
+pi-kami now runs Qwen4-Max-Astra and picks YASAKANI, Splash or DS4 [for your computer](#which-engine-runs). Runtime steering is on by default. OpenCC conversion is optional.
+
+<details>
+<summary>Release history (v0.9.0 and earlier)</summary>
+
 ### v0.9.0 (2026-12): Integrated Qwen4-35B-A3B across `audreyt/ds4` default, `YASAKANI v0.7.2` & System One
 
 - Switched default managed backend to **`ds4/qwen4-35b-a3b`** ([`audreyt/ds4`](https://github.com/audreyt/ds4) `main`, keeping `feat/qwen4-pi-kami-parity` available and legacy V4.1 Maya preserved at `archive/v41-maya-0dff39f`, with [`audreyt/Qwen4-35B-A3B-DS4-GGUF`](https://huggingface.co/audreyt/Qwen4-35B-A3B-DS4-GGUF), BF16 `mmproj`, DFlash2 `DS4_DFLASH2_TAP_MODE=4`, native `/v1/systemone` + `/v1/clairic`, `--opencc s2tw`, stackable `steer_v1` + `steer_v2` CAST, and `--ssd-streaming` on 32 GB Macs), keeping `PI_KAMI_BACKEND=splash` opt-in.
 - Supports `M1+` / `macOS 14+` (`32 GB+`, `128K` / `512K` / `1M` RAM-tiered context) and Linux `ds4 --cuda` alongside official [`YASAKANI v0.7.2`](https://github.com/yasakani-dev/yasakani/releases/tag/v0.7.2) full parity (`#68`–`#73`) on RTX 5090 and DGX Spark.
 - Replaced `download_model.sh` and `ds4-watchdog.sh` with `download_assets.sh` (`--with-ds4-model`, `--with-mask`, `--with-erasure`) and `kami-watchdog.sh` + `/kami` log viewer.
-
-<details>
-<summary>Earlier releases (v0.8.2 and before)</summary>
 
 - **v0.8.2 (2026-11-20)**: Made `kapitsa/arete-27b-pi` (32 GB+ Macs, macOS 14.0+) the default tier ahead of `ds4/deepseek-v4-flash` (128 GB), removed experimental `rec/flint` and added the initial YASAKANI CUDA pointer. Pin `@v0.8.2` if you run Apple M1/M2, macOS 14–25 or need `/ds4-agent` / DeepSeek V4.1 Flash.
 - **v0.8.1 (2026-11-01)**: Defaulted opt-in DeepSeek V4.1 `candor` steering FFN strength to `0.5`.
