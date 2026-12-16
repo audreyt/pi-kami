@@ -30,6 +30,7 @@ import {
 	type KamiBackend,
 } from "./backend.ts";
 import { ensureYasakaniModels, YASAKANI_ID } from "./yasakani.ts";
+import { formatBytes, watchDownload } from "./progress.ts";
 import {
 	CLAIRIC_PARAMETERS,
 	KAMI_DECIDE_COMMAND_NAME,
@@ -604,8 +605,11 @@ export function buildDs4ServeArgs(options: {
 
 	const defaultNgramsInRam = memoryGb >= 64;
 	const ngramsInRam = envFlagEnabled(env.PI_KAMI_NGRAMS_IN_RAM, defaultNgramsInRam);
-	const defaultSsdStreaming = platform === "darwin" && memoryGb < 48;
-	const ssdStreaming = envFlagEnabled(env.PI_KAMI_SSD_STREAMING, defaultSsdStreaming);
+	const mode = env.PI_KAMI_SSD_STREAMING?.trim().toLowerCase() || "auto";
+	if (!/^(auto|1|0|true|false|yes|no|on|off)$/.test(mode)) {
+		throw new Error(`Invalid PI_KAMI_SSD_STREAMING=${mode}; expected auto, on or off`);
+	}
+	const ssdStreaming = mode === "auto" ? platform === "darwin" && memoryGb < 48 : envFlagEnabled(mode, false);
 	const prefillChunk = env.PI_KAMI_PREFILL_CHUNK?.trim();
 
 	return [
@@ -734,12 +738,6 @@ function truncateText(value: string, width: number, ellipsis = "", pad = false):
 	return pad ? text + " ".repeat(Math.max(0, width - text.length)) : text;
 }
 
-function formatBytes(bytes: number): string {
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 async function readJson<T>(file: string): Promise<T | undefined> {
 	try {
 		return JSON.parse(await readFile(file, "utf8")) as T;
@@ -854,31 +852,43 @@ async function looksLikeSplashServer(pid: number): Promise<boolean> {
 	return !!args && /(?:^|[/\s])(?:ds4-server|splash|launcher\.py|yasakani)(?:\s|$)/.test(args);
 }
 
-async function withKamiLock<T>(fn: () => Promise<T>, cancellable = true): Promise<T> {
+async function withKamiLock<T>(fn: () => Promise<T>): Promise<T> {
 	await mkdir(KAMI_DIR, { recursive: true });
 	const ownerFile = join(KAMI_LOCK_DIR, "pid");
+	const startFile = join(KAMI_LOCK_DIR, "processStart");
+	const deadline = Date.now() + READY_TIMEOUT_MS;
 	for (;;) {
+		if (runtimeDisposed || shuttingDown) throw new Error("pi-kami startup cancelled");
 		try {
 			await mkdir(KAMI_LOCK_DIR);
 			break;
-		} catch (error: any) {
-			if (error?.code !== "EEXIST") throw error;
+		} catch (error) {
+			if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
 		}
 		const owner = Number((await readFile(ownerFile, "utf8").catch(() => "")).trim());
-		const created = await stat(KAMI_LOCK_DIR).then(
-			(info) => info.mtimeMs,
-			() => 0,
-		);
-		const ownerGone = owner ? !isPidAlive(owner) : Date.now() - created > 10_000;
-		if (ownerGone) {
+		// Older installs wrote only pid. Never expire a live owner's long download by age.
+		let stale = !isPidAlive(owner);
+		if (!owner) {
+			const info = await stat(KAMI_LOCK_DIR).catch(() => undefined);
+			if (!info) continue;
+			stale = Date.now() - info.mtimeMs > 10_000;
+		} else if (!stale) {
+			const expected = await readFile(startFile, "utf8").catch(() => "");
+			if (expected && expected !== "unknown") {
+				const actual = await processStart(owner);
+				stale = !!actual && expected !== actual;
+			}
+		}
+		if (stale) {
 			await rm(KAMI_LOCK_DIR, { recursive: true, force: true });
 			continue;
 		}
-		if (cancellable && (runtimeDisposed || shuttingDown)) throw new Error("pi-kami startup cancelled");
+		if (Date.now() >= deadline) throw new Error(`Timed out waiting for pi-kami startup lock at ${KAMI_LOCK_DIR}`);
 		await sleep(250);
 	}
-	await writeFile(ownerFile, String(process.pid), "utf8");
 	try {
+		await writeFile(ownerFile, String(process.pid), "utf8");
+		await writeFile(startFile, await getOwnProcessStart(), "utf8");
 		return await fn();
 	} finally {
 		await rm(KAMI_LOCK_DIR, { recursive: true, force: true });
@@ -1063,8 +1073,9 @@ async function runLogged(
 	label: string,
 	options: RunLoggedOptions = {},
 ): Promise<void> {
+	if (runtimeDisposed || shuttingDown) throw new Error(`${label} cancelled`);
 	await mkdir(SERVER_DIR, { recursive: true });
-	await appendLog(`\n[${new Date().toISOString()}] ${label}: ${command} ${args.join(" ")}\n`);
+	await appendLog(`\n[${new Date().toISOString()}] ${label}: ${command === "curl" ? command : [command, ...args].join(" ")}\n`);
 
 	const { onStatus, progressPrefix, env } = options;
 	let lastEmit = 0;
@@ -1162,7 +1173,6 @@ async function downloadPinnedFile(options: {
 	const partStat = await stat(part).catch(() => undefined);
 	if (partStat && partStat.size > size) await removeFile(part);
 
-	onStatus?.(`downloading ${label}`);
 	const curlArgs = [
 		"-fL",
 		"--retry",
@@ -1174,16 +1184,19 @@ async function downloadPinnedFile(options: {
 		part,
 		url,
 	];
-	await runLogged("curl", curlArgs, cwd, `download ${label}`, {
-		onStatus,
-		progressPrefix: `downloading ${label}`,
-	});
+	const stopProgress = onStatus && watchDownload({ part, size, label, onStatus });
+	try {
+		await runLogged("curl", curlArgs, cwd, `download ${label}`);
+	} finally {
+		stopProgress?.();
+	}
 
 	const downloadedStat = await stat(part).catch(() => undefined);
 	if (!downloadedStat || downloadedStat.size !== size) {
 		await removeFile(part);
 		throw new Error(`${label} size mismatch: expected ${size} B, got ${downloadedStat?.size ?? 0} B`);
 	}
+	onStatus?.(`verifying ${label}`);
 	const digest = await sha256OfFile(part);
 	if (digest !== sha256) {
 		await removeFile(part);
@@ -1939,7 +1952,14 @@ function registerSplashProvider(pi: ExtensionAPI): void {
 				contextWindow,
 				maxTokens,
 				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-				compat: {
+				compat: api === "anthropic-messages" ? {
+					supportsEagerToolInputStreaming: false,
+				} : api === "openai-responses" ? {
+					supportsDeveloperRole: false,
+					supportsStrictMode: false,
+				} : {
+					supportsDeveloperRole: false,
+					supportsStrictMode: false,
 					supportsStore: false,
 					supportsReasoningEffort: true,
 					maxTokensField: "max_tokens",
@@ -2046,17 +2066,16 @@ export default function (pi: ExtensionAPI) {
 		if (!isSplashModel(ctx.model)) return;
 		pendingStartupError = undefined;
 		if (await splashSessionHealthy()) return;
-		const notify = (message: string | undefined) => {
-			if (message) ctx.ui.notify(message, "info");
-		};
 		try {
-			await ensureSplashReady(notify);
+			await ensureSplashReady((message) => ctx.ui.setStatus("pi-kami", message));
 			ctx.ui.notify(`Qwen4-Max-Astra (${backendLabel}) ready`, "info");
 		} catch (error) {
 			const err = error instanceof Error ? error : new Error(describeError(error));
 			pendingStartupError = err;
 			ctx.ui.notify(`${backendLabel} startup failed: ${describeError(err)}`, "error");
 			throw err;
+		} finally {
+			ctx.ui.setStatus("pi-kami", undefined);
 		}
 	});
 

@@ -17,7 +17,7 @@ pi install https://github.com/audreyt/pi-kami
 Already using pi-kami? Run `pi update` instead of installing a second copy. To try this checkout before it reaches the public branch, run `pi -e ./index.ts` from the project directory.
 
 1. Start `pi`. Type `/model` and search for `Max-Astra`. Select the local model shown below for your machine.
-2. Send `What is 17 × 19? Reply with just the number.` The first turn takes longer because pi-kami downloads and checks the files. Type `/kami` to see the log.
+2. Send `What is 17 × 19? Reply with just the number.` The first turn downloads and checks the files. Watch the status line for progress, speed and time remaining, or type `/kami` to see the log.
 3. Look for `323`. While pi is open, `curl http://127.0.0.1:11508/v1/models` shows the local model ID. Quit pi to release the managed server once its last user disconnects.
 
 ## Which engine runs?
@@ -194,7 +194,7 @@ The last column times five separate chat requests, including prefill and HTTP ov
 * `PI_KAMI_YASAKANI_EXTERNAL` / `PI_KAMI_DS4_EXTERNAL` / `PI_KAMI_SPLASH_EXTERNAL`: set `1` to reuse an existing server without stopping it on quit.
 * `PI_KAMI_DS4_KEEP_METAL_ENV`: keep inherited `DS4_METAL_*` path/source environment variables when spawning `ds4-server` (default off; cleared cleanly so foreign checkouts never override shaders)
 * `PI_KAMI_NGRAMS_IN_RAM`: pass `--ngrams-in-ram` to `ds4-server` (default on at `>= 64 GB` RAM, off below)
-* `PI_KAMI_SSD_STREAMING`: pass `--ssd-streaming` to `ds4-server` (default on on macOS at `< 48 GB` RAM)
+* `PI_KAMI_SSD_STREAMING`: `auto` (default) enables DS4 streaming on Macs with less than 48 GB of memory. Use `on` or `off` to override it.
 * `PI_KAMI_PREFILL_CHUNK`: optional `--prefill-chunk` passed to `ds4-server`
 * `PI_KAMI_SPLASH_DATA_DIR`: passed to Splash as `SPLASH_DATA_DIR` (unset shares `~/Library/Application Support/Splash`)
 * `PI_KAMI_MAX_CONTEXT`: override RAM-tiered context (`ds4` defaults `128K` / `512K` / `1M`; `splash` defaults `262K` / `512K` / `1M`)
@@ -206,7 +206,7 @@ The last column times five separate chat requests, including prefill and HTTP ov
 * `PI_KAMI_SUPPRESS_TOKENS`: optional legacy logit mask for YASAKANI and DS4. Set `default` to download the pinned mask or specify your own JSON file.
 * `PI_KAMI_LOOP_ADAPTER`: optional path passed to Splash `--loop-adapter` (default off, `T=1`)
 * `PI_KAMI_REPRODUCIBLE` / `PI_KAMI_REPRODUCIBLE_SEED`: request seed and server seed (default on / `42`).
-* `PI_KAMI_READY_TIMEOUT_MS`: startup wait limit (default `600000`)
+* `PI_KAMI_READY_TIMEOUT_MS`: wait limit for the startup lock and for server readiness, applied separately (default `600000` ms each).
 * `PI_KAMI_WATCHDOG_SCRIPT`: override the bundled watchdog (`.sh` on Unix, `.ps1` on Windows).
 * `HF_TOKEN`: passed through for HuggingFace Hub downloads
 

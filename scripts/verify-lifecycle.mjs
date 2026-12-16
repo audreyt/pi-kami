@@ -141,6 +141,7 @@ if (childMode) {
 	const providers = new Map();
 	const handlers = new Map();
 	const notifications = [];
+	const statuses = [];
 	mod.default({
 		registerProvider(id, cfg) {
 			providers.set(id, cfg);
@@ -154,6 +155,10 @@ if (childMode) {
 	const ctx = {
 		model: { provider: mod.PROVIDER_ID, id: mod.MODEL_ID },
 		ui: {
+			setStatus(key, text) {
+				assert.equal(key, "pi-kami");
+				statuses.push(text);
+			},
 			notify(msg, level) {
 				notifications.push({ msg, level });
 			},
@@ -182,6 +187,8 @@ if (childMode) {
 		} catch (err) {
 			streamErr = err instanceof Error ? err.message : String(err);
 		}
+		assert.ok(statuses.length > 0);
+		assert.equal(statuses.at(-1), undefined, "failure must clear startup status");
 		process.stdout.write(JSON.stringify({ threw, streamErr }));
 		process.exit(0);
 	}
@@ -201,6 +208,8 @@ if (childMode) {
 		for (const fn of handlers.get("before_agent_start") ?? []) {
 			await fn({}, ctx);
 		}
+		assert.ok(statuses.some((s) => s?.startsWith("starting ")));
+		assert.equal(statuses.at(-1), undefined, "success must clear startup status");
 		const stateDir = join(process.env.HOME, ".pi", "kami", backend);
 		const statePath = join(stateDir, "server.json");
 		const state = JSON.parse(await readFile(statePath, "utf8"));
@@ -318,6 +327,23 @@ async function testPortProtectionAndExternal() {
 		assert.match(refused.threw, /PI_KAMI_DS4_EXTERNAL=1/);
 		assert.match(refused.streamErr, /PI_KAMI_DS4_EXTERNAL=1/);
 
+		// A live PID alone does not establish ownership after PID reuse.
+		const lock = join(home, ".pi", "kami", "lock");
+		await mkdir(lock);
+		await writeFile(join(lock, "pid"), String(process.pid));
+		const busy = await runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
+			HOME: home,
+			PI_KAMI_BACKEND: "ds4",
+			PI_KAMI_DS4_UNPINNED: "1",
+			PI_KAMI_DS4_PORT: String(port),
+			PI_KAMI_READY_TIMEOUT_MS: "100",
+			LIFECYCLE_ACTION: "refuse-unknown",
+		});
+		assert.equal(busy.status, 0, busy.stderr);
+		assert.match(JSON.parse(busy.stdout).threw, /Timed out waiting for pi-kami startup lock/);
+		assert.equal(await readFile(join(lock, "pid"), "utf8"), String(process.pid));
+		await writeFile(join(lock, "processStart"), "a previous process");
+
 		// With PI_KAMI_DS4_EXTERNAL=1 -> connects cleanly and leaves external listener alive on quit
 		res = await runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
 			HOME: home,
@@ -325,11 +351,13 @@ async function testPortProtectionAndExternal() {
 			PI_KAMI_DS4_UNPINNED: "1",
 			PI_KAMI_DS4_PORT: String(port),
 			PI_KAMI_DS4_EXTERNAL: "1",
+			PI_KAMI_READY_TIMEOUT_MS: "2000",
 			LIFECYCLE_ACTION: "external-reuse",
 		});
 		assert.equal(res.status, 0, res.stderr);
 		const reused = JSON.parse(res.stdout.trim());
 		assert.equal(reused.ok, true);
+		await assert.rejects(stat(lock), { code: "ENOENT" });
 		const stillUp = await fetch(`http://127.0.0.1:${port}/ready`);
 		assert.equal(stillUp.ok, true, "external server listener must remain running after pi quits");
 	} finally {

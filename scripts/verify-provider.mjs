@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { preferredBackend } from "../backend.ts";
+import { downloadProgress } from "../progress.ts";
 import { ensureYasakaniModels } from "../yasakani.ts";
 
 async function registeredExtension() {
@@ -79,6 +80,13 @@ for (const k of Object.keys(process.env)) {
 }
 
 const { mod } = await registeredExtension();
+
+// A resumed transfer starts half finished; only newly written bytes count toward its speed.
+const resumed = { at: 1000, bytes: 512 * 1024 };
+const progress = downloadProgress(1024 ** 2, resumed, { at: 3000, bytes: 768 * 1024 });
+assert.match(progress, /75% .*128\.0 KiB\/s, 0:02 left/);
+assert.doesNotMatch(downloadProgress(1024 ** 2, resumed, resumed), /left|NaN|Infinity/);
+assert.match(downloadProgress(1024 ** 2, resumed, { at: 4000, bytes: 1024 ** 2 - 1 }), /99%/);
 
 // The test machine can itself have any of the three engines installed.
 assert.equal(mod.selectedBackend(undefined), mod.DEFAULT_BACKEND);
@@ -273,6 +281,16 @@ const ds4LowMemArgs = mod.buildDs4ServeArgs({
 assert.equal(ds4LowMemArgs.includes("--ngrams-in-ram"), false);
 assert.ok(ds4LowMemArgs.includes("--ssd-streaming"));
 
+const streaming = (memoryGb, mode) => mod.buildDs4ServeArgs({
+	contextWindow: 131_072, assetsDir: "/tmp/assets", platform: "darwin", memoryGb,
+	env: { PI_KAMI_SSD_STREAMING: mode },
+}).includes("--ssd-streaming");
+assert.equal(streaming(32, "auto"), true);
+assert.equal(streaming(64, "auto"), false);
+assert.equal(streaming(32, "off"), false);
+assert.equal(streaming(64, "yes"), true);
+assert.throws(() => streaming(64, "sometimes"), /PI_KAMI_SSD_STREAMING/);
+
 // 3b. Splash loads the same GGUF locally instead of resolving a separate MLX model.
 const defaultArgs = mod.buildSplashServeArgs({
 	port: 11508,
@@ -352,6 +370,9 @@ assert.equal(unpinnedDs4.baseUrl, "http://127.0.0.1:11508/v1");
 assert.equal(unpinnedDs4.model.id, "qwen4-35b-a3b");
 assert.equal(unpinnedDs4.model.contextWindow, 524_288);
 assert.deepEqual(unpinnedDs4.model.input, ["text", "image"]);
+assert.equal(unpinnedDs4.model.compat.thinkingFormat, "chat-template");
+assert.equal(unpinnedDs4.model.compat.supportsDeveloperRole, false);
+assert.equal(unpinnedDs4.model.compat.supportsStrictMode, false);
 assert.equal(unpinnedDs4.seeded.seed, 42);
 assert.equal(unpinnedDs4.explicitMinusOne, null, "explicit seed=-1 must not be overwritten");
 
@@ -369,10 +390,15 @@ assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_DS4_PORT: "11536" }), "http://127.
 const anthropic = runProbe({ PI_KAMI_BACKEND: "ds4", PI_KAMI_DS4_UNPINNED: "1", PI_KAMI_PROTOCOL: "anthropic" });
 assert.equal(anthropic.api, "anthropic-messages");
 assert.equal(anthropic.baseUrl, "http://127.0.0.1:11508");
+assert.equal(anthropic.model.compat.supportsEagerToolInputStreaming, false);
+assert.equal(anthropic.model.compat.chatTemplateKwargs, undefined);
 
 const responses = runProbe({ PI_KAMI_BACKEND: "ds4", PI_KAMI_DS4_UNPINNED: "1", PI_KAMI_PROTOCOL: "openai-responses" });
 assert.equal(responses.api, "openai-responses");
 assert.equal(responses.baseUrl, "http://127.0.0.1:11508/v1");
+assert.equal(responses.model.compat.supportsDeveloperRole, false);
+assert.equal(responses.model.compat.supportsStrictMode, false);
+assert.equal(responses.model.compat.chatTemplateKwargs, undefined);
 
 if (process.platform !== "darwin") {
 	const gatedSplash = runProbe({ PI_KAMI_BACKEND: "splash" });

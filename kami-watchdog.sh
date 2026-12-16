@@ -36,10 +36,8 @@ pid_alive() {
 }
 
 mtime_sec() {
-  case "$(uname -s)" in
-    Darwin) stat -f %m "$1" 2>/dev/null || echo 0 ;;
-    *) stat -c %Y "$1" 2>/dev/null || echo 0 ;;
-  esac
+  # GNU stat also accepts -f, but gives filesystem information, not the lease mtime.
+  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
 }
 
 process_args() {
