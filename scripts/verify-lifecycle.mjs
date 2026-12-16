@@ -500,6 +500,8 @@ async function testManagedLaunchAndShutdown() {
 			});
 			assert.equal(res.status, 0, res.stderr);
 			const out = JSON.parse(res.stdout);
+			// The watchdog needs server.json until shutdown, even if an argv assertion fails.
+			assert.equal(await waitFor(() => !pidAlive(out.state.pid), 6000), true);
 			assert.equal(out.state.managedBy, "pi-kami-yasakani");
 			assert.equal(out.leasesDuring.length, 1);
 			assert.equal(out.leasesAfter.length, 0);
@@ -507,7 +509,6 @@ async function testManagedLaunchAndShutdown() {
 			assert.equal(argv[argv.indexOf("--model-dir") + 1], home);
 			assert.equal(argv[argv.indexOf("--dflash2") + 1], draft);
 			assert.equal(argv[argv.indexOf("--host-expert-layers") + 1], offload, gpu);
-			assert.equal(await waitFor(() => !pidAlive(out.state.pid), 6000), true);
 		} finally {
 			await rm(home, { recursive: true, force: true });
 		}
