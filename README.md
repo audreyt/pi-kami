@@ -32,7 +32,39 @@ Already using pi-kami? Run `pi update` instead of installing a second copy. To t
 - **Splash:** Use a launcher with local GGUF, vision, DFlash2 and CAST support. The tested build is `1.8.0-cast`. Use `PI_KAMI_SPLASH_BIN` if the launcher is outside your PATH. Splash and DS4 share a single copy of the GGUF, projector and draft.
 - **DS4:** Install Git, Make and a C compiler (on macOS, `xcode-select --install`). On Linux install the appropriate GPU toolchain. pi-kami builds the engine on first use unless you provide `PI_KAMI_DS4_BIN`.
 
-To choose manually, set `PI_KAMI_BACKEND` to `yasakani`, `splash` or `ds4` before starting pi. Unset it or use `auto` for hardware selection. Explicit selection never switches engines after a failed launch.
+To choose manually, set `PI_KAMI_BACKEND` to `yasakani`, `splash` or `ds4` before starting pi. Unset it or use `auto` for hardware selection. Explicit selection never switches engines after a failed launch. For the upstream **Max-Astra 2.0** pack, [connect to Basalt](#max-astra-20-on-basalt).
+
+## DGX Spark
+
+For a quick answer, try:
+
+```sh
+pi --model yasakani/qwen4-35b-a3b-yskn --thinking off
+```
+
+Spark's GB10 shares system memory. When `nvidia-smi` reports `12.1, [N/A]` for compute capability and free VRAM, pi-kami keeps the experts on the GPU. If you start YASAKANI yourself, use `--host-expert-layers off` and keep the R12 `--dflash2` file. With YASAKANI 0.7.5, `auto` needs a free VRAM reading and can fail before the first prompt.
+
+If the server is already running, compare thinking modes before changing the model. On our Spark's existing Qwen4 server, one Python merge sort took 1.44 seconds to decode with thinking off (294 tokens, 204 tok/s). With thinking on, 498 of the 512 tokens went to reasoning and the answer was cut short (9.33 seconds, 55 tok/s). These are single requests with temperature 0 and seed 42, not Max-Astra 2.0 benchmarks.
+
+## Max-Astra 2.0 on Basalt
+
+The `v2` in `astra-v2.yskn` names a YASAKANI weight profile. [Max-Astra 2.0](https://github.com/chang416/Qwen4-Max-Astra/releases/tag/v2.0.0) uses a separate **STQ-2.85-Apex** `.basalt` pack with MTPv2. It runs on a Blackwell GPU with [Basalt 0.8.0](https://github.com/jesdga95/basalt/releases/tag/v0.8.0). Selecting it leaves your YASAKANI and GGUF files in place.
+
+Build the Formosa pack using the [Trinity merge and STQ steps](https://github.com/chang416/Qwen4-Max-Astra/blob/9380f0892948ce15b13a8d516db851103ab6e023/README.md). **Build with the [Basalt 0.7.3 tools](https://github.com/jesdga95/basalt/tree/v0.7.3/tools), serve with 0.8.0.** Pass the 0.7.3 `tools` directory containing `model_file.py` to `--basalt-tools-dir` in both Python commands. The 2.0.0 merger expects a five-field header; the 0.8.0 tools return eight fields and the merge fails at the final write.
+
+Set `models[0].model` in the [upstream config](https://github.com/chang416/Qwen4-Max-Astra/blob/v2.0.0/configs/basalt_config.rtx5060-8gb.json) to the absolute path of the finished pack.
+
+```sh
+# In the Max-Astra checkout, with the Basalt executable on PATH:
+basalt serve --config configs/basalt_config.rtx5060-8gb.json --more-samplers on
+
+# In another terminal, after the model loads:
+PI_KAMI_BACKEND=basalt pi --model basalt/qwen4-max-astra-35b --thinking off
+```
+
+The upstream alias is `qwen4-max-astra-35b`. If you change the port or context, match them with `PI_KAMI_BASALT_PORT` (default `28100`) and `PI_KAMI_MAX_CONTEXT` (default `196608`). pi-kami checks the loaded alias on loopback. You manage the pack, server and logs. For `kami_decide` and `kami_extract`, set `PI_KAMI_BASE_URL` to a separate System One server.
+
+We verified the 25.90 GiB pack on an RTX 5090 alongside YASAKANI. With 4,888 MiB of VRAM free, the image encoder ran out of memory during warm-up. Starting Basalt with `--vision cpu`, one slot and a 16K context kept text generation on the GPU. With `PI_KAMI_MAX_CONTEXT=16K`, pi returned `323` for `17 × 19`. This checks the connection and generation, not the upstream RTX 5060 speed figures.
 
 ## What changes with Max-Astra?
 
@@ -149,7 +181,7 @@ Only the rows labelled Astra used the new weights. Timings from different engine
 
 ## Local System One tools (`kami_decide` & `kami_extract`)
 
-`pi-kami` registers two System One tools and two interactive slash commands on all platforms (including Linux hosts talking to remote or local YASAKANI servers):
+`pi-kami` registers two System One tools and two interactive slash commands on all platforms (with Basalt, only when `PI_KAMI_BASE_URL` is set):
 
 - **`kami_decide` / `/kami-decide` (`POST ${PI_KAMI_BASE_URL}/v1/systemone`)**:
   uses the `SNAP_PARAMETERS` schema (`noul`, `choice`, `score`, zero generated output tokens) plus `debias`: `"none"` (default), `"reverse"` (averages forward and reversed option permutations and reports `order_delta`), or `"independent"` (per-option binary scoring + softmax with exact `|dp| == 0.0` permutation invariance).
@@ -180,7 +212,7 @@ The last column times five separate chat requests, including prefill and HTTP ov
 
 ## Configuration
 
-* `PI_KAMI_BACKEND`: `auto` (default), `yasakani`, `splash` or `ds4`.
+* `PI_KAMI_BACKEND`: `auto` (default), `yasakani`, `splash`, `ds4` or `basalt` (external server only).
 * `PI_KAMI_BASE_URL`: base URL or preset (`max` `:11508`, `max-alt` `:11531`, `dgx` `:18088`, `msi` `:8767`, or custom `http(s)://...`) for `kami_decide` (`/v1/systemone`) and `kami_extract` (`/v1/clairic`).
 * `PI_KAMI_API_KEY`: optional Bearer token for `PI_KAMI_BASE_URL` endpoints (unset for local `ds4`/Splash/YASAKANI)
 * `PI_KAMI_PROTOCOL`: `openai` (default), `openai-responses` or `anthropic`

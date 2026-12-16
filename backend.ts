@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export type KamiBackend = "yasakani" | "splash" | "ds4";
+export type KamiBackend = "yasakani" | "splash" | "ds4" | "basalt";
 
 export const SPLASH_VERSION = process.env.PI_KAMI_SPLASH_VERSION?.trim() || "1.8.0-cast";
 export const SPLASH_UNPACK_DIR = join(homedir(), ".pi", "kami", "splash", "runtime", `splash-${SPLASH_VERSION}-arm64-macos26`);
@@ -50,6 +50,8 @@ export function parseBackend(rawValue: string | undefined, preferred: KamiBacken
 		case "yskn":
 		case "yasakani":
 			return "yasakani";
+		case "basalt":
+			return "basalt";
 		case "splash":
 		case "mlx":
 			return "splash";
@@ -57,7 +59,7 @@ export function parseBackend(rawValue: string | undefined, preferred: KamiBacken
 		case "ds4-server":
 			return "ds4";
 		default:
-			throw new Error(`Invalid PI_KAMI_BACKEND=${rawValue}; expected auto, yasakani, splash or ds4`);
+			throw new Error(`Invalid PI_KAMI_BACKEND=${rawValue}; expected auto, yasakani, splash, ds4 or basalt`);
 	}
 }
 

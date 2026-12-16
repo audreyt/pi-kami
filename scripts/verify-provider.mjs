@@ -359,6 +359,20 @@ assert.equal(native.model.id, "qwen4-35b-a3b-yskn");
 assert.equal(native.baseUrl, "http://127.0.0.1:8767/v1");
 assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_YASAKANI_PORT: "8767" }), "http://127.0.0.1:8767");
 
+// The upstream Astra 2.0 config has its own alias, port and context, independent of host RAM.
+const basalt = runProbe({ PI_KAMI_BACKEND: "basalt", PI_KAMI_YASAKANI_PORT: "8767" });
+assert.deepEqual(basalt.providerIds, ["basalt"]);
+assert.equal(basalt.model.id, "qwen4-max-astra-35b");
+assert.equal(basalt.baseUrl, "http://127.0.0.1:28100/v1");
+assert.equal(basalt.model.contextWindow, 196608);
+assert.deepEqual(basalt.toolNames, [], "Basalt does not serve System One");
+const customBasalt = runProbe({
+	PI_KAMI_BACKEND: "basalt", PI_KAMI_BASALT_PORT: "8181", PI_KAMI_MAX_CONTEXT: "32K", PI_KAMI_BASE_URL: "dgx",
+});
+assert.equal(customBasalt.baseUrl, "http://127.0.0.1:8181/v1");
+assert.equal(customBasalt.model.contextWindow, 32768);
+assert.deepEqual(customBasalt.toolNames, ["kami_decide", "kami_extract"]);
+
 const unpinnedDs4 = runProbe({ PI_KAMI_BACKEND: "ds4", PI_KAMI_DS4_UNPINNED: "1", PI_KAMI_MAX_CONTEXT: "512K" });
 assert.equal(unpinnedDs4.providerId, "ds4");
 assert.equal(unpinnedDs4.managedBy, "pi-kami-ds4");

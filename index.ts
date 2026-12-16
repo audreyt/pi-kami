@@ -42,6 +42,7 @@ import {
 	KAMI_EXTRACT_PARAMETERS,
 	KAMI_EXTRACT_TOOL_NAME,
 	SNAP_PARAMETERS,
+	hasExplicitKamiBaseUrl,
 	isUnsupportedSystemOneResponse,
 	localProviderPort,
 	normalizeKamiBaseUrl,
@@ -92,9 +93,11 @@ export function selectedBackend(rawValue: string | undefined = process.env.PI_KA
 
 export const BACKEND: KamiBackend = selectedBackend();
 export const PROVIDER_ID = BACKEND;
-export const MODEL_ID = BACKEND === "yasakani" ? YASAKANI_ID : "qwen4-35b-a3b";
+export const MODEL_ID = {
+	yasakani: YASAKANI_ID, splash: "qwen4-35b-a3b", ds4: "qwen4-35b-a3b", basalt: "qwen4-max-astra-35b",
+}[BACKEND];
 export const MANAGED_BY = `pi-kami-${BACKEND}`;
-const backendLabel = { ds4: "ds4", splash: "Splash", yasakani: "YASAKANI" }[BACKEND];
+const backendLabel = { ds4: "ds4", splash: "Splash", yasakani: "YASAKANI", basalt: "Basalt" }[BACKEND];
 export const STEERING_VARIANT = "cast" as const;
 
 const KAMI_DIR = join(homedir(), ".pi", "kami");
@@ -202,7 +205,7 @@ const DS4_MIN_MACOS_MAJOR = 14;
 
 const DS4_UNPINNED = envFlagEnabled(process.env.PI_KAMI_DS4_UNPINNED ?? process.env.PI_KAMI_SPLASH_UNPINNED, false);
 const SPLASH_UNPINNED = envFlagEnabled(process.env.PI_KAMI_SPLASH_UNPINNED, false);
-const SPLASH_ALLOW_EXTERNAL = envFlagEnabled(
+const SPLASH_ALLOW_EXTERNAL = BACKEND === "basalt" || envFlagEnabled(
 	(BACKEND === "yasakani" ? process.env.PI_KAMI_YASAKANI_EXTERNAL : process.env.PI_KAMI_DS4_EXTERNAL ?? process.env.PI_KAMI_SPLASH_EXTERNAL) ?? process.env.PI_KAMI_EXTERNAL,
 	false,
 );
@@ -264,6 +267,7 @@ type SplashLease = {
 
 type SplashModelInfo = {
 	id?: string;
+	status?: { value: string };
 	owned_by?: string;
 	active?: boolean;
 };
@@ -382,6 +386,7 @@ export function defaultContextForBackend(
 	memoryGb: number = soldMemoryGb(),
 	rawOverride: string | undefined = process.env.PI_KAMI_MAX_CONTEXT,
 ): number {
+	if (backend === "basalt") return parseContextTokens(rawOverride) ?? 196_608;
 	return backend === "splash" ? splashDefaultContext(memoryGb, rawOverride) : ds4DefaultContext(memoryGb, rawOverride);
 }
 
@@ -477,6 +482,7 @@ export function detectHardwareProblem(
 	backend: KamiBackend = BACKEND,
 	host: HostInfo = currentHostInfo(),
 ): string | undefined {
+	if (backend === "basalt") return undefined; // Always connects to an existing server.
 	if (backend === "yasakani") {
 		if (process.env.PI_KAMI_YASAKANI_BIN?.trim() ||
 			((host.platform === "linux" || host.platform === "win32") && (host.arch === "x64" || host.arch === "arm64"))) return undefined;
@@ -1455,6 +1461,7 @@ async function ensureManagedAssets(onStatus?: StatusCallback): Promise<string> {
 
 function modelIdMatchesQwen4(id: string | undefined): boolean {
 	if (!id) return false;
+	if (BACKEND === "basalt") return id === MODEL_ID;
 	const lower = id.toLowerCase();
 	if (BACKEND === "yasakani") return lower === MODEL_ID;
 	return lower === MODEL_ID || lower === SPLASH_MODEL_REPO.toLowerCase() || lower.includes("qwen4-35b-a3b");
@@ -1462,13 +1469,14 @@ function modelIdMatchesQwen4(id: string | undefined): boolean {
 
 async function probeSplashEndpoint(): Promise<SplashProbe> {
 	let ready = false;
+	const reportsLoaded = BACKEND === "yasakani" || BACKEND === "basalt";
 	try {
 		const health = await fetch(HEALTH_URL, {
 			headers: { Connection: "close" },
 			signal: AbortSignal.timeout(HTTP_CHECK_TIMEOUT_MS),
 		});
 		if (!health.ok) return { ok: false, ready: false };
-		if (BACKEND === "yasakani") {
+		if (reportsLoaded) {
 			const status = await health.json();
 			ready = status.loaded === true;
 		}
@@ -1476,7 +1484,7 @@ async function probeSplashEndpoint(): Promise<SplashProbe> {
 		return { ok: false, ready: false };
 	}
 
-	if (BACKEND !== "yasakani") {
+	if (!reportsLoaded) {
 		try {
 			const readyRes = await fetch(READY_URL, {
 				headers: { Connection: "close" },
@@ -1502,6 +1510,7 @@ async function probeSplashEndpoint(): Promise<SplashProbe> {
 					(item): item is SplashModelInfo => typeof item === "object" && item !== null,
 				);
 				const matched = items.find((item) => modelIdMatchesQwen4(item.id));
+				if (BACKEND === "basalt") ready = ready && matched?.status?.value === "loaded";
 				modelId = matched?.id ?? items[0]?.id;
 				summary = items.map((item) => item.id ?? "unknown").join(", ") || "none";
 			}
@@ -1759,10 +1768,10 @@ async function ensureSplashReadyInner(onStatus?: StatusCallback): Promise<void> 
 	const problem = skipHardwareCheck ? undefined : detectHardwareProblem();
 	if (problem) throw new Error(problem);
 	const label = backendLabel;
-	const extEnvHint = `PI_KAMI_${BACKEND.toUpperCase()}_EXTERNAL=1`;
+	const extEnvHint = BACKEND === "basalt" ? "PI_KAMI_BACKEND=basalt" : `PI_KAMI_${BACKEND.toUpperCase()}_EXTERNAL=1`;
 
 	await withKamiLock(async () => {
-		const state = await ownedServer();
+		const state = BACKEND === "basalt" ? undefined : await ownedServer();
 		const listeningPids = await findListeningPidsOnPort(SPLASH_PORT);
 		const probe = listeningPids.length > 0 || !state ? await probeSplashEndpoint() : { ok: false, ready: false };
 
@@ -1917,7 +1926,7 @@ function registerSplashProvider(pi: ExtensionAPI): void {
 	const baseUrl = api === "anthropic-messages" ? BASE_URL : API_BASE_URL;
 	const contextWindow = defaultContextForBackend();
 	const maxTokens = advertisedMaxTokens(contextWindow);
-	const displayName = `Qwen4-Max-Astra (${backendLabel} local)`;
+	const displayName = `Qwen4-Max-Astra${BACKEND === "basalt" ? " 2.0" : ""} (${backendLabel} local)`;
 
 	pi.registerProvider(PROVIDER_ID, {
 		name: displayName,
@@ -2044,8 +2053,8 @@ export default function (pi: ExtensionAPI) {
 	activeSetupChild = undefined;
 
 	registerSplashProvider(pi);
-	registerKamiCommand(pi);
-	registerSystemOne(pi, {
+	if (BACKEND !== "basalt") registerKamiCommand(pi);
+	if (BACKEND !== "basalt" || hasExplicitKamiBaseUrl()) registerSystemOne(pi, {
 		ensureReady: async () => {
 			if (await splashSessionHealthy()) return;
 			if (!skipHardwareCheck && detectHardwareProblem()) return;

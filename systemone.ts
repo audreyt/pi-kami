@@ -92,6 +92,11 @@ export function normalizeKamiBaseUrl(raw: string): string {
 }
 
 export function localProviderPort(env: NodeJS.ProcessEnv = process.env): number {
+	if (env.PI_KAMI_BACKEND?.trim().toLowerCase() === "basalt") {
+		const port = Number(env.PI_KAMI_BASALT_PORT ?? 28100);
+		if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PI_KAMI_BASALT_PORT");
+		return port;
+	}
 	return Number(env.PI_KAMI_YASAKANI_PORT ?? env.PI_KAMI_DS4_PORT ?? env.PI_KAMI_SPLASH_PORT ?? 11508) || 11508;
 }
 

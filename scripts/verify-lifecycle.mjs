@@ -297,15 +297,16 @@ process.on("SIGINT", stop);
 async function testPortProtectionAndExternal() {
 	const home = await mkdtemp(join(tmpdir(), "pi-kami-ext-"));
 	const port = await freePort();
+	let models = [{ id: "qwen4-35b-a3b" }];
 	const rogue = createServer((req, res) => {
-		if (req.url === "/health" || req.url === "/ready") {
+		if (req.url === "/health" || (req.url === "/ready" && !models[0].status)) {
 			res.writeHead(200, { "Content-Type": "application/json", Connection: "close" });
-			res.end(JSON.stringify({ status: "ok" }));
+			res.end(JSON.stringify({ status: "ok", loaded: true }));
 			return;
 		}
 		if (req.url === "/v1/models") {
 			res.writeHead(200, { "Content-Type": "application/json", Connection: "close" });
-			res.end(JSON.stringify({ data: [{ id: "qwen4-35b-a3b" }] }));
+			res.end(JSON.stringify({ data: models }));
 			return;
 		}
 		res.writeHead(404);
@@ -360,6 +361,21 @@ async function testPortProtectionAndExternal() {
 		await assert.rejects(stat(lock), { code: "ENOENT" });
 		const stillUp = await fetch(`http://127.0.0.1:${port}/ready`);
 		assert.equal(stillUp.ok, true, "external server listener must remain running after pi quits");
+
+		// Basalt's /health describes the last active model, not necessarily the requested one.
+		const basalt = (action) => runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
+			HOME: home, PI_KAMI_BACKEND: "basalt", PI_KAMI_BASALT_PORT: String(port), LIFECYCLE_ACTION: action,
+		});
+		models = [{ id: "qwen4-35b-a3b-yskn", status: { value: "loaded" } }];
+		for (const status of ["missing", "failed", "loaded"]) {
+			if (status !== "missing") models[1] = { id: "qwen4-max-astra-35b", status: { value: status } };
+			const result = await basalt(status === "loaded" ? "external-reuse" : "refuse-unknown");
+			assert.equal(result.status, 0, result.stderr);
+			const outcome = JSON.parse(result.stdout);
+			if (status === "loaded") assert.equal(outcome.ok, true);
+			else assert.match(outcome.streamErr, /not ready with qwen4-max-astra-35b/);
+		}
+		assert.equal((await fetch(`http://127.0.0.1:${port}/health`)).ok, true);
 	} finally {
 		await new Promise((r) => rogue.close(r));
 		await rm(home, { recursive: true, force: true });
