@@ -129,12 +129,17 @@ const invalid = await makeFixture(true);
 const stale = await makeFixture(false);
 
 try {
-	// 1. Fresh download verifies the 2 default CAST steering banks (mask is opt-in)
+	// 1. Fresh installs need only Dongfangshuo. CAST and the mask are opt-in.
 	let res = await runScript(valid);
 	assert.equal(res.status, 0, res.stderr);
 	assert.deepEqual(await readFile(join(valid, "dest", "dongfangshuo-qwen4-abliterated.steer.safetensors")), refusalBuf);
-	assert.deepEqual(await readFile(join(valid, "dest", "arete-cast-only-L16_39.steer.safetensors")), castBuf);
+	await assert.rejects(stat(join(valid, "dest", "arete-cast-only-L16_39.steer.safetensors")), { code: "ENOENT" });
 	await assert.rejects(stat(join(valid, "dest", "mask_zh-TW_t1.json")));
+	assert.equal((await readFile(join(valid, "calls"), "utf8")).trim().split("\n").length, 1);
+
+	res = await runScript(valid, ["--with-cast"]);
+	assert.equal(res.status, 0, res.stderr);
+	assert.deepEqual(await readFile(join(valid, "dest", "arete-cast-only-L16_39.steer.safetensors")), castBuf);
 	assert.equal(
 		(await readFile(join(valid, "dest", "arete-cast-only-L16_39.steer.safetensors.sha256"), "utf8")).trim(),
 		sha(castBuf),
@@ -143,7 +148,7 @@ try {
 	assert.equal(firstCalls.length, 2);
 
 	// 2. Second run triggers zero curl calls (cached reuse)
-	res = await runScript(valid);
+	res = await runScript(valid, ["--with-cast"]);
 	assert.equal(res.status, 0, res.stderr);
 	const secondCalls = (await readFile(join(valid, "calls"), "utf8")).trim().split("\n");
 	assert.equal(secondCalls.length, 2, "cached run must not invoke curl again");
@@ -164,7 +169,7 @@ try {
 
 	// 5. Corrupt download fails closed and preserves existing good file
 	await writeFile(join(invalid, "dest", "arete-cast-only-L16_39.steer.safetensors"), "prior-good");
-	res = await runScript(invalid);
+	res = await runScript(invalid, ["--with-cast"]);
 	assert.notEqual(res.status, 0, "corrupt payload must fail SHA-256/size verification");
 	assert.equal(
 		await readFile(join(invalid, "dest", "arete-cast-only-L16_39.steer.safetensors"), "utf8"),
@@ -174,7 +179,7 @@ try {
 
 	// 6. Corrupt cached file on disk triggers clean re-download
 	await writeFile(join(stale, "dest", "arete-cast-only-L16_39.steer.safetensors"), "corrupt!");
-	res = await runScript(stale);
+	res = await runScript(stale, ["--with-cast"]);
 	assert.equal(res.status, 0, res.stderr);
 	assert.deepEqual(await readFile(join(stale, "dest", "arete-cast-only-L16_39.steer.safetensors")), castBuf);
 
@@ -220,7 +225,7 @@ try {
 	await assert.rejects(stat(join(nativeDir, "models", "Qwen4-Max-Astra-DS4-Q4K-Q8-PLE4.gguf")));
 
 	console.log(
-		"Downloader verified (Max-Astra YQK4 + GGUF + R12): SHA-256, cached reuse, --with-erasure, --with-mask, native and shared assets paths, fail-closed corruption handling",
+		"Downloader verified (Max-Astra YQK4 + GGUF + R12): SHA-256, cached reuse, --with-cast, --with-erasure, --with-mask, native and shared assets paths, fail-closed corruption handling",
 	);
 } finally {
 	await Promise.all([valid, invalid, stale].map((dir) => rm(dir, { recursive: true, force: true })));

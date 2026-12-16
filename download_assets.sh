@@ -1,10 +1,11 @@
 #!/bin/sh
 # audreyt/pi-kami asset fetcher. The provider also manages native YASAKANI downloads.
 #
-# By default, downloads and verifies the lightweight (~9.18 MB) steering banks
+# By default, downloads and verifies only the Dongfangshuo steering pack
 # from audreyt/Qwen4-Max-Astra:
 #
 #   1. dongfangshuo-qwen4-abliterated.steer.safetensors (7,866,934 B, steer_v1)
+#   Optional (--with-cast / PI_KAMI_WITH_CAST=1):
 #   2. arete-cast-only-L16_39.steer.safetensors         (1,312,591 B, steer_v2 CAST)
 #   Optional (--with-mask / PI_KAMI_WITH_MASK=1):
 #   3. mask_zh-TW_t1.json                               (256,255 B, 32,211 IDs)
@@ -13,9 +14,10 @@
 #   Optional (--with-ds4-model / PI_KAMI_WITH_DS4_MODEL=1):
 #   5. Max-Astra GGUF, the original BF16 projector and R12 draft for both Mac engines.
 #
-# Usage: download_assets.sh [--with-erasure] [--with-mask] [--with-model|--with-yasakani-model|--with-ds4-model] [DEST_DIR]
+# Usage: download_assets.sh [--with-cast] [--with-erasure] [--with-mask] [--with-model|--with-yasakani-model|--with-ds4-model] [DEST_DIR]
 set -eu
 
+WITH_CAST="${PI_KAMI_WITH_CAST:-0}"
 WITH_ERASURE="${PI_KAMI_WITH_ERASURE:-0}"
 WITH_MASK="${PI_KAMI_WITH_MASK:-0}"
 MODEL=none
@@ -24,6 +26,10 @@ DEST_DIR=""
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
+        --with-cast)
+            WITH_CAST=1
+            shift
+            ;;
         --with-erasure)
             WITH_ERASURE=1
             shift
@@ -45,7 +51,7 @@ while [ "$#" -gt 0 ]; do
             shift
             ;;
         -h|--help)
-            echo "usage: $0 [--with-erasure] [--with-mask] [--with-model|--with-yasakani-model|--with-ds4-model] [DEST_DIR]" >&2
+            echo "usage: $0 [--with-cast] [--with-erasure] [--with-mask] [--with-model|--with-yasakani-model|--with-ds4-model] [DEST_DIR]" >&2
             exit 0
             ;;
         -*)
@@ -217,7 +223,9 @@ fetch_pinned() {
 }
 
 fetch_pinned "$BASE_FILE" "$BASE_BYTES" "$BASE_SHA256"
-fetch_pinned "$CAST_FILE" "$CAST_BYTES" "$CAST_SHA256"
+if [ "$WITH_CAST" = "1" ]; then
+    fetch_pinned "$CAST_FILE" "$CAST_BYTES" "$CAST_SHA256"
+fi
 
 if [ "$WITH_MASK" = "1" ]; then
     fetch_pinned "$MASK_FILE" "$MASK_BYTES" "$MASK_SHA256"

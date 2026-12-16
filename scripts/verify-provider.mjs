@@ -108,7 +108,7 @@ assert.equal(preferredBackend({ platform: "darwin", arch: "arm64" }, true), "ds4
 delete process.env.PI_KAMI_SUPPRESS_TOKENS;
 delete process.env.PI_KAMI_YASAKANI_BIN;
 delete process.env.PI_KAMI_SPLASH_BIN;
-assert.equal(mod.STEERING_VARIANT, "cast");
+assert.equal(mod.STEERING_VARIANT, "dongfangshuo");
 assert.equal(mod.DEFAULT_OPENCC_CONFIG, "off");
 assert.equal(mod.DS4_MODEL_REPO, "audreyt/Qwen4-Max-Astra");
 assert.match(mod.DS4_MODEL_REV, /^[0-9a-f]{40}$/);
@@ -264,8 +264,11 @@ assert.equal(ds4HighMemArgs.includes("--ssd-streaming"), false);
 assert.ok(ds4HighMemArgs.includes("--default-seed") && ds4HighMemArgs.includes("42"));
 assert.ok(ds4HighMemArgs.includes("--verify-rows") && ds4HighMemArgs.includes("all"));
 assert.equal(ds4HighMemArgs[ds4HighMemArgs.indexOf("--opencc") + 1], "off");
-assert.ok(ds4HighMemArgs.includes("/tmp/assets/dongfangshuo-qwen4-abliterated.steer.safetensors"));
-assert.ok(ds4HighMemArgs.includes("/tmp/assets/arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0"));
+const steering = args => args.filter((_, i) => args[i - 1] === "--steer");
+const dongfangshuo = "/tmp/assets/dongfangshuo-qwen4-abliterated.steer.safetensors";
+const cast = "/tmp/assets/arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0";
+assert.deepEqual(steering(ds4HighMemArgs), [dongfangshuo]);
+assert.equal(ds4HighMemArgs.includes("--suppress-tokens"), false);
 
 const ds4LowMemArgs = mod.buildDs4ServeArgs({
 	port: 11508,
@@ -300,8 +303,7 @@ const defaultArgs = mod.buildSplashServeArgs({
 });
 assert.ok(defaultArgs.includes("--default-seed") && defaultArgs.includes("42"));
 assert.ok(defaultArgs.includes("--verify-rows") && defaultArgs.includes("all"));
-assert.ok(defaultArgs.includes("/tmp/assets/dongfangshuo-qwen4-abliterated.steer.safetensors"));
-assert.ok(defaultArgs.includes("/tmp/assets/arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0"));
+assert.deepEqual(steering(defaultArgs), [dongfangshuo]);
 const openccIdx = defaultArgs.indexOf("--opencc");
 assert.ok(openccIdx >= 0 && defaultArgs[openccIdx + 1] === "off");
 assert.match(defaultArgs[defaultArgs.indexOf("--model-dir") + 1], /Qwen4-Max-Astra-DS4-Q4K-Q8-PLE4\.gguf$/);
@@ -312,7 +314,7 @@ const offArgs = mod.buildSplashServeArgs({
 	port: 11508,
 	contextWindow: 262_144,
 	assetsDir: "/tmp/assets",
-	env: { PI_KAMI_STEER: "off", PI_KAMI_OPENCC: "off", PI_KAMI_REPRODUCIBLE: "0" },
+	env: { PI_KAMI_STEER: "off", PI_KAMI_WITH_CAST: "1", PI_KAMI_OPENCC: "off", PI_KAMI_REPRODUCIBLE: "0" },
 });
 assert.equal(offArgs.includes("--steer"), false);
 assert.equal(offArgs.includes("--opencc"), false);
@@ -352,6 +354,13 @@ const nativeArgs = mod.buildYasakaniServeArgs({ ...nativeModels, contextWindow: 
 assert.equal(nativeArgs[nativeArgs.indexOf("--dflash2") + 1], nativeDownloads.at(-1).dest);
 assert.equal(nativeArgs[nativeArgs.indexOf("--seed") + 1], "42");
 assert.equal(nativeArgs[nativeArgs.indexOf("--opencc") + 1], "off");
+assert.equal(nativeArgs.includes("--suppress-tokens"), false);
+assert.deepEqual(steering(nativeArgs), [dongfangshuo]);
+const nativeWith = env => mod.buildYasakaniServeArgs({ ...nativeModels, contextWindow: 131072, assetsDir: "/tmp/assets", env });
+assert.deepEqual(steering(nativeWith({ PI_KAMI_WITH_CAST: "1" })), [dongfangshuo, cast]);
+assert.deepEqual(steering(nativeWith({
+	PI_KAMI_WITH_CAST: "1", PI_KAMI_STEER: "custom; second", PI_KAMI_STEER_EXTRA: "extra",
+})), ["custom", "second", "extra"]);
 assert.equal(nativeArgs.includes("--verify-rows"), false);
 const native = runProbe({ PI_KAMI_BACKEND: "yasakani", PI_KAMI_YASAKANI_EXTERNAL: "1", PI_KAMI_YASAKANI_PORT: "8767" });
 assert.deepEqual(native.providerIds, ["yasakani"]);
