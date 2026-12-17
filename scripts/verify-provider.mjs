@@ -404,6 +404,11 @@ assert.equal(unpinnedSplash.providerId, "splash");
 assert.equal(unpinnedSplash.managedBy, "pi-kami-splash");
 assert.deepEqual(unpinnedSplash.providerIds, ["splash"]);
 assert.equal(unpinnedSplash.providerIds.includes("ds4"), false);
+// Only YASAKANI's chat completions endpoint accepts pi's per-level reasoning budget here.
+assert.equal(native.model.compat.thinkingTokenBudgetField, "thinking_budget");
+for (const other of [basalt, unpinnedDs4, unpinnedSplash]) {
+	assert.equal(other.model.compat.thinkingTokenBudgetField, undefined, other.providerId);
+}
 assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_BASE_URL: "max" }), "http://127.0.0.1:11508");
 assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_BASE_URL: "max-alt" }), "http://127.0.0.1:11531");
 assert.equal(mod.resolveKamiBaseUrl({ PI_KAMI_BASE_URL: "dgx" }), "http://127.0.0.1:18088");

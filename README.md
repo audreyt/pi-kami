@@ -36,15 +36,26 @@ To choose manually, set `PI_KAMI_BACKEND` to `yasakani`, `splash` or `ds4` befor
 
 ## DGX Spark
 
-For a quick answer, try:
+To keep thinking on but see the answer sooner, try:
 
 ```sh
-pi --model yasakani/qwen4-35b-a3b-yskn --thinking off
+pi --model yasakani/qwen4-35b-a3b-yskn --thinking low
 ```
 
 Spark's GB10 shares system memory. When `nvidia-smi` reports `12.1, [N/A]` for compute capability and free VRAM, pi-kami keeps the experts on the GPU. If you start YASAKANI yourself, use `--host-expert-layers off` and keep the R12 `--dflash2` file. With YASAKANI 0.7.5, `auto` needs a free VRAM reading and can fail before the first prompt.
 
-If the server is already running, compare thinking modes before changing the model. On our Spark's existing Qwen4 server, one Python merge sort took 1.44 seconds to decode with thinking off (294 tokens, 204 tok/s). With thinking on, 498 of the 512 tokens went to reasoning and the answer was cut short (9.33 seconds, 55 tok/s). These are single requests with temperature 0 and seed 42, not Max-Astra 2.0 benchmarks.
+On our Spark, `low` and `medium` decoded at similar rates, but `low` started showing code about 2.8 seconds sooner. YASAKANI 0.7.5 maps `medium` to Qwen4's `high` effort. Use `--thinking off` to skip reasoning altogether.
+
+| `--thinking` | Decode tok/s | First answer text | Finished | Reasoning tokens |
+|---|---:|---:|---:|---:|
+| `off` | 192.1 | 0.21 s | 2.19 s | 0 |
+| `low` | 162.9 | 0.31 s | 3.41 s | 5 |
+| `medium` | 166.0 | 3.12 s | 4.62 s | 412 |
+| `high` | 173.8 | 2.54 s | 4.34 s | 382 |
+
+Medians of three serial runs per level through pi 1.8.0 on 17 December 2026, using the existing Qwen4-35B-A3B server with R12 DFlash2, seed 42 and a 65,536-token output limit. All 12 replies finished normally. The prompt was “Write a complete Python merge sort with type hints and a short example. Output only Python code.” Decode rates include reasoning. Times start at the local HTTP request and exclude pi startup. These are not Max-Astra 2.0 benchmarks.
+
+On the YASAKANI chat completions path, pi-kami now passes pi's `thinkingBudgets` as `thinking_budget`. For example, set `"thinkingBudgets": {"medium": 128}` in pi's `settings.json` to limit reasoning at that level. `max_tokens` covers **both** reasoning and the answer; the earlier 512-token test cut the answer short.
 
 ## Max-Astra 2.0 on Basalt
 

@@ -1972,6 +1972,7 @@ function registerSplashProvider(pi: ExtensionAPI): void {
 					supportsReasoningEffort: true,
 					maxTokensField: "max_tokens",
 					thinkingFormat: "chat-template",
+					...(BACKEND === "yasakani" ? { thinkingTokenBudgetField: "thinking_budget" } : {}),
 					chatTemplateKwargs: {
 						enable_thinking: { $var: "thinking.enabled" },
 						reasoning_effort: { $var: "thinking.effort", omitWhenOff: true },
