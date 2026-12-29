@@ -1,0 +1,162 @@
+// not Bend: offline regression and subprocess verifier for pi-kami lifecycle/runtime policy delegated to policy/kernel.bend.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+if (process.argv.includes("--probe-start")) {
+	const mod = await import("../index.ts");
+	const handlers = new Map();
+	mod.default({
+		registerProvider() {},
+		registerCommand() {},
+		registerTool() {},
+		on(event, handler) {
+			handlers.set(event, [...(handlers.get(event) ?? []), handler]);
+		},
+	});
+	const ctx = {
+		model: { provider: mod.PROVIDER_ID, id: mod.MODEL_ID },
+		ui: { setStatus() {}, notify() {} },
+	};
+	let err = null;
+	try {
+		for (const h of handlers.get("before_agent_start") ?? []) await h({}, ctx);
+	} catch (error) {
+		err = String(error instanceof Error ? error.message : error);
+	}
+	process.stdout.write(JSON.stringify({ provider: mod.PROVIDER_ID, err }));
+	process.exit(0);
+}
+
+const mod = await import("../index.ts");
+
+// 1. External-mode isolation and empty-string fallback
+assert.equal(mod.resolveExternalMode("basalt", { PI_KAMI_EXTERNAL: "0" }), true);
+assert.equal(mod.resolveExternalMode("splash", { PI_KAMI_DS4_EXTERNAL: "1" }), false);
+assert.equal(mod.resolveExternalMode("splash", { PI_KAMI_DS4_EXTERNAL: "0", PI_KAMI_SPLASH_EXTERNAL: "1" }), true);
+assert.equal(mod.resolveExternalMode("splash", { PI_KAMI_SPLASH_EXTERNAL: "0", PI_KAMI_EXTERNAL: "1" }), false);
+assert.equal(mod.resolveExternalMode("splash", { PI_KAMI_SPLASH_EXTERNAL: "", PI_KAMI_EXTERNAL: "1" }), true);
+assert.equal(mod.resolveExternalMode("ds4", { PI_KAMI_DS4_EXTERNAL: "", PI_KAMI_EXTERNAL: "1" }), true);
+assert.equal(mod.resolveExternalMode("ds4", { PI_KAMI_DS4_EXTERNAL: "0", PI_KAMI_SPLASH_EXTERNAL: "1", PI_KAMI_EXTERNAL: "1" }), false);
+assert.equal(mod.resolveExternalMode("ds4", { PI_KAMI_DS4_EXTERNAL: "  ", PI_KAMI_SPLASH_EXTERNAL: "1" }), true);
+assert.equal(mod.resolveExternalMode("yasakani", { PI_KAMI_DS4_EXTERNAL: "1", PI_KAMI_SPLASH_EXTERNAL: "1" }), false);
+assert.equal(mod.resolveExternalMode("yasakani", { PI_KAMI_YASAKANI_EXTERNAL: "", PI_KAMI_EXTERNAL: "1" }), true);
+assert.equal(mod.resolveExternalMode("yasakani", { PI_KAMI_YASAKANI_EXTERNAL: "0", PI_KAMI_EXTERNAL: "1" }), false);
+
+// 2. Unpinned fallback and isolation
+assert.equal(mod.resolveUnpinnedMode("ds4", { PI_KAMI_DS4_UNPINNED: "", PI_KAMI_SPLASH_UNPINNED: "1" }), true);
+assert.equal(mod.resolveUnpinnedMode("ds4", { PI_KAMI_DS4_UNPINNED: "0", PI_KAMI_SPLASH_UNPINNED: "1" }), false);
+assert.equal(mod.resolveUnpinnedMode("splash", { PI_KAMI_DS4_UNPINNED: "1" }), false);
+assert.equal(mod.resolveUnpinnedMode("splash", { PI_KAMI_DS4_UNPINNED: "0", PI_KAMI_SPLASH_UNPINNED: "1" }), true);
+
+// 3. Reproducible seed sanitization (reject fractional floats and unsafe integers; preserve valid ints and strings)
+assert.deepEqual(mod.withReproducibleSeed({ seed: 1.9 }, true, 42), { seed: 42 });
+assert.deepEqual(mod.withReproducibleSeed({ seed: -1.9 }, true, 42), { seed: 42 });
+assert.deepEqual(mod.withReproducibleSeed({ seed: 1e25 }, true, 42), { seed: 42 });
+assert.deepEqual(mod.withReproducibleSeed({ seed: "99999999999999999999999" }, true, 42), { seed: 42 });
+assert.deepEqual(mod.withReproducibleSeed({ seed: 0 }, true, 42), { seed: 42 });
+assert.deepEqual(mod.withReproducibleSeed({ seed: -2 }, true, 42), { seed: 42 });
+assert.deepEqual(mod.withReproducibleSeed({ seed: NaN }, true, 42), { seed: 42 });
+assert.equal(mod.withReproducibleSeed({ seed: -1 }, true, 42), undefined);
+assert.equal(mod.withReproducibleSeed({ seed: 7 }, true, 42), undefined);
+assert.deepEqual(mod.withReproducibleSeed({ seed: "7" }, true, 42), { seed: 7 });
+assert.deepEqual(mod.withReproducibleSeed({ seed: "-1.0" }, true, 42), { seed: -1 });
+assert.equal(mod.withReproducibleSeed({ seed: 1.9 }, false, 42), undefined);
+
+// 4. Process identity verification (unknown/missing processStart never matches even when equal)
+assert.equal(mod.processIdentityMatches({ pidAlive: true, managedMatch: true, recordedStart: undefined, liveStart: undefined }), false);
+assert.equal(mod.processIdentityMatches({ pidAlive: true, managedMatch: true, recordedStart: "unknown", liveStart: "unknown" }), false);
+assert.equal(mod.processIdentityMatches({ pidAlive: true, managedMatch: true, recordedStart: "", liveStart: "" }), false);
+assert.equal(mod.processIdentityMatches({ pidAlive: true, managedMatch: true, recordedStart: "Tue Dec 29 23:00:00 2026", liveStart: undefined }), false);
+assert.equal(mod.processIdentityMatches({ pidAlive: true, managedMatch: true, recordedStart: "Tue Dec 29 23:00:00 2026", liveStart: "Tue Dec 29 23:00:00 2026" }), true);
+assert.equal(mod.processIdentityMatches({ pidAlive: true, managedMatch: true, recordedStart: "Tue Dec 29 23:00:00 2026", liveStart: "Tue Dec 29 23:01:00 2026" }), false);
+
+// 5. Ready timeout parsing
+assert.equal(mod.parseReadyTimeoutMs(undefined), 600_000);
+assert.equal(mod.parseReadyTimeoutMs(""), 600_000);
+assert.equal(mod.parseReadyTimeoutMs("-500"), 600_000);
+assert.equal(mod.parseReadyTimeoutMs("0"), 600_000);
+assert.equal(mod.parseReadyTimeoutMs("Infinity"), 600_000);
+assert.equal(mod.parseReadyTimeoutMs("12.5"), 600_000);
+assert.equal(mod.parseReadyTimeoutMs("99999999999999999999999"), 600_000);
+assert.equal(mod.parseReadyTimeoutMs("2000"), 2000);
+
+// 6. End-to-end subprocess verification of runtime startup behavior
+const selfPath = fileURLToPath(import.meta.url);
+function runStart(extraEnv, setupFn) {
+	const home = mkdtempSync(join(tmpdir(), "pi-kami-policy-"));
+	try {
+		let pathEnv = process.env.PATH ?? "";
+		if (setupFn) pathEnv = setupFn(home) ?? pathEnv;
+		const env = { ...process.env, HOME: home, PATH: pathEnv };
+		for (const k of Object.keys(env)) {
+			if (k.startsWith("PI_KAMI_") || k.startsWith("DS4_")) delete env[k];
+		}
+		Object.assign(env, extraEnv);
+		const res = spawnSync(process.execPath, [selfPath, "--probe-start"], { env, encoding: "utf8", timeout: 10_000 });
+		assert.equal(res.status, 0, res.stderr || res.stdout);
+		return JSON.parse(res.stdout.trim());
+	} finally {
+		rmSync(home, { recursive: true, force: true });
+	}
+}
+
+// Splash must NOT inherit PI_KAMI_DS4_EXTERNAL=1 (tries managed splash bin instead of external error)
+const leakCheck = runStart({
+	PI_KAMI_BACKEND: "splash",
+	PI_KAMI_DS4_EXTERNAL: "1",
+	PI_KAMI_SPLASH_UNPINNED: "1",
+	PI_KAMI_SPLASH_PORT: "19991",
+	PI_KAMI_SPLASH_BIN: "/nonexistent-splash-bin",
+});
+assert.match(leakCheck.err ?? "", /nonexistent-splash-bin/, "splash must ignore PI_KAMI_DS4_EXTERNAL=1");
+
+// Splash MUST honor PI_KAMI_SPLASH_EXTERNAL=1 even when PI_KAMI_DS4_EXTERNAL=0
+const splashExt = runStart({
+	PI_KAMI_BACKEND: "splash",
+	PI_KAMI_DS4_EXTERNAL: "0",
+	PI_KAMI_SPLASH_EXTERNAL: "1",
+	PI_KAMI_SPLASH_PORT: "19992",
+	PI_KAMI_SPLASH_BIN: "/nonexistent-splash-bin",
+});
+assert.match(splashExt.err ?? "", /PI_KAMI_SPLASH_EXTERNAL=1 is set, but nothing is reachable/);
+
+// Empty PI_KAMI_DS4_EXTERNAL="" must fall through to PI_KAMI_EXTERNAL=1
+const emptyFallthrough = runStart({
+	PI_KAMI_BACKEND: "ds4",
+	PI_KAMI_DS4_EXTERNAL: "",
+	PI_KAMI_EXTERNAL: "1",
+	PI_KAMI_DS4_PORT: "19993",
+	PI_KAMI_DS4_BIN: "/nonexistent-ds4-bin",
+});
+assert.match(emptyFallthrough.err ?? "", /PI_KAMI_DS4_EXTERNAL=1 is set, but nothing is reachable/);
+
+// Corrupt server.json without processStart + failing ps must NOT be treated as an owned managed server
+const corruptOwned = runStart(
+	{
+		PI_KAMI_BACKEND: "ds4",
+		PI_KAMI_DS4_EXTERNAL: "1",
+		PI_KAMI_DS4_PORT: "19995",
+		PI_KAMI_DS4_BIN: "/nonexistent-ds4-bin",
+	},
+	(home) => {
+		const srv = join(home, ".pi", "kami", "ds4");
+		mkdirSync(srv, { recursive: true });
+		writeFileSync(join(srv, "server.json"), JSON.stringify({ managedBy: "pi-kami-ds4", pid: process.pid }));
+		const bin = join(home, "fakebin");
+		mkdirSync(bin, { recursive: true });
+		writeFileSync(join(bin, "ps"), ["#!/bin/sh", "exit 1", ""].join(String.fromCharCode(10)));
+		chmodSync(join(bin, "ps"), 0o755);
+		return bin + ":" + (process.env.PATH ?? "");
+	},
+);
+assert.match(
+	corruptOwned.err ?? "",
+	/PI_KAMI_DS4_EXTERNAL=1 is set, but nothing is reachable/,
+	"corrupt server.json without processStart must not pass ownedServer()",
+);
+
+console.log("Policy verified: external-mode isolation, unpinned fallback, seed sanitization, process identity and ready timeout");

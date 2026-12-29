@@ -1,0 +1,336 @@
+[
+  {
+    "fn": "probe_allow_external",
+    "args": [
+      3,
+      1,
+      1,
+      1,
+      1
+    ],
+    "expected": true
+  },
+  {
+    "fn": "probe_allow_external",
+    "args": [
+      1,
+      2,
+      0,
+      0,
+      0
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_allow_external",
+    "args": [
+      1,
+      1,
+      2,
+      0,
+      0
+    ],
+    "expected": true
+  },
+  {
+    "fn": "probe_allow_external",
+    "args": [
+      1,
+      0,
+      1,
+      0,
+      2
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_allow_external",
+    "args": [
+      1,
+      0,
+      0,
+      0,
+      2
+    ],
+    "expected": true
+  },
+  {
+    "fn": "probe_allow_external",
+    "args": [
+      0,
+      0,
+      0,
+      0,
+      2
+    ],
+    "expected": true
+  },
+  {
+    "fn": "probe_allow_external",
+    "args": [
+      0,
+      1,
+      2,
+      0,
+      2
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_allow_external",
+    "args": [
+      0,
+      0,
+      2,
+      0,
+      1
+    ],
+    "expected": true
+  },
+  {
+    "fn": "probe_allow_external",
+    "args": [
+      2,
+      2,
+      2,
+      0,
+      0
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_allow_external",
+    "args": [
+      2,
+      0,
+      0,
+      0,
+      2
+    ],
+    "expected": true
+  },
+  {
+    "fn": "probe_allow_external",
+    "args": [
+      2,
+      0,
+      0,
+      1,
+      2
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_allow_unpinned",
+    "args": [
+      0,
+      0,
+      2
+    ],
+    "expected": true
+  },
+  {
+    "fn": "probe_allow_unpinned",
+    "args": [
+      0,
+      1,
+      2
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_allow_unpinned",
+    "args": [
+      1,
+      2,
+      0
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_allow_unpinned",
+    "args": [
+      1,
+      1,
+      2
+    ],
+    "expected": true
+  },
+  {
+    "fn": "probe_allow_unpinned",
+    "args": [
+      2,
+      2,
+      2
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_seed_action",
+    "args": [
+      false,
+      true,
+      0
+    ],
+    "expected": 0
+  },
+  {
+    "fn": "probe_seed_action",
+    "args": [
+      true,
+      false,
+      1
+    ],
+    "expected": 0
+  },
+  {
+    "fn": "probe_seed_action",
+    "args": [
+      true,
+      true,
+      0
+    ],
+    "expected": 1
+  },
+  {
+    "fn": "probe_seed_action",
+    "args": [
+      true,
+      true,
+      1
+    ],
+    "expected": 1
+  },
+  {
+    "fn": "probe_seed_action",
+    "args": [
+      true,
+      true,
+      2
+    ],
+    "expected": 1
+  },
+  {
+    "fn": "probe_seed_action",
+    "args": [
+      true,
+      true,
+      3
+    ],
+    "expected": 0
+  },
+  {
+    "fn": "probe_seed_action",
+    "args": [
+      true,
+      true,
+      4
+    ],
+    "expected": 2
+  },
+  {
+    "fn": "probe_seed_action",
+    "args": [
+      true,
+      true,
+      5
+    ],
+    "expected": 0
+  },
+  {
+    "fn": "probe_seed_action",
+    "args": [
+      true,
+      true,
+      6
+    ],
+    "expected": 2
+  },
+  {
+    "fn": "process_identity_matches",
+    "args": [
+      true,
+      true,
+      false,
+      false,
+      true
+    ],
+    "expected": false
+  },
+  {
+    "fn": "process_identity_matches",
+    "args": [
+      true,
+      true,
+      true,
+      false,
+      true
+    ],
+    "expected": false
+  },
+  {
+    "fn": "process_identity_matches",
+    "args": [
+      true,
+      true,
+      false,
+      true,
+      true
+    ],
+    "expected": false
+  },
+  {
+    "fn": "process_identity_matches",
+    "args": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "expected": true
+  },
+  {
+    "fn": "process_identity_matches",
+    "args": [
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    "expected": false
+  },
+  {
+    "fn": "process_identity_matches",
+    "args": [
+      false,
+      true,
+      true,
+      true,
+      true
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_timeout_action",
+    "args": [
+      0
+    ],
+    "expected": 0
+  },
+  {
+    "fn": "probe_timeout_action",
+    "args": [
+      1
+    ],
+    "expected": 1
+  },
+  {
+    "fn": "probe_timeout_action",
+    "args": [
+      2
+    ],
+    "expected": 0
+  }
+]

@@ -16,7 +16,8 @@
     "provider:verify": "bun scripts/verify-provider.mjs",
     "download:verify": "bun scripts/verify-download.mjs",
     "lifecycle:verify": "bun scripts/verify-lifecycle.mjs",
-    "systemone:verify": "bun scripts/verify-systemone.mjs"
+    "systemone:verify": "bun scripts/verify-systemone.mjs",
+    "policy:verify": "bun scripts/verify-policy.mjs"
   },
   "keywords": [
     "pi-package",
@@ -58,6 +59,7 @@
     "install-pi-extension-local.sh",
     "download_assets.sh",
     "README.md",
+    "policy/kernel.mjs",
     "LICENSE"
   ],
   "peerDependencies": {

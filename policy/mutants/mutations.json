@@ -1,0 +1,133 @@
+{
+  "format": "b2r-mutations-v1",
+  "mutations": [
+    {
+      "name": "splash leaks ds4_ext like original bug",
+      "find": "case BkSplash{}: tri_on(first_tri(splash_ext, global_ext))",
+      "replace": "case BkSplash{}: tri_on(first_tri(ds4_ext, first_tri(splash_ext, global_ext)))",
+      "expect": {
+        "law": "splash_ignores_ds4_external"
+      }
+    },
+    {
+      "name": "basalt forgets always external",
+      "find": "case BkBasalt{}: True{}",
+      "replace": "case BkBasalt{}: tri_on(global_ext)",
+      "expect": {
+        "law": "basalt_always_external"
+      }
+    },
+    {
+      "name": "unset ds4_ext fails to fall through to global",
+      "find": "case BkDs4{}: tri_on(first_tri(ds4_ext, first_tri(splash_ext, global_ext)))",
+      "replace": "case BkDs4{}: tri_on(ds4_ext)",
+      "expect": {
+        "law": "ds4_unset_falls_through_to_global_on"
+      }
+    },
+    {
+      "name": "first_tri drops explicit off to fallback",
+      "find": "case TfOff{}: TfOff{}",
+      "replace": "case TfOff{}: b",
+      "expect": {
+        "law": "ds4_explicit_off_beats_legacy_and_global_on"
+      }
+    },
+    {
+      "name": "yasakani leaks ds4_ext",
+      "find": "case BkYasakani{}: tri_on(first_tri(yskn_ext, global_ext))",
+      "replace": "case BkYasakani{}: tri_on(first_tri(ds4_ext, first_tri(yskn_ext, global_ext)))",
+      "expect": {
+        "law": "yasakani_ignores_ds4_and_splash_external"
+      }
+    },
+    {
+      "name": "ds4 unpinned drops splash fallback",
+      "find": "case BkDs4{}: tri_on(first_tri(ds4_unp, splash_unp))",
+      "replace": "case BkDs4{}: tri_on(ds4_unp)",
+      "expect": {
+        "law": "ds4_unpinned_falls_through_to_splash"
+      }
+    },
+    {
+      "name": "splash unpinned leaks ds4_unp",
+      "find": "case BkSplash{}: tri_on(splash_unp)",
+      "replace": "case BkSplash{}: tri_on(first_tri(ds4_unp, splash_unp))",
+      "expect": {
+        "law": "splash_unpinned_ignores_ds4"
+      }
+    },
+    {
+      "name": "invalid float or unsafe seed left untouched",
+      "find": "case SkInvalid{}: SaSetDefault{}",
+      "replace": "case SkInvalid{}: SaLeave{}",
+      "expect": {
+        "law": "seed_invalid_uses_default"
+      }
+    },
+    {
+      "name": "invalid float seed truncated via normalize",
+      "find": "case SkInvalid{}: SaSetDefault{}",
+      "replace": "case SkInvalid{}: SaNormalize{}",
+      "expect": {
+        "law": "seed_invalid_uses_default"
+      }
+    },
+    {
+      "name": "nonpositive seed left untouched",
+      "find": "case SkNonPositive{}: SaSetDefault{}",
+      "replace": "case SkNonPositive{}: SaLeave{}",
+      "expect": {
+        "law": "seed_nonpositive_uses_default"
+      }
+    },
+    {
+      "name": "explicit opt-out -1 overwritten by default",
+      "find": "case SkOptOutNum{}: SaLeave{}",
+      "replace": "case SkOptOutNum{}: SaSetDefault{}",
+      "expect": {
+        "law": "seed_opt_out_num_preserved"
+      }
+    },
+    {
+      "name": "positive safe integer string not normalized",
+      "find": "case SkPosSafeStr{}: SaNormalize{}",
+      "replace": "case SkPosSafeStr{}: SaSetDefault{}",
+      "expect": {
+        "law": "seed_pos_str_normalized"
+      }
+    },
+    {
+      "name": "unknown recorded processStart matches when both undefined",
+      "find": "match recorded_known:\n            case False{}: False{}",
+      "replace": "match recorded_known:\n            case False{}: starts_equal",
+      "expect": {
+        "law": "unknown_recorded_start_never_matches"
+      }
+    },
+    {
+      "name": "unknown live processStart matches when starts equal",
+      "find": "match live_known:\n                case False{}: False{}",
+      "replace": "match live_known:\n                case False{}: starts_equal",
+      "expect": {
+        "law": "unknown_live_start_never_matches"
+      }
+    },
+    {
+      "name": "invalid negative or infinite timeout accepted as parsed",
+      "find": "case TkInvalid{}: TaDefault{}",
+      "replace": "case TkInvalid{}: TaUseParsed{}",
+      "expect": {
+        "law": "invalid_ready_timeout_uses_default"
+      }
+    },
+    {
+      "name": "valid positive timeout ignored",
+      "find": "case TkPosSafeInt{}: TaUseParsed{}",
+      "replace": "case TkPosSafeInt{}: TaDefault{}",
+      "expect": {
+        "law": "valid_ready_timeout_uses_parsed"
+      }
+    }
+  ]
+}

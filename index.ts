@@ -1,3 +1,4 @@
+// not Bend: pi extension host integration, node:fs/child_process/fetch runtime shell and CLI argument builders; external-mode isolation, unpinned fallback, payload seed sanitization, process-start identity checks and ready-timeout policy live in policy/kernel.bend.
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { execSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -32,6 +33,12 @@ import {
 } from "./backend.ts";
 import { ensureYasakaniModels, YASAKANI_ID } from "./yasakani.ts";
 import { formatBytes, watchDownload } from "./progress.ts";
+import policyKernel, {
+	type Backend as PolicyBackend,
+	type SeedKind,
+	type TimeoutKind,
+	type TriFlag,
+} from "./policy/kernel.mjs";
 import {
 	CLAIRIC_PARAMETERS,
 	KAMI_DECIDE_COMMAND_NAME,
@@ -203,13 +210,70 @@ const READY_URL = `${BASE_URL}/ready`;
 const DS4_MIN_RAM_GB = 32;
 const DS4_MIN_MACOS_MAJOR = 14;
 
-const DS4_UNPINNED = envFlagEnabled(process.env.PI_KAMI_DS4_UNPINNED ?? process.env.PI_KAMI_SPLASH_UNPINNED, false);
-const SPLASH_UNPINNED = envFlagEnabled(process.env.PI_KAMI_SPLASH_UNPINNED, false);
-const SPLASH_ALLOW_EXTERNAL = BACKEND === "basalt" || envFlagEnabled(
-	(BACKEND === "yasakani" ? process.env.PI_KAMI_YASAKANI_EXTERNAL : process.env.PI_KAMI_DS4_EXTERNAL ?? process.env.PI_KAMI_SPLASH_EXTERNAL) ?? process.env.PI_KAMI_EXTERNAL,
-	false,
-);
-const skipHardwareCheck = SPLASH_ALLOW_EXTERNAL || (BACKEND === "splash" ? SPLASH_UNPINNED : BACKEND === "ds4" && DS4_UNPINNED);
+const DEFAULT_READY_TIMEOUT_MS = 10 * 60_000;
+
+function toPolicyBackend(backend: KamiBackend): PolicyBackend {
+	switch (backend) {
+		case "ds4":
+			return { $: "BkDs4" };
+		case "splash":
+			return { $: "BkSplash" };
+		case "yasakani":
+			return { $: "BkYasakani" };
+		case "basalt":
+			return { $: "BkBasalt" };
+	}
+}
+
+function parseTriFlag(raw: string | undefined): TriFlag {
+	const trimmed = raw?.trim();
+	if (!trimmed) return { $: "TfUnset" };
+	return /^(?:0|false|no|off)$/i.test(trimmed) ? { $: "TfOff" } : { $: "TfOn" };
+}
+
+export function resolveExternalMode(
+	backend: KamiBackend = BACKEND,
+	env: NodeJS.ProcessEnv = process.env,
+): boolean {
+	return policyKernel.allow_external(
+		toPolicyBackend(backend),
+		parseTriFlag(env.PI_KAMI_DS4_EXTERNAL),
+		parseTriFlag(env.PI_KAMI_SPLASH_EXTERNAL),
+		parseTriFlag(env.PI_KAMI_YASAKANI_EXTERNAL),
+		parseTriFlag(env.PI_KAMI_EXTERNAL),
+	);
+}
+
+export function resolveUnpinnedMode(
+	backend: KamiBackend = BACKEND,
+	env: NodeJS.ProcessEnv = process.env,
+): boolean {
+	return policyKernel.allow_unpinned(
+		toPolicyBackend(backend),
+		parseTriFlag(env.PI_KAMI_DS4_UNPINNED),
+		parseTriFlag(env.PI_KAMI_SPLASH_UNPINNED),
+	);
+}
+
+export function parseReadyTimeoutMs(raw: string | undefined = process.env.PI_KAMI_READY_TIMEOUT_MS): number {
+	const trimmed = raw?.trim();
+	const parsed = trimmed ? Number(trimmed) : DEFAULT_READY_TIMEOUT_MS;
+	let kind: TimeoutKind;
+	if (!trimmed) {
+		kind = { $: "TkEmpty" };
+	} else if (/^\d+$/.test(trimmed) && Number.isSafeInteger(parsed) && parsed >= 1) {
+		kind = { $: "TkPosSafeInt" };
+	} else {
+		kind = { $: "TkInvalid" };
+	}
+	const action = policyKernel.ready_timeout_action(kind);
+	return action.$ === "TaUseParsed" ? parsed : DEFAULT_READY_TIMEOUT_MS;
+}
+
+const DS4_UNPINNED = resolveUnpinnedMode("ds4");
+const SPLASH_UNPINNED = resolveUnpinnedMode("splash");
+const SPLASH_ALLOW_EXTERNAL = resolveExternalMode(BACKEND);
+const skipHardwareCheck = SPLASH_ALLOW_EXTERNAL || resolveUnpinnedMode(BACKEND);
 const REPRODUCIBLE = envFlagEnabled(process.env.PI_KAMI_REPRODUCIBLE, true);
 const REPRODUCIBLE_SEED = REPRODUCIBLE ? parseReproducibleSeed(process.env.PI_KAMI_REPRODUCIBLE_SEED) : 42;
 
@@ -220,7 +284,7 @@ const WATCHDOG_SCRIPT = process.env.PI_KAMI_WATCHDOG_SCRIPT
 
 const HEARTBEAT_MS = 10_000;
 const LEASE_TTL_MS = 45_000;
-const READY_TIMEOUT_MS = Number(process.env.PI_KAMI_READY_TIMEOUT_MS ?? 10 * 60_000) || 10 * 60_000;
+const READY_TIMEOUT_MS = parseReadyTimeoutMs();
 const HTTP_CHECK_TIMEOUT_MS = 2_000;
 const SHUTDOWN_GRACE_MS = 30_000;
 const LOG_TAIL_BYTES = 256 * 1024;
@@ -509,10 +573,24 @@ function isProviderPayload(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parsePayloadSeed(value: unknown): number | undefined {
-	if (typeof value === "number" && Number.isFinite(value)) return Math.trunc(value);
-	if (typeof value === "string" && /^-?\d+(?:\.0+)?$/.test(value.trim())) return Math.trunc(Number(value));
-	return undefined;
+function classifyPayloadSeed(value: unknown): { kind: SeedKind; parsed?: number } {
+	if (value === undefined) return { kind: { $: "SkMissing" } };
+	if (typeof value === "number") {
+		if (!Number.isSafeInteger(value)) return { kind: { $: "SkInvalid" } };
+		if (value === -1) return { kind: { $: "SkOptOutNum" }, parsed: -1 };
+		if (value >= 1) return { kind: { $: "SkPosSafeNum" }, parsed: value };
+		return { kind: { $: "SkNonPositive" } };
+	}
+	if (typeof value === "string") {
+		const trimmed = value.trim();
+		if (!/^-?\d+(?:\.0+)?$/.test(trimmed)) return { kind: { $: "SkInvalid" } };
+		const parsed = Number(trimmed);
+		if (!Number.isSafeInteger(parsed)) return { kind: { $: "SkInvalid" } };
+		if (parsed === -1) return { kind: { $: "SkOptOutStr" }, parsed: -1 };
+		if (parsed >= 1) return { kind: { $: "SkPosSafeStr" }, parsed };
+		return { kind: { $: "SkNonPositive" } };
+	}
+	return { kind: { $: "SkInvalid" } };
 }
 
 export function withReproducibleSeed(
@@ -520,13 +598,17 @@ export function withReproducibleSeed(
 	reproducible: boolean = REPRODUCIBLE,
 	defaultSeed: number = REPRODUCIBLE_SEED,
 ): unknown | undefined {
-	if (!reproducible || !isProviderPayload(payload)) return undefined;
-	const payloadSeed = parsePayloadSeed(payload.seed);
+	const isObj = isProviderPayload(payload);
+	const { kind, parsed } = isObj
+		? classifyPayloadSeed(payload.seed)
+		: { kind: { $: "SkMissing" } as SeedKind, parsed: undefined };
 	// Respect explicit caller seed, including -1 (explicit non-deterministic opt-out).
-	if (payloadSeed === -1 || (payloadSeed !== undefined && payloadSeed >= 1)) {
-		return payload.seed === payloadSeed ? undefined : { ...payload, seed: payloadSeed };
+	const action = policyKernel.payload_seed_action(reproducible, isObj, kind);
+	if (action.$ === "SaLeave") return undefined;
+	if (action.$ === "SaNormalize" && parsed !== undefined) {
+		return { ...(payload as Record<string, unknown>), seed: parsed };
 	}
-	return { ...payload, seed: defaultSeed };
+	return { ...(payload as Record<string, unknown>), seed: defaultSeed };
 }
 
 function splitSemicolonSpecs(raw: string | undefined): string[] {
@@ -703,7 +785,7 @@ function describeError(error: unknown): string {
 }
 
 function isPidAlive(pid: unknown): pid is number {
-	if (typeof pid !== "number" || !Number.isFinite(pid) || pid <= 0) return false;
+	if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) return false;
 	try {
 		process.kill(pid, 0);
 		return true;
@@ -1524,10 +1606,46 @@ function isVerifiedSplashModel(probe: SplashProbe): boolean {
 	return probe.ok && probe.ready && modelIdMatchesQwen4(probe.modelId);
 }
 
+function isKnownProcessStart(value: unknown): value is string {
+	return typeof value === "string" && value.trim().length > 0 && value.trim() !== "unknown";
+}
+
+export function processIdentityMatches(options: {
+	pidAlive: boolean;
+	managedMatch: boolean;
+	recordedStart: unknown;
+	liveStart: unknown;
+}): boolean {
+	const recordedKnown = isKnownProcessStart(options.recordedStart);
+	const liveKnown = isKnownProcessStart(options.liveStart);
+	const startsEqual =
+		recordedKnown && liveKnown
+			? options.recordedStart.trim() === options.liveStart.trim()
+			: options.recordedStart === options.liveStart;
+	return policyKernel.process_identity_matches(
+		options.pidAlive,
+		options.managedMatch,
+		recordedKnown,
+		liveKnown,
+		startsEqual,
+	);
+}
+
 async function ownedServer(): Promise<SplashServerState | undefined> {
 	const state = await readJson<SplashServerState>(SPLASH_STATE_FILE);
 	if (!state || state.managedBy !== MANAGED_BY) return undefined;
-	if (isPidAlive(state.pid) && (await processStart(state.pid)) === state.processStart) return state;
+	const alive = isPidAlive(state.pid);
+	const liveStart = alive ? await processStart(state.pid) : undefined;
+	if (
+		processIdentityMatches({
+			pidAlive: alive,
+			managedMatch: state.managedBy === MANAGED_BY,
+			recordedStart: state.processStart,
+			liveStart,
+		})
+	) {
+		return state;
+	}
 	await removeFile(SPLASH_STATE_FILE);
 	return undefined;
 }
@@ -1578,11 +1696,16 @@ async function otherLiveLeases(): Promise<number> {
 		const file = join(SPLASH_CLIENT_DIR, entry);
 		const lease = await readJson<SplashLease>(file);
 		if (!lease || lease.pid === process.pid) continue;
+		const alive = isPidAlive(lease.pid);
+		const liveStart = alive ? await processStart(lease.pid) : undefined;
+		const managedMatch = lease.managedBy === MANAGED_BY && (lease.usesServer === true || lease.usesSplash === true);
 		if (
-			lease.managedBy === MANAGED_BY &&
-			(lease.usesServer === true || lease.usesSplash === true) &&
-			isPidAlive(lease.pid) &&
-			(await processStart(lease.pid)) === lease.processStart
+			processIdentityMatches({
+				pidAlive: alive,
+				managedMatch,
+				recordedStart: lease.processStart,
+				liveStart,
+			})
 		) {
 			live++;
 		} else {
