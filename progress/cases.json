@@ -1,0 +1,118 @@
+[
+  {
+    "fn": "probe_progress_mode",
+    "args": [
+      false,
+      false,
+      true,
+      true
+    ],
+    "expected": 0
+  },
+  {
+    "fn": "probe_progress_mode",
+    "args": [
+      false,
+      true,
+      true,
+      true
+    ],
+    "expected": 0
+  },
+  {
+    "fn": "probe_progress_mode",
+    "args": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "expected": 1
+  },
+  {
+    "fn": "probe_progress_mode",
+    "args": [
+      true,
+      true,
+      false,
+      false
+    ],
+    "expected": 1
+  },
+  {
+    "fn": "probe_progress_mode",
+    "args": [
+      true,
+      false,
+      false,
+      true
+    ],
+    "expected": 2
+  },
+  {
+    "fn": "probe_progress_mode",
+    "args": [
+      true,
+      false,
+      true,
+      false
+    ],
+    "expected": 2
+  },
+  {
+    "fn": "probe_progress_mode",
+    "args": [
+      true,
+      false,
+      true,
+      true
+    ],
+    "expected": 3
+  },
+  {
+    "fn": "show_remaining_hint",
+    "args": [
+      true,
+      true
+    ],
+    "expected": false
+  },
+  {
+    "fn": "show_remaining_hint",
+    "args": [
+      true,
+      false
+    ],
+    "expected": false
+  },
+  {
+    "fn": "show_remaining_hint",
+    "args": [
+      false,
+      true
+    ],
+    "expected": true
+  },
+  {
+    "fn": "show_remaining_hint",
+    "args": [
+      false,
+      false
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_eta_ceil_step",
+    "args": [
+      false
+    ],
+    "expected": 0
+  },
+  {
+    "fn": "probe_eta_ceil_step",
+    "args": [
+      true
+    ],
+    "expected": 1
+  }
+]

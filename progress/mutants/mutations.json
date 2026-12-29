@@ -1,0 +1,85 @@
+{
+  "format": "b2r-mutations-v1",
+  "mutations": [
+    {
+      "name": "zero size treated as active",
+      "find": "case False{}: PmUnknownSize{}",
+      "replace": "case False{}: PmActiveNoEta{}",
+      "expect": {
+        "law": "invalid_size_hides_bar_and_eta"
+      }
+    },
+    {
+      "name": "completed download still shows eta",
+      "find": "case True{}: PmComplete{}",
+      "replace": "case True{}: PmActiveWithEta{}",
+      "expect": {
+        "law": "completed_hides_eta"
+      }
+    },
+    {
+      "name": "subsecond elapsed still shows eta",
+      "find": "match elapsed_ge_1s:\n            case False{}: PmActiveNoEta{}",
+      "replace": "match elapsed_ge_1s:\n            case False{}: PmActiveWithEta{}",
+      "expect": {
+        "law": "subsecond_hides_eta"
+      }
+    },
+    {
+      "name": "zero gain still shows eta",
+      "find": "match gained_bytes:\n                case False{}: PmActiveNoEta{}",
+      "replace": "match gained_bytes:\n                case False{}: PmActiveWithEta{}",
+      "expect": {
+        "law": "zero_gain_hides_eta"
+      }
+    },
+    {
+      "name": "active gained download never shows eta",
+      "find": "case True{}: PmActiveWithEta{}",
+      "replace": "case True{}: PmActiveNoEta{}",
+      "expect": {
+        "law": "active_gained_over_one_second_shows_eta"
+      }
+    },
+    {
+      "name": "completed download shows remaining hint",
+      "find": "def show_remaining_hint(done: Bool, labels_equal: Bool) -> Bool:\n  match done:\n    case True{}: False{}",
+      "replace": "def show_remaining_hint(done: Bool, labels_equal: Bool) -> Bool:\n  match done:\n    case True{}: labels_equal",
+      "expect": {
+        "law": "completed_never_shows_remaining_hint"
+      }
+    },
+    {
+      "name": "colliding incomplete labels hide remaining hint",
+      "find": "case False{}: labels_equal",
+      "replace": "case False{}: False{}",
+      "expect": {
+        "law": "incomplete_equal_labels_show_remaining_hint"
+      }
+    },
+    {
+      "name": "distinct incomplete labels show remaining hint",
+      "find": "case False{}: labels_equal",
+      "replace": "case False{}: True{}",
+      "expect": {
+        "law": "incomplete_distinct_labels_hide_remaining_hint"
+      }
+    },
+    {
+      "name": "exact division adds one second",
+      "find": "case False{}: CsExact{}",
+      "replace": "case False{}: CsPlusOne{}",
+      "expect": {
+        "law": "exact_eta_does_not_round_up"
+      }
+    },
+    {
+      "name": "positive remainder truncates down",
+      "find": "case True{}: CsPlusOne{}",
+      "replace": "case True{}: CsExact{}",
+      "expect": {
+        "law": "positive_remainder_rounds_up"
+      }
+    }
+  ]
+}

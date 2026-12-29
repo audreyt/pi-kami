@@ -87,6 +87,36 @@ const progress = downloadProgress(1024 ** 2, resumed, { at: 3000, bytes: 768 * 1
 assert.match(progress, /75% .*128\.0 KiB\/s, 0:02 left/);
 assert.doesNotMatch(downloadProgress(1024 ** 2, resumed, resumed), /left|NaN|Infinity/);
 assert.match(downloadProgress(1024 ** 2, resumed, { at: 4000, bytes: 1024 ** 2 - 1 }), /99%/);
+assert.equal(downloadProgress(0, { at: 0, bytes: 0 }, { at: 1000, bytes: 0 }), "0 B");
+assert.match(downloadProgress(100, { at: 0, bytes: 0 }, { at: 1000, bytes: 29 }), /29%/);
+assert.match(downloadProgress(100, { at: 0, bytes: 0 }, { at: 1000, bytes: 57 }), /57%/);
+assert.match(downloadProgress(100, { at: 0, bytes: 0 }, { at: 1000, bytes: 58 }), /58%/);
+assert.match(downloadProgress(50, { at: 0, bytes: 0 }, { at: 1000, bytes: 29 }), /58%/);
+assert.match(downloadProgress(100_000_000, { at: 0, bytes: 0 }, { at: 1000, bytes: 28_999_999 }), /28%/);
+assert.match(downloadProgress(100_000_000, { at: 0, bytes: 0 }, { at: 1000, bytes: 29_000_000 }), /29%/);
+for (const [sec, expected] of [
+	[59, "0:59"],
+	[60, "1:00"],
+	[61, "1:01"],
+	[3599, "59:59"],
+	[3600, "60:00"],
+	[3601, "60:01"],
+]) {
+	const rem = sec * 1000;
+	const p1000 = downloadProgress(1000 + rem, { at: 0, bytes: 0 }, { at: 1000, bytes: 1000 });
+	const p1100 = downloadProgress(1100 + rem, { at: 0, bytes: 0 }, { at: 1100, bytes: 1100 });
+	assert.match(p1000, new RegExp(`1000 B/s, ${expected} left$`));
+	assert.match(p1100, new RegExp(`1000 B/s, ${expected} left$`));
+}
+assert.match(downloadProgress(2072, { at: 0, bytes: 0 }, { at: 500, bytes: 2072 - 76 }), /1\.9 KiB \/ 2\.0 KiB$/);
+assert.match(downloadProgress(2072, { at: 0, bytes: 0 }, { at: 500, bytes: 2072 - 75 }), /96% 2\.0 KiB \/ 2\.0 KiB \(75 B remaining\)$/);
+assert.match(downloadProgress(2072, { at: 0, bytes: 0 }, { at: 500, bytes: 2071 }), /99% 2\.0 KiB \/ 2\.0 KiB \(1 B remaining\)$/);
+assert.match(downloadProgress(2072, { at: 0, bytes: 0 }, { at: 500, bytes: 2072 }), /100% 2\.0 KiB \/ 2\.0 KiB$/);
+const largeGiB = 20_480_459_264;
+assert.match(downloadProgress(largeGiB, { at: 0, bytes: 0 }, { at: 500, bytes: largeGiB - 9_571_390 }), /19\.06 GiB \/ 19\.07 GiB$/);
+assert.match(downloadProgress(largeGiB, { at: 0, bytes: 0 }, { at: 500, bytes: largeGiB - 9_571_389 }), /99% 19\.07 GiB \/ 19\.07 GiB \(9\.1 MiB remaining\)$/);
+assert.match(downloadProgress(largeGiB, { at: 0, bytes: 0 }, { at: 500, bytes: largeGiB - 1 }), /99% 19\.07 GiB \/ 19\.07 GiB \(1 B remaining\)$/);
+assert.match(downloadProgress(largeGiB, { at: 0, bytes: 0 }, { at: 500, bytes: largeGiB }), /100% 19\.07 GiB \/ 19\.07 GiB$/);
 
 // The test machine can itself have any of the three engines installed.
 assert.equal(mod.selectedBackend(undefined), mod.DEFAULT_BACKEND);

@@ -48,6 +48,7 @@
     "index.ts",
     "backend.ts",
     "progress.ts",
+    "progress/kernel.mjs",
     "yasakani.ts",
     "yasakani-files.txt",
     "systemone.ts",
