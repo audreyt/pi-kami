@@ -1,4 +1,6 @@
+// not Bend: Bun drives the real pi extension in an isolated HOME with a local archive and server.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import {
 	access,
@@ -384,6 +386,57 @@ async function testPortProtectionAndExternal() {
 	}
 }
 
+async function testSplashRelease() {
+	const home = await mkdtemp(join(tmpdir(), "pi-kami-release-"));
+	try {
+		const version = "1.9.3-cast";
+		const folder = `splash-${version}-arm64-macos26`;
+		const target = join(home, folder, "bin");
+		const archive = join(home, `${folder}.tar.gz`);
+		const argsLog = join(home, "release-args.json");
+		await mkdir(target, { recursive: true });
+		await writeMockServer(join(target, "splash"), argsLog);
+		const packed = await runCmd("tar", ["-czf", archive, "-C", home, folder]);
+		assert.equal(packed.status, 0, packed.stderr);
+		// No network or installed launcher: serve only the fork's exact release path.
+		await writeFile(join(home, "splash"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+		await writeFile(join(home, "curl"), `#!/bin/sh
+set -eu
+while [ "$1" != "-o" ]; do shift; done
+test "$3" = "https://github.com/audreyt/splash/releases/download/${version}/${folder}.tar.gz"
+cp "$HOME/${folder}.tar.gz" "$2"
+`, { mode: 0o755 });
+		const seeded = await seedCachedPinnedAssets(home, "splash", true);
+		const port = await freePort();
+		const launch = (digest) => runCmd(process.execPath, [fileURLToPath(import.meta.url), "--lifecycle-child"], {
+			HOME: home, PATH: `${home}:${process.env.PATH}`,
+			PI_KAMI_BACKEND: "splash", PI_KAMI_SPLASH_UNPINNED: "1",
+			...(digest === undefined ? {} : { PI_KAMI_SPLASH_TARBALL_SHA256: digest }),
+			PI_KAMI_DS4_MODEL: seeded.modelPath, PI_KAMI_DS4_VISION: seeded.visionPath,
+			PI_KAMI_DS4_DFLASH2: seeded.draftDir, PI_KAMI_WITH_CAST: "1",
+			PI_KAMI_SPLASH_PORT: String(port), LIFECYCLE_ACTION: "managed-roundtrip",
+		});
+		// The fixture has the right release name and shape but is not the pinned binary.
+		const bad = await launch();
+		assert.notEqual(bad.status, 0);
+		assert.match(bad.stderr, /tarball SHA-256 mismatch/);
+		await assert.rejects(stat(argsLog), { code: "ENOENT" });
+		const good = await launch(createHash("sha256").update(await readFile(archive)).digest("hex"));
+		assert.equal(good.status, 0, good.stderr);
+		const { state } = JSON.parse(good.stdout);
+		assert.equal(await waitFor(() => !pidAlive(state.pid), 6000), true);
+		assert.equal(state.version, version);
+		await access(join(home, ".pi", "kami", "splash", "runtime", folder, "bin", "splash"), constants.X_OK);
+		const args = JSON.parse(await readFile(argsLog, "utf8"));
+		assert.deepEqual(args.filter((_, i) => args[i - 1] === "--steer"), [
+			join(home, ".pi", "kami", "splash", "assets", "dongfangshuo-qwen4-abliterated.steer.safetensors"),
+			join(home, ".pi", "kami", "splash", "assets", "arete-cast-only-L16_39.steer.safetensors:alpha=0.50,norm=0"),
+		]);
+	} finally {
+		await rm(home, { recursive: true, force: true });
+	}
+}
+
 async function testManagedLaunchAndShutdown() {
 	// 1. ds4 fallback
 	{
@@ -525,6 +578,7 @@ async function testManagedLaunchAndShutdown() {
 
 await testLocalInstaller();
 await testPortProtectionAndExternal();
+await testSplashRelease();
 await testManagedLaunchAndShutdown();
 console.log(
 	"Lifecycle verified: installer, unknown-port refusal, external reuse, YASAKANI/Splash/ds4 launch, leases and watchdog shutdown",

@@ -1,4 +1,4 @@
-// not Bend: pi extension host integration, node:fs/child_process/fetch runtime shell and CLI argument builders; external-mode isolation, unpinned fallback, payload seed sanitization, process-start identity checks and ready-timeout policy live in policy/kernel.bend.
+// not Bend: pi extension host integration, pinned-binary download/launch, node:fs/child_process/fetch runtime shell and CLI argument builders; external-mode isolation, unpinned fallback, payload seed sanitization, process-start identity checks and ready-timeout policy live in policy/kernel.bend.
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { execSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -24,6 +24,9 @@ import { fileURLToPath } from "node:url";
 import {
 	parseBackend,
 	preferredBackend,
+	SPLASH_TARBALL_NAME,
+	SPLASH_TARBALL_SHA256,
+	SPLASH_TARBALL_URL,
 	SPLASH_UNPACK_DIR,
 	SPLASH_VERSION,
 	splashOnPath,
@@ -156,11 +159,6 @@ export const DS4_PINNED_FILES = {
 	},
 } as const;
 
-const SPLASH_TARBALL_NAME = `splash-${SPLASH_VERSION}-arm64-macos26.tar.gz`;
-const SPLASH_TARBALL_URL =
-	process.env.PI_KAMI_SPLASH_TARBALL_URL?.trim() ||
-	`https://github.com/incoai/splash/releases/download/${SPLASH_VERSION}/${SPLASH_TARBALL_NAME}`;
-const SPLASH_TARBALL_SHA256 = (process.env.PI_KAMI_SPLASH_TARBALL_SHA256 ?? "").trim();
 const SPLASH_RUNTIME_DIR = RUNTIME_DIR;
 const SPLASH_ASSETS_DIR = ASSETS_DIR;
 const SPLASH_CLIENT_DIR = CLIENT_DIR;

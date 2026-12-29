@@ -25,11 +25,11 @@ Already using pi-kami? Run `pi update` instead of installing a second copy. To t
 | Your computer | Automatic choice and model ID | First download |
 |---|---|---:|
 | Supported NVIDIA GPU on Linux or Windows, including RTX 5090 or DGX Spark | [YASAKANI](https://github.com/yasakani-dev/yasakani) · `yasakani/qwen4-35b-a3b-yskn` | 40.6 GB |
-| Apple M3 or newer, macOS 26.4+, 32 GB+ with a compatible [Splash](https://github.com/incoai/splash) installation | Splash · `splash/qwen4-35b-a3b` | 35 GB |
+| Apple M3 or newer, macOS 26.4+, 32 GB+ with a compatible [Splash](https://github.com/audreyt/splash) installation | Splash · `splash/qwen4-35b-a3b` | 35 GB |
 | Other Apple Silicon Macs with macOS 14+ and 32 GB+, or supported Linux hosts using the portable build | [DwarfStar](https://github.com/audreyt/ds4) · `ds4/qwen4-35b-a3b` | 35 GB |
 
 - **YASAKANI:** Install the Qwen4 runtime and native library first. We tested 0.7.5 with the 32 GB v2 profile. Set `PI_KAMI_YASAKANI_BIN` to your launcher or the Python executable in its environment, and `YASAKANI_DLL` if the library is outside the package. Allow additional host RAM for the PLE table and any experts offloaded from the GPU. Smaller cards may need a shorter context. [Connect an existing server](#use-an-existing-yasakani-server) to avoid another download.
-- **Splash:** Use a launcher with local GGUF, vision, DFlash2 and CAST support. The tested build is `1.8.0-cast`. Use `PI_KAMI_SPLASH_BIN` if the launcher is outside your PATH. Splash and DS4 share a single copy of the GGUF, projector and draft.
+- **Splash:** pi-kami targets `audreyt/splash` **`1.9.3-cast`**, not stock `incoai/splash` 1.9.3. Set `PI_KAMI_SPLASH_BIN` to a compatible launcher outside `PATH`. Splash and DS4 share the GGUF, projector and DFlash2 draft. The CLI itself checks for an M3 or newer before loading a model. The 32 GB minimum here is for Max-Astra with vision and its draft, not a claim about all Splash models.
 - **DS4:** Install Git, Make and a C compiler (on macOS, `xcode-select --install`). On Linux install the appropriate GPU toolchain. pi-kami builds the engine on first use unless you provide `PI_KAMI_DS4_BIN`.
 
 To choose manually, set `PI_KAMI_BACKEND` to `yasakani`, `splash` or `ds4` before starting pi. Unset it or use `auto` for hardware selection. Explicit selection never switches engines after a failed launch. For the upstream **Max-Astra 2.0** pack, [connect to Basalt](#max-astra-20-on-basalt).
@@ -245,6 +245,7 @@ The last column times five separate chat requests, including prefill and HTTP ov
 * `PI_KAMI_PROTOCOL`: `openai` (default), `openai-responses` or `anthropic`
 * `PI_KAMI_YASAKANI_PORT` / `PI_KAMI_DS4_PORT` / `PI_KAMI_SPLASH_PORT`: loopback port (default `11508`). Set just one.
 * `PI_KAMI_YASAKANI_BIN` / `PI_KAMI_SPLASH_BIN` / `PI_KAMI_DS4_BIN`: launcher paths.
+* `PI_KAMI_SPLASH_VERSION` selects the fork tag and cache directory. With `PI_KAMI_BACKEND=splash`, a compatible installation takes precedence over downloading `splash-1.9.3-cast-arm64-macos26.tar.gz` (SHA-256 `fe487cb5e9b23566984675c0982a63ad3f1a15802b39d4cece6516c0685fb727`). For a mirror of the same file, set `PI_KAMI_SPLASH_TARBALL_URL`. For a different build, also set its `PI_KAMI_SPLASH_TARBALL_SHA256` and use a distinct version.
 * `PI_KAMI_YASAKANI_MODEL_DIR`: use an existing native pack with ID `qwen4-35b-a3b-yskn`. `PI_KAMI_YASAKANI_DFLASH2` selects a local R12 `.yskn` file.
 * `PI_KAMI_DS4_REPO` / `PI_KAMI_DS4_REF`: override git repo/branch cloned on first launch (`https://github.com/audreyt/ds4.git` / `main`)
 * `PI_KAMI_DS4_MODEL_REPO` / `PI_KAMI_DS4_MODEL_REV` / `PI_KAMI_DS4_MODEL_SHA256`: GGUF source overrides. The vision projector is pinned separately.
@@ -321,7 +322,7 @@ On [DGX Spark](#dgx-spark), pi-kami now keeps experts on the GPU when the driver
 
 * **[mitsuhiko/pi-ds4](https://github.com/mitsuhiko/pi-ds4)**: upstream extension; the lease, lock and watchdog lifecycle is Armin Ronacher's work.
 * **[antirez/ds4](https://github.com/antirez/ds4)** & **[`audreyt/ds4`](https://github.com/audreyt/ds4)**: DwarfStar C99/Metal/CUDA foundation by Salvatore Sanfilippo, merged into `audreyt/ds4:main` with Qwen4-35B-A3B vision, PLE4 streaming, DFlash2, `steer_v2` CAST, OpenCC, and `/v1/systemone` alongside DeepSeek V4.1 Maya steering.
-* **[incoai/splash](https://github.com/incoai/splash)**: Apache-2.0 Apple Silicon inference engine with DFlash2, SSD-streamed `PLE`, deterministic replay, `--opencc`, and `--steer`.
+* **[incoai/splash](https://github.com/incoai/splash)**: Apache-2.0 Apple Silicon inference engine with DFlash2 and SSD-streamed `PLE`. The [pi-kami fork](https://github.com/audreyt/splash) adds `--steer`, `--opencc` and `--default-seed`.
 * **[yasakani-dev/yasakani](https://github.com/yasakani-dev/yasakani)**: Apache-2.0 CUDA runtime (`v0.7.2`), LNORD v2 checkpoints (`Qwen4-35B-A3B-YASAKANI`), DFlash2 `spec_sample=1` and full `--steer` CAST / `--opencc` / `/v1/systemone` / `/v1/clairic` / `x-verbatim-in` parity.
 * **Qwen team** (`Qwen/Qwen4-35B-A3B`), **mlx-community** (`Qwen4-35B-A3B-4bit`), **RadixArk** (`Qwen4-35B-A3B-Dflash2`), **dongfangshuo** (`Qwen4-35B-A3B-Uncensored-Abliterated`), **OpenCC** (`BYVoid/OpenCC`), **ThakiCloud** (`mask_zh-TW_t1.json`) and **Nous Research** (`Propaganda_Eval`, `arete-data-pairs`).
 * **Historical `v0.5–v0.8` contributors**: Salvatore Sanfilippo (`antirez/ds4`), `nace-ai/kapitsa`, Hugging Face `harness-hub`, Peasant Smith (`Project Maya`), `kernelpool/ds4`, Ivan Fioravanti and the cyberneurova research project.

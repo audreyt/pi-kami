@@ -1,3 +1,4 @@
+// not Bend: pi's TypeScript host resolves the release coordinates and inspects local launchers.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -5,8 +6,14 @@ import { join } from "node:path";
 
 export type KamiBackend = "yasakani" | "splash" | "ds4" | "basalt";
 
-export const SPLASH_VERSION = process.env.PI_KAMI_SPLASH_VERSION?.trim() || "1.8.0-cast";
-export const SPLASH_UNPACK_DIR = join(homedir(), ".pi", "kami", "splash", "runtime", `splash-${SPLASH_VERSION}-arm64-macos26`);
+export const SPLASH_VERSION = process.env.PI_KAMI_SPLASH_VERSION?.trim() || "1.9.3-cast";
+const splashArchive = `splash-${SPLASH_VERSION}-arm64-macos26`;
+export const SPLASH_UNPACK_DIR = join(homedir(), ".pi", "kami", "splash", "runtime", splashArchive);
+export const SPLASH_TARBALL_NAME = `${splashArchive}.tar.gz`;
+export const SPLASH_TARBALL_URL = process.env.PI_KAMI_SPLASH_TARBALL_URL?.trim() ||
+	`https://github.com/audreyt/splash/releases/download/${SPLASH_VERSION}/${SPLASH_TARBALL_NAME}`;
+export const SPLASH_TARBALL_SHA256 = (process.env.PI_KAMI_SPLASH_TARBALL_SHA256 ??
+	"fe487cb5e9b23566984675c0982a63ad3f1a15802b39d4cece6516c0685fb727").trim();
 
 function inspect(command: string, args: string[]): string {
 	try {
@@ -18,7 +25,7 @@ function inspect(command: string, args: string[]): string {
 
 export function splashOnPath(): boolean {
 	const help = inspect("splash", ["serve", "--help"]);
-	return ["--model-dir", "--mmproj", "--draft-model", "--steer", "--verify-rows", "--opencc", "--served-model-name",
+	return ["--model-dir", "--mmproj", "--draft-model", "--steer", "--verify-rows", "--opencc", "--default-seed", "--served-model-name",
 		"--announce-served-name"].every((option) => help.includes(option));
 }
 
