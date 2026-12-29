@@ -295,6 +295,10 @@ Links this checkout into `~/.pi/agent/extensions/pi-kami` (or replaces an older 
 
 ## What's new
 
+### v0.10.1 (2026-12): Splash 1.9.3-cast and proved validation kernels
+
+pi-kami now pins [`audreyt/splash` `1.9.3-cast`](https://github.com/audreyt/splash/releases/tag/1.9.3-cast) (`splash-1.9.3-cast-arm64-macos26.tar.gz`, SHA-256 verified) with `--steer`, `--opencc` and `--default-seed`, passes pi thinking budgets to YASAKANI chat completions, and backs System One/Clairic validation (`systemone/`), download progress/ETA (`progress/`) and backend external-mode/seed/lifecycle guards (`policy/`) with proved Bend kernels.
+
 ### v0.10.0 (2026-12): Max-Astra, DGX Spark and Basalt
 
 pi-kami now runs Qwen4-Max-Astra and picks YASAKANI, Splash or DS4 [for your computer](#which-engine-runs). Dongfangshuo is the default steering pack. Arete CAST and OpenCC conversion are optional.
