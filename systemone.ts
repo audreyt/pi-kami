@@ -1,3 +1,4 @@
+// not Bend: existing pi-kami TypeScript HTTP/extension adapter; port-selection, span-validation, confidence-holding and shorthand-spec decisions live in systemone/kernel.bend.
 /**
  * Local System One sampling (kami_decide -> POST /v1/systemone) and typed
  * extraction (kami_extract -> POST /v1/clairic) for pi-kami v0.9.0.
@@ -11,6 +12,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFile } from "node:fs/promises";
 import { extname, isAbsolute, resolve } from "node:path";
+import SystemOneKernel, { type ConfState, type PortBackend, type PortSlot } from "./systemone/kernel.mjs";
 
 export const KAMI_DECIDE_TOOL_NAME = "kami_decide";
 export const KAMI_EXTRACT_TOOL_NAME = "kami_extract";
@@ -91,13 +93,67 @@ export function normalizeKamiBaseUrl(raw: string): string {
 	return `${parsed.origin}${pathname}`;
 }
 
-export function localProviderPort(env: NodeJS.ProcessEnv = process.env): number {
-	if (env.PI_KAMI_BACKEND?.trim().toLowerCase() === "basalt") {
-		const port = Number(env.PI_KAMI_BASALT_PORT ?? 28100);
-		if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PI_KAMI_BASALT_PORT");
-		return port;
+function parsePortSlot(raw: string | undefined): { slot: PortSlot; port: number } {
+	const trimmed = raw?.trim() ?? "";
+	if (!trimmed) return { slot: { $: "PsUnset" }, port: 0 };
+	if (!/^\d{1,5}$/.test(trimmed)) return { slot: { $: "PsInvalid" }, port: 0 };
+	const port = Number(trimmed);
+	if (!Number.isInteger(port) || port < 1 || port > 65535) return { slot: { $: "PsInvalid" }, port: 0 };
+	return { slot: { $: "PsValid" }, port };
+}
+
+function portBackendTag(raw: string | undefined): PortBackend {
+	switch (raw?.trim().toLowerCase()) {
+		case "basalt":
+			return { $: "PbBasalt" };
+		case "yasakani":
+		case "yskn":
+			return { $: "PbYasakani" };
+		case "ds4":
+		case "ds4-server":
+			return { $: "PbDs4" };
+		case "splash":
+		case "mlx":
+			return { $: "PbSplash" };
+		default:
+			return { $: "PbAuto" };
 	}
-	return Number(env.PI_KAMI_YASAKANI_PORT ?? env.PI_KAMI_DS4_PORT ?? env.PI_KAMI_SPLASH_PORT ?? 11508) || 11508;
+}
+
+export function localProviderPort(env: NodeJS.ProcessEnv = process.env): number {
+	const basalt = parsePortSlot(env.PI_KAMI_BASALT_PORT);
+	const yasakani = parsePortSlot(env.PI_KAMI_YASAKANI_PORT);
+	const ds4 = parsePortSlot(env.PI_KAMI_DS4_PORT);
+	const splash = parsePortSlot(env.PI_KAMI_SPLASH_PORT);
+	const choice = SystemOneKernel.pick_port(
+		portBackendTag(env.PI_KAMI_BACKEND),
+		basalt.slot,
+		yasakani.slot,
+		ds4.slot,
+		splash.slot,
+	);
+	switch (choice.$) {
+		case "PcUseBasalt":
+			return basalt.port;
+		case "PcUseYasakani":
+			return yasakani.port;
+		case "PcUseDs4":
+			return ds4.port;
+		case "PcUseSplash":
+			return splash.port;
+		case "PcDefaultBasalt":
+			return 28100;
+		case "PcDefaultMain":
+			return 11508;
+		case "PcRejectBasalt":
+			throw new Error("Invalid PI_KAMI_BASALT_PORT");
+		case "PcRejectYasakani":
+			throw new Error("Invalid PI_KAMI_YASAKANI_PORT");
+		case "PcRejectDs4":
+			throw new Error("Invalid PI_KAMI_DS4_PORT");
+		case "PcRejectSplash":
+			throw new Error("Invalid PI_KAMI_SPLASH_PORT");
+	}
 }
 
 /**
@@ -388,8 +444,25 @@ const probs = (p: Record<string, number> | undefined) =>
 		: "";
 
 // Clairic spans count Unicode code points (a leading U+1F4A7 shifts UTF-16 offsets by one).
-const sliceCodePoints = (chars: string[], span: unknown) =>
-	Array.isArray(span) && typeof span[0] === "number" && typeof span[1] === "number" ? chars.slice(span[0], span[1]).join("") : null;
+function verifyCodePointSpan(chars: string[], span: unknown, expected: string): boolean {
+	const pairShape = Array.isArray(span) && span.length === 2;
+	const hasNums = Array.isArray(span) && typeof span[0] === "number" && typeof span[1] === "number";
+	const intsOk = hasNums && Number.isSafeInteger(span[0]) && Number.isSafeInteger(span[1]);
+	const nonNeg = hasNums && span[0] >= 0 && span[1] >= 0;
+	const ordered = hasNums && span[0] <= span[1];
+	const inBounds = hasNums && span[1] <= chars.length;
+	const textEq = hasNums && chars.slice(span[0], span[1]).join("") === expected;
+	return SystemOneKernel.scalar_span_ok(pairShape, intsOk, nonNeg, ordered, inBounds, textEq);
+}
+
+function shouldHoldConfidence(confidence: unknown, minConfidence: number): boolean {
+	let conf: ConfState;
+	if (typeof confidence !== "number") conf = { $: "CsMissing" };
+	else if (!Number.isFinite(confidence)) conf = { $: "CsNonFinite" };
+	else if (confidence < minConfidence) conf = { $: "CsBelow" };
+	else conf = { $: "CsAtOrAbove" };
+	return SystemOneKernel.should_hold(minConfidence > 0, conf);
+}
 
 export function renderDecideAnswer(name: string, a: any): string {
 	const delta = typeof a?.order_delta === "number" ? ` (order_delta ${fmt(a.order_delta)})` : "";
@@ -416,13 +489,18 @@ export function renderExtractAnswer(name: string, a: any, minConfidence: number,
 		return `${name}: forecast ${JSON.stringify(a.value)} (median ${JSON.stringify(a.median)}, p10 ${JSON.stringify(a.p10)}, p90 ${JSON.stringify(a.p90)})`;
 	}
 	if (a?.type === "list") {
-		if (typeof a.confidence === "number" && a.confidence < minConfidence && Array.isArray(a.value)) {
+		if (Array.isArray(a.value) && shouldHoldConfidence(a.confidence, minConfidence)) {
 			a.held = true;
 			return `${name}: HELD null (list confidence ${fmt(a.confidence)} < min_confidence ${minConfidence}; guess ${val(a.value)})`;
 		}
 		const spans: unknown[] | undefined = a.spans;
-		if (spans?.some((s) => s !== null) && Array.isArray(a.value)) {
-			a.span_ok = spans.every((s, i) => s === null || sliceCodePoints(chars, s) === String(a.value[i]));
+		if (Array.isArray(spans) && Array.isArray(a.value)) {
+			const hasAny = spans.some((s) => s !== null);
+			const arityMatch = spans.length === a.value.length;
+			const allItemsOk = spans.every((s, i) => s === null || (i < a.value.length && verifyCodePointSpan(chars, s, String(a.value[i]))));
+			const outcome = SystemOneKernel.list_span_outcome(hasAny, arityMatch, allItemsOk);
+			if (outcome.$ === "LsoOk") a.span_ok = true;
+			else if (outcome.$ === "LsoMismatch") a.span_ok = false;
 		}
 		const where = a.span_ok === undefined ? "" : ` spans ${JSON.stringify(spans)}${a.span_ok ? "" : " SPAN MISMATCH"}`;
 		return `${name}: list ${JSON.stringify(a.value)}${a.confidence === undefined ? "" : ` (confidence ${fmt(a.confidence)})`}${where}`;
@@ -430,13 +508,13 @@ export function renderExtractAnswer(name: string, a: any, minConfidence: number,
 	if (SCALAR_TYPES.has(a?.type)) {
 		const stats = `confidence ${fmt(a.confidence)}, p_null ${fmt(a.p_null)}`;
 		if (a.value === null) return `${name}: null (${stats}; guess ${val(a.guess)})`;
-		if (typeof a.confidence === "number" && a.confidence < minConfidence) {
+		if (shouldHoldConfidence(a.confidence, minConfidence)) {
 			a.held = true;
 			return `${name}: HELD null (${stats} < min_confidence ${minConfidence}; guess ${val(a.value)})`;
 		}
 		let where = "";
 		if (Array.isArray(a.span)) {
-			a.span_ok = sliceCodePoints(chars, a.span) === String(a.value);
+			a.span_ok = verifyCodePointSpan(chars, a.span, String(a.value));
 			where = `, span [${a.span.join(",")}]${a.span_ok ? "" : " SPAN MISMATCH"}`;
 		}
 		const unit = a.unit ? ` ${a.unit}` : "";
@@ -670,6 +748,12 @@ export async function runKamiExtract(params: any, opts: RunKamiOptions = {}): Pr
 	}
 	if (!params.fields || typeof params.fields !== "object" || Array.isArray(params.fields) || !Object.keys(params.fields).length) {
 		return fail(`${KAMI_EXTRACT_TOOL_NAME}: fields must be a non-empty object.`, { kind: "invalid_params" });
+	}
+	if (
+		params.min_confidence !== undefined &&
+		(typeof params.min_confidence !== "number" || !Number.isFinite(params.min_confidence) || params.min_confidence < 0 || params.min_confidence > 1)
+	) {
+		return fail(`${KAMI_EXTRACT_TOOL_NAME}: min_confidence must be a finite number between 0 and 1.`, { kind: "invalid_params" });
 	}
 
 	if (signal?.aborted) {
@@ -911,16 +995,25 @@ export function parseExtractCommandArgs(rawArgs: string | undefined): { mode: "p
 	}
 	const fields: Record<string, { type: string }> = {};
 	for (const token of specPart.split(",").map((s) => s.trim()).filter(Boolean)) {
-		const [name, rawType] = token.split(":").map((s) => s.trim());
-		if (!name || !/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test(name)) {
+		const parts = token.split(":").map((s) => s.trim());
+		const [name, rawType] = parts;
+		const colonOk = parts.length <= 2;
+		const nameOk = Boolean(name) && /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test(name);
+		const ftype = rawType || "text";
+		const typeOk = SCALAR_TYPES.has(ftype);
+		const duplicate = Boolean(name) && Object.hasOwn(fields, name);
+		const verdict = SystemOneKernel.check_field_spec(colonOk, nameOk, typeOk, duplicate);
+		if (verdict.$ === "FsrRejectSyntax") {
 			return { mode: "run", error: `Invalid field name "${token}". Expected name:type (e.g. due:date,total:number).` };
 		}
-		const ftype = rawType || "text";
-		if (!SCALAR_TYPES.has(ftype)) {
+		if (verdict.$ === "FsrRejectType") {
 			return {
 				mode: "run",
 				error: `Unsupported shorthand field type "${ftype}" for "${name}". Use JSON payload for list/estimate/forecast, or scalar types: ${[...SCALAR_TYPES].join(", ")}.`,
 			};
+		}
+		if (verdict.$ === "FsrRejectDuplicate") {
+			return { mode: "run", error: `Duplicate field name "${name}" in /kami-extract shorthand.` };
 		}
 		fields[name] = { type: ftype };
 	}

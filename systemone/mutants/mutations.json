@@ -1,0 +1,125 @@
+{
+  "format": "b2r-mutations-v1",
+  "mutations": [
+    {
+      "name": "ds4 falls back to yasakani chain",
+      "find": "case PbDs4{}: pick_ds4_then_splash(ds4, splash)",
+      "replace": "case PbDs4{}: pick_yasakani_chain(yasakani, ds4, splash)",
+      "expect": {
+        "law": "ds4_ignores_yasakani_port"
+      }
+    },
+    {
+      "name": "splash prefers ds4 over splash",
+      "find": "case PbSplash{}: pick_splash_then_ds4(splash, ds4)",
+      "replace": "case PbSplash{}: pick_ds4_then_splash(ds4, splash)",
+      "expect": {
+        "law": "splash_prefers_splash_over_ds4"
+      }
+    },
+    {
+      "name": "basalt empty port throws instead of default",
+      "find": "case PsUnset{}: PcDefaultBasalt{}",
+      "replace": "case PsUnset{}: PcRejectBasalt{}",
+      "expect": {
+        "law": "basalt_unset_uses_default"
+      }
+    },
+    {
+      "name": "basalt invalid port silently defaults",
+      "find": "case PsInvalid{}: PcRejectBasalt{}",
+      "replace": "case PsInvalid{}: PcDefaultBasalt{}",
+      "expect": {
+        "law": "basalt_invalid_is_rejected"
+      }
+    },
+    {
+      "name": "invalid ds4 port silently defaults",
+      "find": "def pick_ds4_then_splash(ds4: PortSlot, splash: PortSlot) -> PortChoice:\n  match ds4:\n    case PsValid{}: PcUseDs4{}\n    case PsInvalid{}: PcRejectDs4{}",
+      "replace": "def pick_ds4_then_splash(ds4: PortSlot, splash: PortSlot) -> PortChoice:\n  match ds4:\n    case PsValid{}: PcUseDs4{}\n    case PsInvalid{}: PcDefaultMain{}",
+      "expect": {
+        "law": "auto_invalid_ds4_is_rejected"
+      }
+    },
+    {
+      "name": "accept bad span shape",
+      "find": "match pair_shape:\n    case False{}: False{}",
+      "replace": "match pair_shape:\n    case False{}: text_eq",
+      "expect": {
+        "law": "scalar_span_rejects_bad_shape"
+      }
+    },
+    {
+      "name": "accept non-integer span coordinates",
+      "find": "match ints_ok:\n        case False{}: False{}",
+      "replace": "match ints_ok:\n        case False{}: text_eq",
+      "expect": {
+        "law": "scalar_span_rejects_non_integer"
+      }
+    },
+    {
+      "name": "accept negative span indices",
+      "find": "match non_neg:\n            case False{}: False{}",
+      "replace": "match non_neg:\n            case False{}: text_eq",
+      "expect": {
+        "law": "scalar_span_rejects_negative"
+      }
+    },
+    {
+      "name": "accept inverted span indices",
+      "find": "match ordered:\n                case False{}: False{}",
+      "replace": "match ordered:\n                case False{}: text_eq",
+      "expect": {
+        "law": "scalar_span_rejects_inverted"
+      }
+    },
+    {
+      "name": "accept out of bounds span end",
+      "find": "match in_bounds:\n                    case False{}: False{}",
+      "replace": "match in_bounds:\n                    case False{}: text_eq",
+      "expect": {
+        "law": "scalar_span_rejects_out_of_bounds"
+      }
+    },
+    {
+      "name": "refuse all valid spans",
+      "find": "case True{}: text_eq",
+      "replace": "case True{}: False{}",
+      "expect": {
+        "law": "scalar_span_accepts_valid_match"
+      }
+    },
+    {
+      "name": "list spans ignore arity mismatch",
+      "find": "match arity_match:\n        case False{}: LsoMismatch{}",
+      "replace": "match arity_match:\n        case False{}: LsoOk{}",
+      "expect": {
+        "law": "list_span_rejects_arity_mismatch"
+      }
+    },
+    {
+      "name": "non-finite confidence bypasses hold",
+      "find": "case CsNonFinite{}: True{}",
+      "replace": "case CsNonFinite{}: False{}",
+      "expect": {
+        "law": "non_finite_confidence_is_held"
+      }
+    },
+    {
+      "name": "extra colon silently accepted",
+      "find": "match colon_ok:\n    case False{}: FsrRejectSyntax{}",
+      "replace": "match colon_ok:\n    case False{}: FsrAccept{}",
+      "expect": {
+        "law": "extra_colon_rejected"
+      }
+    },
+    {
+      "name": "duplicate shorthand field overwrites",
+      "find": "case True{}: FsrRejectDuplicate{}",
+      "replace": "case True{}: FsrAccept{}",
+      "expect": {
+        "law": "duplicate_field_rejected"
+      }
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+import Base
+import ./kernel.bend as K
+import ./LAWS.bend as L
+
+def L.ds4_ignores_yasakani_port(basalt, yasakani, splash): {==}
+def L.ds4_ignores_invalid_yasakani_port(basalt, yasakani): {==}
+def L.splash_prefers_splash_over_ds4(basalt, yasakani, ds4): {==}
+def L.basalt_unset_uses_default(yasakani, ds4, splash): {==}
+def L.basalt_invalid_is_rejected(yasakani, ds4, splash): {==}
+def L.auto_unset_yasakani_uses_ds4(basalt, splash): {==}
+def L.auto_invalid_ds4_is_rejected(basalt, splash): {==}
+
+def L.scalar_span_rejects_bad_shape(ints, non_neg, ordered, in_bounds, text_eq): {==}
+
+def L.scalar_span_rejects_non_integer(shape, non_neg, ordered, in_bounds, text_eq):
+  match shape:
+    case False{}: {==}
+    case True{}: {==}
+
+def L.scalar_span_rejects_negative(shape, ints, ordered, in_bounds, text_eq):
+  match shape:
+    case False{}: {==}
+    case True{}:
+      match ints:
+        case False{}: {==}
+        case True{}: {==}
+
+def L.scalar_span_rejects_inverted(shape, ints, non_neg, in_bounds, text_eq):
+  match shape:
+    case False{}: {==}
+    case True{}:
+      match ints:
+        case False{}: {==}
+        case True{}:
+          match non_neg:
+            case False{}: {==}
+            case True{}: {==}
+
+def L.scalar_span_rejects_out_of_bounds(shape, ints, non_neg, ordered, text_eq):
+  match shape:
+    case False{}: {==}
+    case True{}:
+      match ints:
+        case False{}: {==}
+        case True{}:
+          match non_neg:
+            case False{}: {==}
+            case True{}:
+              match ordered:
+                case False{}: {==}
+                case True{}: {==}
+
+def L.scalar_span_accepts_valid_match(): {==}
+def L.list_span_rejects_arity_mismatch(items_ok): {==}
+def L.list_span_none_stays_absent(arity, items_ok): {==}
+def L.list_span_accepts_exact_match(): {==}
+def L.non_finite_confidence_is_held(): {==}
+def L.below_threshold_is_held(): {==}
+def L.meeting_threshold_is_not_held(): {==}
+def L.disabled_threshold_never_holds(conf): {==}
+def L.extra_colon_rejected(name_ok, type_ok, dup): {==}
+def L.duplicate_field_rejected(): {==}
+def L.valid_field_accepted(): {==}

@@ -1,0 +1,29 @@
+// not Bend: TypeScript signature for the module emitted by Bend.
+export type PortBackend = { $: "PbAuto" | "PbYasakani" | "PbDs4" | "PbSplash" | "PbBasalt" };
+export type PortSlot = { $: "PsUnset" | "PsValid" | "PsInvalid" };
+export type PortChoice = {
+	$:
+		| "PcUseBasalt"
+		| "PcUseYasakani"
+		| "PcUseDs4"
+		| "PcUseSplash"
+		| "PcDefaultMain"
+		| "PcDefaultBasalt"
+		| "PcRejectBasalt"
+		| "PcRejectYasakani"
+		| "PcRejectDs4"
+		| "PcRejectSplash";
+};
+export type ListSpanOutcome = { $: "LsoNone" | "LsoOk" | "LsoMismatch" };
+export type ConfState = { $: "CsMissing" | "CsNonFinite" | "CsBelow" | "CsAtOrAbove" };
+export type FieldSpecResult = { $: "FsrAccept" | "FsrRejectSyntax" | "FsrRejectType" | "FsrRejectDuplicate" };
+
+declare const systemoneKernel: {
+	pick_port(backend: PortBackend, basalt: PortSlot, yasakani: PortSlot, ds4: PortSlot, splash: PortSlot): PortChoice;
+	scalar_span_ok(pair_shape: boolean, ints_ok: boolean, non_neg: boolean, ordered: boolean, in_bounds: boolean, text_eq: boolean): boolean;
+	list_span_outcome(has_any_span: boolean, arity_match: boolean, all_items_ok: boolean): ListSpanOutcome;
+	should_hold(threshold_active: boolean, conf: ConfState): boolean;
+	check_field_spec(colon_ok: boolean, name_ok: boolean, type_ok: boolean, duplicate: boolean): FieldSpecResult;
+};
+
+export default systemoneKernel;

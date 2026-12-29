@@ -51,6 +51,7 @@
     "yasakani.ts",
     "yasakani-files.txt",
     "systemone.ts",
+    "systemone/kernel.mjs",
     "kami-watchdog.sh",
     "kami-watchdog.ps1",
     "install-pi-extension-local.sh",

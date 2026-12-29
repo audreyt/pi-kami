@@ -59,6 +59,23 @@ assert.equal(sys1.resolveClairicEndpoint({ PI_KAMI_BASE_URL: "msi" }), "http://1
 assert.throws(() => sys1.normalizeKamiBaseUrl(""), /must not be empty/);
 assert.throws(() => sys1.normalizeKamiBaseUrl("ftp://127.0.0.1:18088"), /Unsupported scheme/);
 assert.throws(() => sys1.normalizeKamiBaseUrl(":99999"), /Invalid port/);
+assert.equal(
+	sys1.localProviderPort({ PI_KAMI_BACKEND: "ds4", PI_KAMI_YASAKANI_PORT: "18088", PI_KAMI_DS4_PORT: "11536" }),
+	11536,
+);
+assert.equal(
+	sys1.localProviderPort({ PI_KAMI_BACKEND: "splash", PI_KAMI_DS4_PORT: "11536", PI_KAMI_SPLASH_PORT: "11531" }),
+	11531,
+);
+assert.equal(sys1.localProviderPort({ PI_KAMI_YASAKANI_PORT: "", PI_KAMI_DS4_PORT: "11536" }), 11536);
+assert.equal(sys1.localProviderPort({ PI_KAMI_BACKEND: "basalt", PI_KAMI_BASALT_PORT: "" }), 28100);
+assert.throws(() => sys1.localProviderPort({ PI_KAMI_DS4_PORT: "99999" }), /Invalid PI_KAMI_DS4_PORT/);
+assert.throws(() => sys1.localProviderPort({ PI_KAMI_DS4_PORT: "-5" }), /Invalid PI_KAMI_DS4_PORT/);
+assert.throws(() => sys1.localProviderPort({ PI_KAMI_DS4_PORT: "11508.5" }), /Invalid PI_KAMI_DS4_PORT/);
+assert.throws(
+	() => sys1.localProviderPort({ PI_KAMI_BACKEND: "basalt", PI_KAMI_BASALT_PORT: "99999" }),
+	/Invalid PI_KAMI_BASALT_PORT/,
+);
 
 // 3. Command argument parsing
 assert.equal(sys1.parseDecideCommandArgs("").mode, "probe");
@@ -79,6 +96,52 @@ assert.deepEqual(sys1.parseExtractCommandArgs("due:date, total:number :: Invoice
 	},
 });
 assert.ok(sys1.parseExtractCommandArgs("missing separator").error);
+assert.match(sys1.parseExtractCommandArgs("due:date:extra :: Invoice due 2026-11-02").error ?? "", /Invalid field name/);
+assert.match(sys1.parseExtractCommandArgs("due:date, due:number :: Invoice due 2026-11-02").error ?? "", /Duplicate field name/);
+
+for (const badSpan of [[-4, 10], [6, 9999], [6.9, 10.9], [6, 10, 999]]) {
+	const ans = { type: "text", value: "$100", confidence: 0.9, p_null: 0.01, span: badSpan };
+	const line = sys1.renderExtractAnswer("amt", ans, 0.5, "Total $100");
+	assert.equal(ans.span_ok, false, `bad span ${JSON.stringify(badSpan)} must fail`);
+	assert.match(line, /SPAN MISMATCH/);
+}
+{
+	const inv = { type: "text", value: "", confidence: 0.9, p_null: 0.01, span: [8, 2] };
+	assert.match(sys1.renderExtractAnswer("empty", inv, 0.5, "Total $100"), /SPAN MISMATCH/);
+	assert.equal(inv.span_ok, false);
+
+	const okScalar = { type: "text", value: "$100", confidence: 0.9, p_null: 0.01, span: [6, 10] };
+	assert.doesNotMatch(sys1.renderExtractAnswer("ok", okScalar, 0.5, "Total $100"), /SPAN MISMATCH/);
+	assert.equal(okScalar.span_ok, true);
+
+	const shortList = { type: "list", value: ["a", "b"], confidence: 0.9, spans: [[0, 1]] };
+	assert.match(sys1.renderExtractAnswer("items", shortList, 0.5, "a b"), /SPAN MISMATCH/);
+	assert.equal(shortList.span_ok, false);
+
+	const longList = { type: "list", value: ["a"], confidence: 0.9, spans: [[0, 1], [2, 11]] };
+	assert.match(sys1.renderExtractAnswer("items", longList, 0.5, "a undefined"), /SPAN MISMATCH/);
+	assert.equal(longList.span_ok, false);
+
+	const okList = { type: "list", value: ["a", "b"], confidence: 0.9, spans: [[0, 1], [2, 3]] };
+	assert.doesNotMatch(sys1.renderExtractAnswer("items", okList, 0.5, "a b"), /SPAN MISMATCH/);
+	assert.equal(okList.span_ok, true);
+
+	const nanScalar = { type: "text", value: "$100", confidence: Number.NaN, p_null: 0.01, span: [6, 10] };
+	assert.match(sys1.renderExtractAnswer("nan_conf", nanScalar, 0.5, "Total $100"), /HELD null/);
+	assert.equal(nanScalar.held, true);
+
+	const nanDisabled = { type: "text", value: "$100", confidence: Number.NaN, p_null: 0.01, span: [6, 10] };
+	sys1.renderExtractAnswer("nan_disabled", nanDisabled, 0, "Total $100");
+	assert.equal(nanDisabled.held, undefined);
+}
+{
+	const badMinConf = await sys1.runKamiExtract(
+		{ state: "Total $100", fields: { amt: { type: "text" } }, min_confidence: Number.NaN },
+		{ baseUrl: "http://127.0.0.1:18088" },
+	);
+	assert.equal(badMinConf.isError, true);
+	assert.equal(badMinConf.details.kind, "invalid_params");
+}
 
 // 4. Mock HTTP round-trip: patched System One server + unpatched Splash 1.7.7 (404 / 501)
 async function startServer(handler) {
