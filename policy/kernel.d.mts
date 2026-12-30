@@ -49,6 +49,7 @@ declare const policyKernel: {
 		fresh: boolean,
 		identity_ok: boolean,
 	): boolean;
+	watchdog_args_match(shell_ok: boolean, invocation_exact: boolean): boolean;
 };
 
 export default policyKernel;

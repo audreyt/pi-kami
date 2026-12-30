@@ -304,6 +304,30 @@
       "expect": {
         "law": "lease_accepts_valid_entry"
       }
+    },
+    {
+      "name": "watchdog args ignores wrong shell",
+      "find": "match shell_ok:\n    case False{}: False{}",
+      "replace": "match shell_ok:\n    case False{}: invocation_exact",
+      "expect": {
+        "law": "watchdog_args_rejects_wrong_shell"
+      }
+    },
+    {
+      "name": "watchdog args accepts substring invocation",
+      "find": "case True{}: invocation_exact",
+      "replace": "case True{}: True{}",
+      "expect": {
+        "law": "watchdog_args_rejects_substring_invocation"
+      }
+    },
+    {
+      "name": "watchdog args refuses exact invocation",
+      "find": "case True{}: invocation_exact",
+      "replace": "case True{}: False{}",
+      "expect": {
+        "law": "watchdog_args_accepts_exact_invocation"
+      }
     }
   ]
 }

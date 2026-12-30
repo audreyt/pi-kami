@@ -250,6 +250,11 @@ def lease_entry_valid(
                 case False{}: False{}
                 case True{}: identity_ok
 
+def watchdog_args_match(shell_ok: Bool, invocation_exact: Bool) -> Bool:
+  match shell_ok:
+    case False{}: False{}
+    case True{}: invocation_exact
+
 def dec_backend(n: Nat) -> Backend:
   match n:
     case 0n: BkDs4{}

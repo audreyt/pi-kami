@@ -1,4 +1,4 @@
-// not Bend: pi extension host integration, pinned-binary download/launch, node:fs/child_process/fetch runtime shell and CLI argument builders; external-mode isolation, unpinned fallback, payload seed sanitization, process-start identity, port-listener ownership, canonical model-ID matching, lease validation and ready-timeout policy live in policy/kernel.bend.
+// not Bend: pi extension host integration, pinned-binary download/launch, node:fs/child_process/fetch runtime shell and CLI argument builders; external-mode isolation, unpinned fallback, payload seed sanitization, process-start identity, port-listener ownership, canonical model-ID matching, lease validation, watchdog invocation matching and ready-timeout policy live in policy/kernel.bend.
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { execSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -2002,15 +2002,26 @@ async function otherLiveLeases(): Promise<number> {
 	return live;
 }
 
+export function isWatchdogInvocationArgs(
+	args: string | undefined,
+	scriptPath: string = WATCHDOG_SCRIPT,
+	serverDir: string = SERVER_DIR,
+): boolean {
+	const trimmed = (args ?? "").trim();
+	const m = trimmed.match(/^(\S+)\s+([\s\S]+)$/);
+	const shellOk = Boolean(m && /^(?:\/(?:usr\/)?bin\/)?sh$/.test(m[1]));
+	const invocationExact = Boolean(m && m[2] === `${scriptPath} ${serverDir}`);
+	return policyKernel.watchdog_args_match(shellOk, invocationExact);
+}
+
 async function findRunningWatchdogPid(): Promise<number | undefined> {
 	const output = await execCapture("ps", ["axww", "-o", "pid=,args="], 2_000);
-	const invocation = `${WATCHDOG_SCRIPT_NAME} ${SERVER_DIR}`;
 	for (const line of (output ?? "").split(/\r?\n/)) {
 		const match = line.trim().match(/^(\d+)\s+(.*)$/);
 		if (!match) continue;
 		const pid = Number(match[1]);
 		const args = match[2] ?? "";
-		if (pid !== process.pid && args.includes(invocation)) return pid;
+		if (pid !== process.pid && isWatchdogInvocationArgs(args)) return pid;
 	}
 	return undefined;
 }
@@ -2019,7 +2030,7 @@ async function ensureWatchdog(): Promise<void> {
 	if (watchdogPid && isPidAlive(watchdogPid)) {
 		if (process.platform === "win32") return;
 		const args = await processArgs(watchdogPid);
-		if (args?.includes(`${WATCHDOG_SCRIPT_NAME} ${SERVER_DIR}`)) return;
+		if (isWatchdogInvocationArgs(args)) return;
 	}
 	watchdogPid = undefined;
 

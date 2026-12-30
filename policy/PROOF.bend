@@ -191,3 +191,7 @@ def L.lease_rejects_unverified_identity(j, fp, u, f):
                 case True{}: {==}
 
 def L.lease_accepts_valid_entry(): {==}
+
+def L.watchdog_args_rejects_wrong_shell(inv): {==}
+def L.watchdog_args_rejects_substring_invocation(): {==}
+def L.watchdog_args_accepts_exact_invocation(): {==}

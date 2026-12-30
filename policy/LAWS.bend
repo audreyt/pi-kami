@@ -297,3 +297,14 @@ law lease_rejects_unverified_identity:
 
 law lease_accepts_valid_entry:
   {K.lease_entry_valid(True{}, True{}, True{}, True{}, True{}) == True{} : Bool}
+
+# Running watchdog argv matching laws (require exact shell and script/dir arguments)
+law watchdog_args_rejects_wrong_shell:
+  for +inv: Bool
+  {K.watchdog_args_match(False{}, inv) == False{} : Bool}
+
+law watchdog_args_rejects_substring_invocation:
+  {K.watchdog_args_match(True{}, False{}) == False{} : Bool}
+
+law watchdog_args_accepts_exact_invocation:
+  {K.watchdog_args_match(True{}, True{}) == True{} : Bool}

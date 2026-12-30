@@ -722,5 +722,29 @@
       false
     ],
     "expected": false
+  },
+  {
+    "fn": "watchdog_args_match",
+    "args": [
+      false,
+      true
+    ],
+    "expected": false
+  },
+  {
+    "fn": "watchdog_args_match",
+    "args": [
+      true,
+      false
+    ],
+    "expected": false
+  },
+  {
+    "fn": "watchdog_args_match",
+    "args": [
+      true,
+      true
+    ],
+    "expected": true
   }
 ]

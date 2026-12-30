@@ -122,6 +122,13 @@ assert.equal(policyKernel.lease_entry_valid(true, true, true, false, true), fals
 assert.equal(policyKernel.lease_entry_valid(true, true, true, true, false), false);
 assert.equal(policyKernel.lease_entry_valid(true, true, true, true, true), true);
 
+// 4e. Running watchdog argv matching rejects substrings and non-shell decoys
+assert.equal(mod.isWatchdogInvocationArgs("/bin/sh /ext/kami-watchdog.sh /home/.pi/kami/ds4", "/ext/kami-watchdog.sh", "/home/.pi/kami/ds4"), true);
+assert.equal(mod.isWatchdogInvocationArgs("sh /ext/kami-watchdog.sh /home/.pi/kami/ds4", "/ext/kami-watchdog.sh", "/home/.pi/kami/ds4"), true);
+assert.equal(mod.isWatchdogInvocationArgs("sleep kami-watchdog.sh /home/.pi/kami/ds4", "/ext/kami-watchdog.sh", "/home/.pi/kami/ds4"), false);
+assert.equal(mod.isWatchdogInvocationArgs("/bin/sh -c 'kami-watchdog.sh /home/.pi/kami/ds4'", "/ext/kami-watchdog.sh", "/home/.pi/kami/ds4"), false);
+assert.equal(mod.isWatchdogInvocationArgs("/bin/sh /ext/kami-watchdog.sh /home/.pi/kami/ds4 extra", "/ext/kami-watchdog.sh", "/home/.pi/kami/ds4"), false);
+
 // 5. Ready timeout parsing
 assert.equal(mod.parseReadyTimeoutMs(undefined), 600_000);
 assert.equal(mod.parseReadyTimeoutMs(""), 600_000);

@@ -445,6 +445,14 @@ function $lease_entry_valid(_json_ok_0, _filename_pid_matches_0, _uses_server_0,
   }
 }
 
+function $watchdog_args_match(_shell_ok_0, _invocation_exact_0) {
+  if (!_shell_ok_0) {
+    return false;
+  } else {
+    return _invocation_exact_0;
+  }
+}
+
 function $dec_backend(_n_0) {
   if (_n_0 == 0) {
     return {$: "BkDs4"};
@@ -667,6 +675,7 @@ const $$dec_model_id_match = $dec_model_id_match;export default {
   "lsof_client_probe": run_lib((a0,a1,a2) => run_loop($lsof_client_probe(a0,a1,a2)), 3),
   "model_id_matches": run_lib((a0,a1) => run_loop($model_id_matches(a0,a1)), 2),
   "lease_entry_valid": run_lib((a0,a1,a2,a3,a4) => run_loop($lease_entry_valid(a0,a1,a2,a3,a4)), 5),
+  "watchdog_args_match": run_lib((a0,a1) => run_loop($watchdog_args_match(a0,a1)), 2),
   "dec_backend": run_lib((a0) => run_loop($dec_backend(nat_in(a0))), 1),
   "dec_tri": run_lib((a0) => run_loop($dec_tri(nat_in(a0))), 1),
   "dec_seed_kind": run_lib((a0) => run_loop($dec_seed_kind(nat_in(a0))), 1),
