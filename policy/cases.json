@@ -332,5 +332,87 @@
       2
     ],
     "expected": 0
+  },
+  {
+    "fn": "probe_managed_port_owned",
+    "args": [
+      0
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_managed_port_owned",
+    "args": [
+      1
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_managed_port_owned",
+    "args": [
+      2
+    ],
+    "expected": true
+  },
+  {
+    "fn": "probe_managed_port_owned",
+    "args": [
+      3
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_managed_session_healthy",
+    "args": [
+      true,
+      true,
+      0
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_managed_session_healthy",
+    "args": [
+      true,
+      true,
+      1
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_managed_session_healthy",
+    "args": [
+      true,
+      true,
+      2
+    ],
+    "expected": true
+  },
+  {
+    "fn": "probe_managed_session_healthy",
+    "args": [
+      true,
+      true,
+      3
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_managed_session_healthy",
+    "args": [
+      false,
+      true,
+      2
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_managed_session_healthy",
+    "args": [
+      true,
+      false,
+      2
+    ],
+    "expected": false
   }
 ]

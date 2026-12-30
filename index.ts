@@ -1,4 +1,4 @@
-// not Bend: pi extension host integration, pinned-binary download/launch, node:fs/child_process/fetch runtime shell and CLI argument builders; external-mode isolation, unpinned fallback, payload seed sanitization, process-start identity checks and ready-timeout policy live in policy/kernel.bend.
+// not Bend: pi extension host integration, pinned-binary download/launch, node:fs/child_process/fetch runtime shell and CLI argument builders; external-mode isolation, unpinned fallback, payload seed sanitization, process-start identity, port-listener ownership and ready-timeout policy live in policy/kernel.bend.
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { execSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -11,6 +11,7 @@ import {
 	open as openFile,
 	readdir,
 	readFile,
+	readlink,
 	rename,
 	rm,
 	stat,
@@ -38,6 +39,7 @@ import { ensureYasakaniModels, YASAKANI_ID } from "./yasakani.ts";
 import { formatBytes, watchDownload } from "./progress.ts";
 import policyKernel, {
 	type Backend as PolicyBackend,
+	type ListenerProbe,
 	type SeedKind,
 	type TimeoutKind,
 	type TriFlag,
@@ -855,19 +857,27 @@ async function appendLog(text: string): Promise<void> {
 	await appendFile(SPLASH_LOG_FILE, text, "utf8");
 }
 
-async function execCapture(
+type ExecCaptureResult = {
+	spawned: boolean;
+	code: number | null;
+	timedOut: boolean;
+	stdout: string;
+	stderr: string;
+};
+
+async function execCaptureDetailed(
 	command: string,
 	args: string[],
 	timeoutMs = 2_000,
 	env?: NodeJS.ProcessEnv,
-): Promise<string | undefined> {
+): Promise<ExecCaptureResult> {
 	return new Promise((resolvePromise) => {
 		let stdout = "";
 		let stderr = "";
 		let settled = false;
 		let child: ChildProcess;
 
-		const finish = (value: string | undefined) => {
+		const finish = (value: ExecCaptureResult) => {
 			if (settled) return;
 			settled = true;
 			clearTimeout(timeout);
@@ -878,14 +888,14 @@ async function execCapture(
 			try {
 				child?.kill("SIGTERM");
 			} catch {}
-			finish(undefined);
+			finish({ spawned: true, code: null, timedOut: true, stdout, stderr });
 		}, timeoutMs);
 		timeout.unref?.();
 
 		try {
 			child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], env });
 		} catch {
-			finish(undefined);
+			finish({ spawned: false, code: null, timedOut: false, stdout, stderr });
 			return;
 		}
 
@@ -893,9 +903,20 @@ async function execCapture(
 		child.stderr?.setEncoding("utf8");
 		child.stdout?.on("data", (chunk) => (stdout += chunk));
 		child.stderr?.on("data", (chunk) => (stderr += chunk));
-		child.on("error", () => finish(undefined));
-		child.on("close", (code) => finish(code === 0 ? stdout : stdout || stderr || undefined));
+		child.on("error", () => finish({ spawned: false, code: null, timedOut: false, stdout, stderr }));
+		child.on("close", (code) => finish({ spawned: true, code, timedOut: false, stdout, stderr }));
 	});
+}
+
+async function execCapture(
+	command: string,
+	args: string[],
+	timeoutMs = 2_000,
+	env?: NodeJS.ProcessEnv,
+): Promise<string | undefined> {
+	const res = await execCaptureDetailed(command, args, timeoutMs, env);
+	if (!res.spawned || res.timedOut) return undefined;
+	return res.code === 0 ? res.stdout : res.stdout || res.stderr || undefined;
 }
 
 async function processArgs(pid: number): Promise<string | undefined> {
@@ -919,21 +940,178 @@ async function getOwnProcessStart(): Promise<string> {
 	return ownProcessStart;
 }
 
-async function findListeningPidsOnPort(port: number): Promise<number[]> {
-	const output = process.platform === "win32"
-		? await execCapture("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
-			`(Get-NetTCPConnection -State Listen -LocalPort ${port} -ErrorAction SilentlyContinue).OwningProcess`], 5000)
-		: await execCapture("lsof", ["-nP", `-tiTCP:${port}`, "-sTCP:LISTEN"], 2_000);
+export type PortListenerProbe = {
+	status: "ok" | "unknown";
+	pids: number[];
+	hasUnattributedListener: boolean;
+	source: "powershell" | "lsof" | "ss" | "procfs" | "none";
+};
+
+function parsePidLines(stdout: string): { valid: boolean; pids: number[] } {
 	const pids: number[] = [];
 	const seen = new Set<number>();
-	for (const line of (output ?? "").split(/\r?\n/)) {
-		const pid = Number(line.trim());
-		if (Number.isInteger(pid) && pid > 0 && !seen.has(pid) && isPidAlive(pid)) {
+	for (const raw of stdout.split(/\r?\n/)) {
+		const trimmed = raw.trim();
+		if (!trimmed) continue;
+		if (!/^\d+$/.test(trimmed)) return { valid: false, pids: [] };
+		const pid = Number(trimmed);
+		if (Number.isSafeInteger(pid) && pid > 0 && !seen.has(pid) && isPidAlive(pid)) {
 			seen.add(pid);
 			pids.push(pid);
 		}
 	}
-	return pids;
+	return { valid: true, pids };
+}
+
+async function probePortListenersViaSs(port: number): Promise<PortListenerProbe | undefined> {
+	const res = await execCaptureDetailed("ss", ["-Htlpn", `sport = :${port}`], 2_000);
+	if (!res.spawned || res.timedOut || res.code !== 0) return undefined;
+	const pids: number[] = [];
+	const seen = new Set<number>();
+	let hasUnattributedListener = false;
+	for (const raw of res.stdout.split(/\r?\n/)) {
+		const line = raw.trim();
+		if (!line) continue;
+		let lineHasPid = false;
+		for (const m of line.matchAll(/\bpid=(\d+)\b/g)) {
+			lineHasPid = true;
+			const pid = Number(m[1]);
+			if (Number.isSafeInteger(pid) && pid > 0 && !seen.has(pid) && isPidAlive(pid)) {
+				seen.add(pid);
+				pids.push(pid);
+			}
+		}
+		if (!lineHasPid) hasUnattributedListener = true;
+	}
+	return { status: "ok", pids, hasUnattributedListener, source: "ss" };
+}
+
+async function probePortListenersViaProcfs(port: number, expectedPid?: number): Promise<PortListenerProbe | undefined> {
+	const targetPortHex = port.toString(16).toUpperCase().padStart(4, "0");
+	const listeningInodes = new Set<string>();
+	let anyTableRead = false;
+	for (const table of ["/proc/net/tcp", "/proc/net/tcp6"]) {
+		const text = await readFile(table, "utf8").catch(() => undefined);
+		if (text === undefined) continue;
+		anyTableRead = true;
+		const lines = text.split(/\r?\n/);
+		for (let i = 1; i < lines.length; i++) {
+			const cols = lines[i].trim().split(/\s+/);
+			if (cols.length < 10 || cols[3]?.toUpperCase() !== "0A") continue;
+			const localPortHex = cols[1]?.split(":").at(-1)?.toUpperCase();
+			if (localPortHex === targetPortHex && /^\d+$/.test(cols[9]) && cols[9] !== "0") {
+				listeningInodes.add(cols[9]);
+			}
+		}
+	}
+	if (!anyTableRead) return undefined;
+	if (listeningInodes.size === 0) {
+		return { status: "ok", pids: [], hasUnattributedListener: false, source: "procfs" };
+	}
+
+	const matchedPids = new Set<number>();
+	const matchedInodes = new Set<string>();
+	const scanPid = async (pid: number) => {
+		const fds = await readdir(`/proc/${pid}/fd`).catch(() => undefined);
+		if (!fds) return;
+		for (const fd of fds) {
+			const target = await readlink(`/proc/${pid}/fd/${fd}`).catch(() => undefined);
+			const m = target?.match(/^socket:\[(\d+)\]$/);
+			if (m && listeningInodes.has(m[1])) {
+				matchedPids.add(pid);
+				matchedInodes.add(m[1]);
+			}
+		}
+	};
+
+	if (expectedPid && Number.isSafeInteger(expectedPid) && expectedPid > 0) {
+		await scanPid(expectedPid);
+	}
+	if (matchedInodes.size < listeningInodes.size) {
+		const entries = await readdir("/proc").catch(() => [] as string[]);
+		for (const entry of entries) {
+			if (!/^\d+$/.test(entry)) continue;
+			const pid = Number(entry);
+			if (pid === expectedPid) continue;
+			await scanPid(pid);
+			if (matchedInodes.size >= listeningInodes.size) break;
+		}
+	}
+	const pids = [...matchedPids].filter((pid) => isPidAlive(pid));
+	return {
+		status: "ok",
+		pids,
+		hasUnattributedListener: matchedInodes.size < listeningInodes.size,
+		source: "procfs",
+	};
+}
+
+export async function probePortListeners(port: number, expectedPid?: number): Promise<PortListenerProbe> {
+	if (process.platform === "win32") {
+		const res = await execCaptureDetailed(
+			"powershell.exe",
+			[
+				"-NoProfile",
+				"-NonInteractive",
+				"-Command",
+				`(Get-NetTCPConnection -State Listen -LocalPort ${port} -ErrorAction SilentlyContinue).OwningProcess`,
+			],
+			5_000,
+		);
+		if (!res.spawned || res.timedOut || res.code !== 0) {
+			return { status: "unknown", pids: [], hasUnattributedListener: false, source: "none" };
+		}
+		const parsed = parsePidLines(res.stdout);
+		if (!parsed.valid) {
+			return { status: "unknown", pids: [], hasUnattributedListener: false, source: "none" };
+		}
+		return { status: "ok", pids: parsed.pids, hasUnattributedListener: false, source: "powershell" };
+	}
+
+	let lsofRes = await execCaptureDetailed("lsof", ["-nP", `-tiTCP:${port}`, "-sTCP:LISTEN"], 2_000);
+	if (!lsofRes.spawned && process.platform === "darwin") {
+		lsofRes = await execCaptureDetailed("/usr/sbin/lsof", ["-nP", `-tiTCP:${port}`, "-sTCP:LISTEN"], 2_000);
+	}
+	if (lsofRes.spawned && !lsofRes.timedOut) {
+		if (lsofRes.code === 0) {
+			const parsed = parsePidLines(lsofRes.stdout);
+			if (parsed.valid) {
+				return { status: "ok", pids: parsed.pids, hasUnattributedListener: false, source: "lsof" };
+			}
+		} else if (lsofRes.code === 1 && lsofRes.stdout.trim() === "" && lsofRes.stderr.trim() === "") {
+			return { status: "ok", pids: [], hasUnattributedListener: false, source: "lsof" };
+		}
+	}
+
+	if (process.platform === "linux") {
+		const ssProbe = await probePortListenersViaSs(port);
+		if (ssProbe) return ssProbe;
+		const procProbe = await probePortListenersViaProcfs(port, expectedPid);
+		if (procProbe) return procProbe;
+	}
+
+	return { status: "unknown", pids: [], hasUnattributedListener: false, source: "none" };
+}
+
+export function classifyListenerProbe(probe: PortListenerProbe, expectedPid: number | undefined): ListenerProbe {
+	if (probe.status !== "ok") return { $: "LpUnknown" };
+	if (expectedPid !== undefined && probe.pids.includes(expectedPid)) return { $: "LpOwned" };
+	if (probe.pids.length > 0 || probe.hasUnattributedListener) return { $: "LpForeign" };
+	return { $: "LpEmpty" };
+}
+
+export function managedSessionHealthyDecision(options: {
+	probeOk: boolean;
+	stateOk: boolean;
+	listenerProbe: PortListenerProbe;
+	expectedPid: number | undefined;
+}): boolean {
+	const lp = classifyListenerProbe(options.listenerProbe, options.expectedPid);
+	return policyKernel.managed_session_healthy(options.probeOk, options.stateOk, lp);
+}
+
+async function findListeningPidsOnPort(port: number): Promise<number[]> {
+	return (await probePortListeners(port)).pids;
 }
 
 async function looksLikeSplashServer(pid: number): Promise<boolean> {
@@ -1874,13 +2052,20 @@ async function startSplashServer(cmd: ServerCommand, serveArgs: string[], contex
 
 async function splashSessionHealthy(): Promise<boolean> {
 	const probe = await probeSplashEndpoint();
-	if (!isVerifiedSplashModel(probe)) return false;
+	const probeOk = isVerifiedSplashModel(probe);
+	if (!probeOk) return false;
 	if (usingExternal) return SPLASH_ALLOW_EXTERNAL;
 	if (!leaseHeld) return false;
 	const state = await ownedServer();
-	if (!state) return false;
-	const listening = await findListeningPidsOnPort(SPLASH_PORT);
-	return listening.length === 0 ? true : listening.includes(state.pid);
+	const listenerProbe = state
+		? await probePortListeners(SPLASH_PORT, state.pid)
+		: ({ status: "unknown", pids: [], hasUnattributedListener: false, source: "none" } as PortListenerProbe);
+	return managedSessionHealthyDecision({
+		probeOk,
+		stateOk: Boolean(state),
+		listenerProbe,
+		expectedPid: state?.pid,
+	});
 }
 
 async function ensureSplashReadyInner(onStatus?: StatusCallback): Promise<void> {
@@ -1891,13 +2076,16 @@ async function ensureSplashReadyInner(onStatus?: StatusCallback): Promise<void> 
 
 	await withKamiLock(async () => {
 		const state = BACKEND === "basalt" ? undefined : await ownedServer();
-		const listeningPids = await findListeningPidsOnPort(SPLASH_PORT);
-		const probe = listeningPids.length > 0 || !state ? await probeSplashEndpoint() : { ok: false, ready: false };
+		const listenerProbe = await probePortListeners(SPLASH_PORT, state?.pid);
+		const listeningPids = listenerProbe.pids;
+		const portOccupied = listeningPids.length > 0 || listenerProbe.hasUnattributedListener;
+		const probe = await probeSplashEndpoint();
+		const listenerState = classifyListenerProbe(listenerProbe, state?.pid);
 
 		if (SPLASH_ALLOW_EXTERNAL) {
-			const isManagedState = !!(state && (listeningPids.length === 0 || listeningPids.includes(state.pid)));
+			const isManagedState = Boolean(state) && policyKernel.managed_port_owned(listenerState);
 			if (!isManagedState) {
-				if (listeningPids.length === 0 && !probe.ok) {
+				if (!portOccupied && !probe.ok) {
 					throw new Error(
 						`${extEnvHint} is set, but nothing is reachable on ${BASE_URL}. ` +
 							`Start your external ${label} server on ${SPLASH_HOST}:${SPLASH_PORT}, or unset external mode.`,
@@ -1914,7 +2102,7 @@ async function ensureSplashReadyInner(onStatus?: StatusCallback): Promise<void> 
 			}
 		}
 
-		if (!state && (listeningPids.length > 0 || probe.ok)) {
+		if (!state && (portOccupied || probe.ok)) {
 			const pidNote = listeningPids.length > 0 ? ` (pid ${listeningPids.join(", ")})` : "";
 			const maybeServer =
 				isVerifiedSplashModel(probe) ||
@@ -1947,8 +2135,7 @@ async function ensureSplashReadyInner(onStatus?: StatusCallback): Promise<void> 
 		if (state) {
 			const argsMatch = JSON.stringify(state.args) === JSON.stringify(expectedArgs);
 			const matchesOwned =
-				(listeningPids.length === 0 || listeningPids.includes(state.pid)) &&
-				isVerifiedSplashModel(probe) &&
+				policyKernel.managed_session_healthy(isVerifiedSplashModel(probe), true, listenerState) &&
 				state.version === cmd.version &&
 				state.context === contextWindow &&
 				argsMatch;
@@ -1968,10 +2155,15 @@ async function ensureSplashReadyInner(onStatus?: StatusCallback): Promise<void> 
 			}
 			onStatus?.(`restarting ${label} server with updated configuration`);
 			await stopOwnedSplash();
-			const remaining = await findListeningPidsOnPort(SPLASH_PORT);
-			if (remaining.length > 0) {
+			const remaining = await probePortListeners(SPLASH_PORT);
+			const remainingProbe =
+				remaining.pids.length === 0 && !remaining.hasUnattributedListener && remaining.status === "unknown"
+					? await probeSplashEndpoint()
+					: { ok: false, ready: false };
+			if (remaining.pids.length > 0 || remaining.hasUnattributedListener || remainingProbe.ok) {
+				const pidNote = remaining.pids.length > 0 ? ` (pid ${remaining.pids.join(", ")})` : "";
 				throw new Error(
-					`Port ${SPLASH_HOST}:${SPLASH_PORT} is still in use (pid ${remaining.join(", ")}) after stopping outdated ${label} pid ${state.pid}.`,
+					`Port ${SPLASH_HOST}:${SPLASH_PORT} is still in use${pidNote} after stopping outdated ${label} pid ${state.pid}.`,
 				);
 			}
 		}

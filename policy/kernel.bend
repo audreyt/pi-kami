@@ -34,6 +34,12 @@ type TimeoutAction is Data:
   TaDefault{}
   TaUseParsed{}
 
+type ListenerProbe is Data:
+  LpUnknown{}
+  LpEmpty{}
+  LpOwned{}
+  LpForeign{}
+
 def first_tri(a: TriFlag, b: TriFlag) -> TriFlag:
   match a:
     case TfUnset{}: b
@@ -95,6 +101,21 @@ def ready_timeout_action(kind: TimeoutKind) -> TimeoutAction:
     case TkPosSafeInt{}: TaUseParsed{}
     case TkEmpty{}: TaDefault{}
     case TkInvalid{}: TaDefault{}
+
+def managed_port_owned(lp: ListenerProbe) -> Bool:
+  match lp:
+    case LpOwned{}: True{}
+    case LpEmpty{}: False{}
+    case LpForeign{}: False{}
+    case LpUnknown{}: False{}
+
+def managed_session_healthy(probe_ok: Bool, state_ok: Bool, lp: ListenerProbe) -> Bool:
+  match probe_ok:
+    case False{}: False{}
+    case True{}:
+      match state_ok:
+        case False{}: False{}
+        case True{}: managed_port_owned(lp)
 
 def dec_backend(n: Nat) -> Backend:
   match n:
@@ -165,3 +186,20 @@ def probe_seed_action(reproducible: Bool, is_object: Bool, kind: Nat) -> Nat:
 
 def probe_timeout_action(kind: Nat) -> Nat:
   enc_timeout_action(ready_timeout_action(dec_timeout_kind(kind)))
+
+def dec_listener_probe(n: Nat) -> ListenerProbe:
+  match n:
+    case 0n: LpUnknown{}
+    case 1n+m1:
+      match m1:
+        case 0n: LpEmpty{}
+        case 1n+m2:
+          match m2:
+            case 0n: LpOwned{}
+            case 1n+_: LpForeign{}
+
+def probe_managed_port_owned(lp: Nat) -> Bool:
+  managed_port_owned(dec_listener_probe(lp))
+
+def probe_managed_session_healthy(probe_ok: Bool, state_ok: Bool, lp: Nat) -> Bool:
+  managed_session_healthy(probe_ok, state_ok, dec_listener_probe(lp))

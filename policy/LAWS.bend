@@ -129,3 +129,32 @@ law invalid_ready_timeout_uses_default:
 
 law empty_ready_timeout_uses_default:
   {K.ready_timeout_action(K.TkEmpty{}) == K.TaDefault{} : K.TimeoutAction}
+
+# Port listener ownership and managed session health laws
+law unknown_port_listener_is_not_owned:
+  for +probe_ok: Bool
+  for +state_ok: Bool
+  {K.managed_session_healthy(probe_ok, state_ok, K.LpUnknown{}) == False{} : Bool}
+
+law empty_port_listener_is_not_owned:
+  for +probe_ok: Bool
+  for +state_ok: Bool
+  {K.managed_session_healthy(probe_ok, state_ok, K.LpEmpty{}) == False{} : Bool}
+
+law foreign_port_listener_is_not_owned:
+  for +probe_ok: Bool
+  for +state_ok: Bool
+  {K.managed_session_healthy(probe_ok, state_ok, K.LpForeign{}) == False{} : Bool}
+
+law unhealthy_probe_never_healthy_session:
+  for +state_ok: Bool
+  for +lp: K.ListenerProbe
+  {K.managed_session_healthy(False{}, state_ok, lp) == False{} : Bool}
+
+law missing_state_never_healthy_session:
+  for +probe_ok: Bool
+  for +lp: K.ListenerProbe
+  {K.managed_session_healthy(probe_ok, False{}, lp) == False{} : Bool}
+
+law owned_port_listener_is_healthy:
+  {K.managed_session_healthy(True{}, True{}, K.LpOwned{}) == True{} : Bool}

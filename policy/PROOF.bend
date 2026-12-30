@@ -47,3 +47,36 @@ def L.mismatched_start_rejected(): {==}
 def L.valid_ready_timeout_uses_parsed(): {==}
 def L.invalid_ready_timeout_uses_default(): {==}
 def L.empty_ready_timeout_uses_default(): {==}
+
+def L.unknown_port_listener_is_not_owned(probe_ok, state_ok):
+  match probe_ok:
+    case False{}: {==}
+    case True{}:
+      match state_ok:
+        case False{}: {==}
+        case True{}: {==}
+
+def L.empty_port_listener_is_not_owned(probe_ok, state_ok):
+  match probe_ok:
+    case False{}: {==}
+    case True{}:
+      match state_ok:
+        case False{}: {==}
+        case True{}: {==}
+
+def L.foreign_port_listener_is_not_owned(probe_ok, state_ok):
+  match probe_ok:
+    case False{}: {==}
+    case True{}:
+      match state_ok:
+        case False{}: {==}
+        case True{}: {==}
+
+def L.unhealthy_probe_never_healthy_session(state_ok, lp): {==}
+
+def L.missing_state_never_healthy_session(probe_ok, lp):
+  match probe_ok:
+    case False{}: {==}
+    case True{}: {==}
+
+def L.owned_port_listener_is_healthy(): {==}

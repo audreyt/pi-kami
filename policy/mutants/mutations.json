@@ -128,6 +128,38 @@
       "expect": {
         "law": "valid_ready_timeout_uses_parsed"
       }
+    },
+    {
+      "name": "unknown port listener fails open",
+      "find": "case LpUnknown{}: False{}",
+      "replace": "case LpUnknown{}: True{}",
+      "expect": {
+        "law": "unknown_port_listener_is_not_owned"
+      }
+    },
+    {
+      "name": "empty port listener fails open",
+      "find": "case LpEmpty{}: False{}",
+      "replace": "case LpEmpty{}: True{}",
+      "expect": {
+        "law": "empty_port_listener_is_not_owned"
+      }
+    },
+    {
+      "name": "foreign port listener treated as owned",
+      "find": "case LpForeign{}: False{}",
+      "replace": "case LpForeign{}: True{}",
+      "expect": {
+        "law": "foreign_port_listener_is_not_owned"
+      }
+    },
+    {
+      "name": "owned port listener rejected",
+      "find": "case LpOwned{}: True{}",
+      "replace": "case LpOwned{}: False{}",
+      "expect": {
+        "law": "owned_port_listener_is_healthy"
+      }
     }
   ]
 }

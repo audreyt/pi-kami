@@ -281,6 +281,30 @@ function $ready_timeout_action(_kind_0) {
   }
 }
 
+function $managed_port_owned(_lp_0) {
+  if (_lp_0.$ === "LpOwned") {
+    return true;
+  } else if (_lp_0.$ === "LpEmpty") {
+    return false;
+  } else if (_lp_0.$ === "LpForeign") {
+    return false;
+  } else {
+    return false;
+  }
+}
+
+function $managed_session_healthy(_probe_ok_0, _state_ok_0, _lp_0) {
+  if (!_probe_ok_0) {
+    return false;
+  } else {
+    if (!_state_ok_0) {
+      return false;
+    } else {
+      return $managed_port_owned(_lp_0);
+    }
+  }
+}
+
 function $dec_backend(_n_0) {
   if (_n_0 == 0) {
     return {$: "BkDs4"};
@@ -365,13 +389,34 @@ function $probe_timeout_action(_kind_0) {
   return $enc_timeout_action($$ready_timeout_action($$dec_timeout_kind(_kind_0)));
 }
 
+function $dec_listener_probe(_n_0) {
+  if (_n_0 == 0) {
+    return {$: "LpUnknown"};
+  } else if (_n_0 == 1) {
+    return {$: "LpEmpty"};
+  } else if (_n_0 == 2) {
+    return {$: "LpOwned"};
+  } else {
+    return {$: "LpForeign"};
+  }
+}
+
+function $probe_managed_port_owned(_lp_0) {
+  return $managed_port_owned($$dec_listener_probe(_lp_0));
+}
+
+function $probe_managed_session_healthy(_probe_ok_0, _state_ok_0, _lp_0) {
+  return $managed_session_healthy(_probe_ok_0, _state_ok_0, $$dec_listener_probe(_lp_0));
+}
+
 const $$first_tri = $first_tri;
 const $$dec_backend = $dec_backend;
 const $$dec_tri = $dec_tri;
 const $$dec_seed_kind = $dec_seed_kind;
 const $$payload_seed_action = $payload_seed_action;
 const $$dec_timeout_kind = $dec_timeout_kind;
-const $$ready_timeout_action = $ready_timeout_action;export default {
+const $$ready_timeout_action = $ready_timeout_action;
+const $$dec_listener_probe = $dec_listener_probe;export default {
   "first_tri": run_lib((a0,a1) => run_loop($first_tri(a0,a1)), 2),
   "tri_on": run_lib((a0) => run_loop($tri_on(a0)), 1),
   "allow_external": run_lib((a0,a1,a2,a3,a4) => run_loop($allow_external(a0,a1,a2,a3,a4)), 5),
@@ -379,6 +424,8 @@ const $$ready_timeout_action = $ready_timeout_action;export default {
   "payload_seed_action": run_lib((a0,a1,a2) => run_loop($payload_seed_action(a0,a1,a2)), 3),
   "process_identity_matches": run_lib((a0,a1,a2,a3,a4) => run_loop($process_identity_matches(a0,a1,a2,a3,a4)), 5),
   "ready_timeout_action": run_lib((a0) => run_loop($ready_timeout_action(a0)), 1),
+  "managed_port_owned": run_lib((a0) => run_loop($managed_port_owned(a0)), 1),
+  "managed_session_healthy": run_lib((a0,a1,a2) => run_loop($managed_session_healthy(a0,a1,a2)), 3),
   "dec_backend": run_lib((a0) => run_loop($dec_backend(nat_in(a0))), 1),
   "dec_tri": run_lib((a0) => run_loop($dec_tri(nat_in(a0))), 1),
   "dec_seed_kind": run_lib((a0) => run_loop($dec_seed_kind(nat_in(a0))), 1),
@@ -389,4 +436,7 @@ const $$ready_timeout_action = $ready_timeout_action;export default {
   "probe_allow_unpinned": run_lib((a0,a1,a2) => run_loop($probe_allow_unpinned(nat_in(a0),nat_in(a1),nat_in(a2))), 3),
   "probe_seed_action": run_lib((a0,a1,a2) => run_loop($probe_seed_action(a0,a1,nat_in(a2))), 3),
   "probe_timeout_action": run_lib((a0) => run_loop($probe_timeout_action(nat_in(a0))), 1),
+  "dec_listener_probe": run_lib((a0) => run_loop($dec_listener_probe(nat_in(a0))), 1),
+  "probe_managed_port_owned": run_lib((a0) => run_loop($probe_managed_port_owned(nat_in(a0))), 1),
+  "probe_managed_session_healthy": run_lib((a0,a1,a2) => run_loop($probe_managed_session_healthy(a0,a1,nat_in(a2))), 3),
 };

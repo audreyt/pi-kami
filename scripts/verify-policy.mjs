@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -83,6 +84,86 @@ assert.equal(mod.parseReadyTimeoutMs("Infinity"), 600_000);
 assert.equal(mod.parseReadyTimeoutMs("12.5"), 600_000);
 assert.equal(mod.parseReadyTimeoutMs("99999999999999999999999"), 600_000);
 assert.equal(mod.parseReadyTimeoutMs("2000"), 2000);
+
+// 5b. Port listener ownership fails closed when unknown, empty, or foreign
+assert.equal(
+	mod.managedSessionHealthyDecision({
+		probeOk: true,
+		stateOk: true,
+		listenerProbe: { status: "unknown", pids: [], hasUnattributedListener: false, source: "none" },
+		expectedPid: process.pid,
+	}),
+	false,
+);
+assert.equal(
+	mod.managedSessionHealthyDecision({
+		probeOk: true,
+		stateOk: true,
+		listenerProbe: { status: "ok", pids: [], hasUnattributedListener: false, source: "lsof" },
+		expectedPid: process.pid,
+	}),
+	false,
+);
+assert.equal(
+	mod.managedSessionHealthyDecision({
+		probeOk: true,
+		stateOk: true,
+		listenerProbe: { status: "ok", pids: [process.pid + 1], hasUnattributedListener: false, source: "lsof" },
+		expectedPid: process.pid,
+	}),
+	false,
+);
+assert.equal(
+	mod.managedSessionHealthyDecision({
+		probeOk: true,
+		stateOk: true,
+		listenerProbe: { status: "ok", pids: [], hasUnattributedListener: true, source: "ss" },
+		expectedPid: process.pid,
+	}),
+	false,
+);
+assert.equal(
+	mod.managedSessionHealthyDecision({
+		probeOk: true,
+		stateOk: true,
+		listenerProbe: { status: "ok", pids: [process.pid], hasUnattributedListener: false, source: "lsof" },
+		expectedPid: process.pid,
+	}),
+	true,
+);
+assert.equal(
+	mod.managedSessionHealthyDecision({
+		probeOk: false,
+		stateOk: true,
+		listenerProbe: { status: "ok", pids: [process.pid], hasUnattributedListener: false, source: "lsof" },
+		expectedPid: process.pid,
+	}),
+	false,
+);
+{
+	const srv = createServer((_req, res) => {
+		res.writeHead(200);
+		res.end("ok");
+	});
+	await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+	try {
+		const addr = srv.address();
+		const port = typeof addr === "object" && addr ? addr.port : 0;
+		const probed = await mod.probePortListeners(port, process.pid);
+		assert.equal(probed.status, "ok");
+		assert.ok(probed.pids.includes(process.pid), `expected self pid ${process.pid} in ${JSON.stringify(probed)}`);
+		assert.equal(
+			mod.managedSessionHealthyDecision({ probeOk: true, stateOk: true, listenerProbe: probed, expectedPid: process.pid }),
+			true,
+		);
+		assert.equal(
+			mod.managedSessionHealthyDecision({ probeOk: true, stateOk: true, listenerProbe: probed, expectedPid: process.pid + 999999 }),
+			false,
+		);
+	} finally {
+		await new Promise((r) => srv.close(r));
+	}
+}
 
 // 6. End-to-end subprocess verification of runtime startup behavior
 const selfPath = fileURLToPath(import.meta.url);

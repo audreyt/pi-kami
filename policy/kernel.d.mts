@@ -7,6 +7,7 @@ export type SeedKind = {
 export type SeedAction = { $: "SaLeave" | "SaSetDefault" | "SaNormalize" };
 export type TimeoutKind = { $: "TkEmpty" | "TkPosSafeInt" | "TkInvalid" };
 export type TimeoutAction = { $: "TaDefault" | "TaUseParsed" };
+export type ListenerProbe = { $: "LpUnknown" | "LpEmpty" | "LpOwned" | "LpForeign" };
 
 declare const policyKernel: {
 	allow_external(b: Backend, ds4_ext: TriFlag, splash_ext: TriFlag, yskn_ext: TriFlag, global_ext: TriFlag): boolean;
@@ -20,6 +21,8 @@ declare const policyKernel: {
 		starts_equal: boolean,
 	): boolean;
 	ready_timeout_action(kind: TimeoutKind): TimeoutAction;
+	managed_port_owned(lp: ListenerProbe): boolean;
+	managed_session_healthy(probe_ok: boolean, state_ok: boolean, lp: ListenerProbe): boolean;
 };
 
 export default policyKernel;
