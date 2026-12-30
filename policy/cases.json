@@ -600,5 +600,61 @@
       0
     ],
     "expected": 2
+  },
+  {
+    "fn": "probe_model_id_matches",
+    "args": [
+      0,
+      5
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_model_id_matches",
+    "args": [
+      1,
+      5
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_model_id_matches",
+    "args": [
+      0,
+      4
+    ],
+    "expected": true
+  },
+  {
+    "fn": "probe_model_id_matches",
+    "args": [
+      1,
+      4
+    ],
+    "expected": true
+  },
+  {
+    "fn": "probe_model_id_matches",
+    "args": [
+      2,
+      4
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_model_id_matches",
+    "args": [
+      3,
+      2
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_model_id_matches",
+    "args": [
+      3,
+      1
+    ],
+    "expected": true
   }
 ]

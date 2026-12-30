@@ -224,3 +224,37 @@ law lsof_entries_clean_is_active:
 
 law lsof_entries_with_warning_is_active:
   {K.lsof_client_probe(K.LeOne{}, K.LoEntries{}, K.LsWarningOnly{}) == K.CpActive{} : K.ClientProbe}
+
+# Model ID matching laws (reject arbitrary substrings; allow exact, repo, and canonical quantised IDs on ds4/splash)
+law model_id_rejects_substring_only_match:
+  for +b: K.Backend
+  {K.model_id_matches(b, K.MidSubstringOnly{}) == False{} : Bool}
+
+law model_id_rejects_none:
+  for +b: K.Backend
+  {K.model_id_matches(b, K.MidNone{}) == False{} : Bool}
+
+law basalt_requires_exact_case_model_id:
+  {K.model_id_matches(K.BkBasalt{}, K.MidExactFold{}) == False{} : Bool}
+
+law basalt_rejects_quantized_model_id:
+  {K.model_id_matches(K.BkBasalt{}, K.MidQuantized{}) == False{} : Bool}
+
+law yasakani_rejects_quantized_model_id:
+  {K.model_id_matches(K.BkYasakani{}, K.MidQuantized{}) == False{} : Bool}
+
+law exact_case_model_id_always_matches:
+  for +b: K.Backend
+  {K.model_id_matches(b, K.MidExactCase{}) == True{} : Bool}
+
+law ds4_accepts_repo_model_id:
+  {K.model_id_matches(K.BkDs4{}, K.MidExactRepo{}) == True{} : Bool}
+
+law ds4_accepts_quantized_model_id:
+  {K.model_id_matches(K.BkDs4{}, K.MidQuantized{}) == True{} : Bool}
+
+law splash_accepts_repo_model_id:
+  {K.model_id_matches(K.BkSplash{}, K.MidExactRepo{}) == True{} : Bool}
+
+law splash_accepts_quantized_model_id:
+  {K.model_id_matches(K.BkSplash{}, K.MidQuantized{}) == True{} : Bool}

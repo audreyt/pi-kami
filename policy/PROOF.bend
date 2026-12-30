@@ -119,3 +119,33 @@ def L.lsof_exit_one_empty_clean_is_none(): {==}
 def L.lsof_exit_zero_empty_clean_is_none(): {==}
 def L.lsof_entries_clean_is_active(): {==}
 def L.lsof_entries_with_warning_is_active(): {==}
+
+def L.model_id_rejects_substring_only_match(b):
+  match b:
+    case K.BkDs4{}: {==}
+    case K.BkSplash{}: {==}
+    case K.BkYasakani{}: {==}
+    case K.BkBasalt{}: {==}
+
+def L.model_id_rejects_none(b):
+  match b:
+    case K.BkDs4{}: {==}
+    case K.BkSplash{}: {==}
+    case K.BkYasakani{}: {==}
+    case K.BkBasalt{}: {==}
+
+def L.basalt_requires_exact_case_model_id(): {==}
+def L.basalt_rejects_quantized_model_id(): {==}
+def L.yasakani_rejects_quantized_model_id(): {==}
+
+def L.exact_case_model_id_always_matches(b):
+  match b:
+    case K.BkDs4{}: {==}
+    case K.BkSplash{}: {==}
+    case K.BkYasakani{}: {==}
+    case K.BkBasalt{}: {==}
+
+def L.ds4_accepts_repo_model_id(): {==}
+def L.ds4_accepts_quantized_model_id(): {==}
+def L.splash_accepts_repo_model_id(): {==}
+def L.splash_accepts_quantized_model_id(): {==}

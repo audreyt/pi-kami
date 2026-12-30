@@ -1,4 +1,4 @@
-// not Bend: pi extension host integration, pinned-binary download/launch, node:fs/child_process/fetch runtime shell and CLI argument builders; external-mode isolation, unpinned fallback, payload seed sanitization, process-start identity, port-listener ownership and ready-timeout policy live in policy/kernel.bend.
+// not Bend: pi extension host integration, pinned-binary download/launch, node:fs/child_process/fetch runtime shell and CLI argument builders; external-mode isolation, unpinned fallback, payload seed sanitization, process-start identity, port-listener ownership, canonical model-ID matching and ready-timeout policy live in policy/kernel.bend.
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { execSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -43,6 +43,7 @@ import policyKernel, {
 	type LsofExit,
 	type LsofStderr,
 	type LsofStdout,
+	type ModelIdMatch,
 	type SeedKind,
 	type TimeoutKind,
 	type TriFlag,
@@ -1742,12 +1743,91 @@ async function ensureManagedAssets(onStatus?: StatusCallback): Promise<string> {
 	return SPLASH_ASSETS_DIR;
 }
 
-function modelIdMatchesQwen4(id: string | undefined): boolean {
-	if (!id) return false;
-	if (BACKEND === "basalt") return id === MODEL_ID;
+const HF_OWNER_RE = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/;
+const QUANT_SUFFIX_TOKEN_RE =
+	/^(?:gguf|mlx|ds4|ud|gsq|rco|mixed|dwq|awq|gptq|autoround|compressed|tensors|mtp|mtpv2|stq|apex|block|instruct|preview|chat|reasoner|nothink|no-think|[2-8]-[2-8]bit|[2-8]bit|(?:bf|fp|f)(?:4|6|8|16|32)|(?:mx|nv)fp[48]|(?:u?int)[248]|oq(?:h|[2-8]e?)|ple[248]|i?q[1-8](?:_[01k]|_[a-z0-9]{1,4})*|q[1-8]k(?:_[a-z0-9]{1,4})*|tq[12](?:_[05])?)$/;
+
+function isQuantSegmentListValid(raw: string): boolean {
+	if (!raw) return false;
+	const normalized = raw
+		.replace(/(?:^|-)no-think(?=$|-)/g, (m) => (m.startsWith("-") ? "-no_think_tok" : "no_think_tok"))
+		.replace(/(?:^|-)([2-8])-([2-8]bit)(?=$|-)/g, (m, a, b) => (m.startsWith("-") ? `-${a}_${b}` : `${a}_${b}`));
+	return normalized.split("-").every((tok) => {
+		if (!tok) return false;
+		const restored = tok === "no_think_tok" ? "no-think" : tok.replace(/^([2-8])_([2-8]bit)$/, "$1-$2");
+		return QUANT_SUFFIX_TOKEN_RE.test(restored);
+	});
+}
+
+function matchesCanonicalQuantizedId(lowerId: string, expectedModelLower: string, expectedRepoLower: string): boolean {
+	if (!lowerId || /[\s\x00-\x1f\\?#%]/.test(lowerId) || lowerId.includes("..")) return false;
+	const colonParts = lowerId.split(":");
+	if (colonParts.length > 2) return false;
+	const [rawMain, variant] = colonParts;
+	if (variant !== undefined && !isQuantSegmentListValid(variant)) return false;
+
+	const main = rawMain.endsWith(".gguf") ? rawMain.slice(0, -5) : rawMain;
+	const repoBase = expectedRepoLower.split(":")[0];
+	if (repoBase && main === repoBase) return true;
+
+	const slashParts = main.split("/");
+	if (slashParts.length > 2) return false;
+	const name = slashParts.length === 2 ? slashParts[1] : slashParts[0];
+	if (slashParts.length === 2 && !HF_OWNER_RE.test(slashParts[0])) return false;
+
+	const slugs = new Set<string>();
+	if (expectedModelLower) slugs.add(expectedModelLower);
+	if (repoBase) {
+		const repoName = repoBase.split("/").at(-1) ?? "";
+		if (repoName) slugs.add(repoName);
+	}
+
+	for (const slug of slugs) {
+		if (name === slug) return true;
+		if (name.startsWith(`${slug}-`) || name.startsWith(`${slug}_`)) {
+			if (isQuantSegmentListValid(name.slice(slug.length + 1))) return true;
+		}
+	}
+	return false;
+}
+
+export function classifyModelIdMatch(
+	id: string | undefined,
+	expectedModelId: string = MODEL_ID,
+	expectedRepo: string = SPLASH_MODEL_REPO,
+): ModelIdMatch {
+	if (!id) return { $: "MidNone" };
+	if (id === expectedModelId) return { $: "MidExactCase" };
 	const lower = id.toLowerCase();
-	if (BACKEND === "yasakani") return lower === MODEL_ID;
-	return lower === MODEL_ID || lower === SPLASH_MODEL_REPO.toLowerCase() || lower.includes("qwen4-35b-a3b");
+	const expectedLower = expectedModelId.toLowerCase();
+	if (lower === expectedLower) return { $: "MidExactFold" };
+	const repoLower = expectedRepo.toLowerCase();
+	if (repoLower && lower === repoLower) return { $: "MidExactRepo" };
+	if (matchesCanonicalQuantizedId(lower, expectedLower, repoLower)) return { $: "MidQuantized" };
+	const repoSlug = repoLower.split(":")[0].split("/").at(-1) ?? "";
+	if (
+		(expectedLower && lower.includes(expectedLower)) ||
+		(repoSlug && lower.includes(repoSlug))
+	) {
+		return { $: "MidSubstringOnly" };
+	}
+	return { $: "MidNone" };
+}
+
+export function modelIdMatchesExpected(
+	id: string | undefined,
+	backend: KamiBackend = BACKEND,
+	expectedModelId: string = MODEL_ID,
+	expectedRepo: string = SPLASH_MODEL_REPO,
+): boolean {
+	return policyKernel.model_id_matches(
+		toPolicyBackend(backend),
+		classifyModelIdMatch(id, expectedModelId, expectedRepo),
+	);
+}
+
+function modelIdMatchesQwen4(id: string | undefined): boolean {
+	return modelIdMatchesExpected(id, BACKEND, MODEL_ID, SPLASH_MODEL_REPO);
 }
 
 async function probeSplashEndpoint(): Promise<SplashProbe> {

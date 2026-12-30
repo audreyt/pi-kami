@@ -248,6 +248,30 @@
       "expect": {
         "law": "lsof_entries_clean_is_active"
       }
+    },
+    {
+      "name": "ds4 accepts substring-only model id like original bug",
+      "find": "    case BkDs4{}:\n      match m:\n        case MidExactCase{}: True{}\n        case MidExactFold{}: True{}\n        case MidExactRepo{}: True{}\n        case MidQuantized{}: True{}\n        case MidSubstringOnly{}: False{}",
+      "replace": "    case BkDs4{}:\n      match m:\n        case MidExactCase{}: True{}\n        case MidExactFold{}: True{}\n        case MidExactRepo{}: True{}\n        case MidQuantized{}: True{}\n        case MidSubstringOnly{}: True{}",
+      "expect": {
+        "law": "model_id_rejects_substring_only_match"
+      }
+    },
+    {
+      "name": "splash accepts substring-only model id like original bug",
+      "find": "    case BkSplash{}:\n      match m:\n        case MidExactCase{}: True{}\n        case MidExactFold{}: True{}\n        case MidExactRepo{}: True{}\n        case MidQuantized{}: True{}\n        case MidSubstringOnly{}: False{}",
+      "replace": "    case BkSplash{}:\n      match m:\n        case MidExactCase{}: True{}\n        case MidExactFold{}: True{}\n        case MidExactRepo{}: True{}\n        case MidQuantized{}: True{}\n        case MidSubstringOnly{}: True{}",
+      "expect": {
+        "law": "model_id_rejects_substring_only_match"
+      }
+    },
+    {
+      "name": "splash rejects canonical quantized model id",
+      "find": "    case BkSplash{}:\n      match m:\n        case MidExactCase{}: True{}\n        case MidExactFold{}: True{}\n        case MidExactRepo{}: True{}\n        case MidQuantized{}: True{}",
+      "replace": "    case BkSplash{}:\n      match m:\n        case MidExactCase{}: True{}\n        case MidExactFold{}: True{}\n        case MidExactRepo{}: True{}\n        case MidQuantized{}: False{}",
+      "expect": {
+        "law": "splash_accepts_quantized_model_id"
+      }
     }
   ]
 }

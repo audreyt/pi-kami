@@ -13,6 +13,9 @@ export type ClientProbe = { $: "CpNone" | "CpActive" | "CpUnknown" };
 export type LsofExit = { $: "LeZero" | "LeOne" | "LeOther" };
 export type LsofStdout = { $: "LoEmpty" | "LoEntries" | "LoInvalid" };
 export type LsofStderr = { $: "LsClean" | "LsWarningOnly" | "LsError" };
+export type ModelIdMatch = {
+	$: "MidNone" | "MidExactCase" | "MidExactFold" | "MidExactRepo" | "MidQuantized" | "MidSubstringOnly";
+};
 
 declare const policyKernel: {
 	allow_external(b: Backend, ds4_ext: TriFlag, splash_ext: TriFlag, yskn_ext: TriFlag, global_ext: TriFlag): boolean;
@@ -38,6 +41,7 @@ declare const policyKernel: {
 	): boolean;
 	watchdog_should_stop(server_verified: boolean, leases: LeaseProbe, clients: ClientProbe): boolean;
 	lsof_client_probe(code: LsofExit, out: LsofStdout, err: LsofStderr): ClientProbe;
+	model_id_matches(b: Backend, m: ModelIdMatch): boolean;
 };
 
 export default policyKernel;

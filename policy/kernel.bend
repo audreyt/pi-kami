@@ -65,6 +65,14 @@ type LsofStderr is Data:
   LsWarningOnly{}
   LsError{}
 
+type ModelIdMatch is Data:
+  MidNone{}
+  MidExactCase{}
+  MidExactFold{}
+  MidExactRepo{}
+  MidQuantized{}
+  MidSubstringOnly{}
+
 def first_tri(a: TriFlag, b: TriFlag) -> TriFlag:
   match a:
     case TfUnset{}: b
@@ -186,6 +194,41 @@ def lsof_client_probe(code: LsofExit, out: LsofStdout, err: LsofStderr) -> Clien
         case LsError{}: CpUnknown{}
         case LsClean{}: lsof_stdout_to_clients(out)
         case LsWarningOnly{}: lsof_stdout_to_clients(out)
+
+def model_id_matches(b: Backend, m: ModelIdMatch) -> Bool:
+  match b:
+    case BkBasalt{}:
+      match m:
+        case MidExactCase{}: True{}
+        case MidExactFold{}: False{}
+        case MidExactRepo{}: False{}
+        case MidQuantized{}: False{}
+        case MidSubstringOnly{}: False{}
+        case MidNone{}: False{}
+    case BkYasakani{}:
+      match m:
+        case MidExactCase{}: True{}
+        case MidExactFold{}: True{}
+        case MidExactRepo{}: False{}
+        case MidQuantized{}: False{}
+        case MidSubstringOnly{}: False{}
+        case MidNone{}: False{}
+    case BkDs4{}:
+      match m:
+        case MidExactCase{}: True{}
+        case MidExactFold{}: True{}
+        case MidExactRepo{}: True{}
+        case MidQuantized{}: True{}
+        case MidSubstringOnly{}: False{}
+        case MidNone{}: False{}
+    case BkSplash{}:
+      match m:
+        case MidExactCase{}: True{}
+        case MidExactFold{}: True{}
+        case MidExactRepo{}: True{}
+        case MidQuantized{}: True{}
+        case MidSubstringOnly{}: False{}
+        case MidNone{}: False{}
 
 def dec_backend(n: Nat) -> Backend:
   match n:
@@ -325,3 +368,23 @@ def enc_client_probe(c: ClientProbe) -> Nat:
 
 def probe_lsof_client_probe(code: Nat, out: Nat, err: Nat) -> Nat:
   enc_client_probe(lsof_client_probe(dec_lsof_exit(code), dec_lsof_stdout(out), dec_lsof_stderr(err)))
+
+def dec_model_id_match(n: Nat) -> ModelIdMatch:
+  match n:
+    case 0n: MidNone{}
+    case 1n+m1:
+      match m1:
+        case 0n: MidExactCase{}
+        case 1n+m2:
+          match m2:
+            case 0n: MidExactFold{}
+            case 1n+m3:
+              match m3:
+                case 0n: MidExactRepo{}
+                case 1n+m4:
+                  match m4:
+                    case 0n: MidQuantized{}
+                    case 1n+_: MidSubstringOnly{}
+
+def probe_model_id_matches(b: Nat, m: Nat) -> Bool:
+  model_id_matches(dec_backend(b), dec_model_id_match(m))

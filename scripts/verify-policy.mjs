@@ -87,6 +87,33 @@ assert.equal(policyKernel.watchdog_should_stop(true, { $: "LspUnknown" }, { $: "
 assert.equal(policyKernel.watchdog_should_stop(false, { $: "LspZero" }, { $: "CpNone" }), false);
 assert.equal(policyKernel.watchdog_should_stop(true, { $: "LspZero" }, { $: "CpNone" }), true);
 
+// 4c. Model ID verification rejects arbitrary substrings while accepting exact, repo, and canonical quantised IDs
+for (const backend of ["ds4", "splash"]) {
+	assert.equal(mod.modelIdMatchesExpected("qwen4-35b-a3b", backend, "qwen4-35b-a3b", "audreyt/Qwen4-Max-Astra"), true);
+	assert.equal(mod.modelIdMatchesExpected("audreyt/Qwen4-Max-Astra", backend, "qwen4-35b-a3b", "audreyt/Qwen4-Max-Astra"), true);
+	assert.equal(mod.modelIdMatchesExpected("audreyt/Qwen4-Max-Astra:Q4_K_M", backend, "qwen4-35b-a3b", "audreyt/Qwen4-Max-Astra"), true);
+	assert.equal(mod.modelIdMatchesExpected("unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M", backend, "qwen4-35b-a3b", "audreyt/Qwen4-Max-Astra"), true);
+	assert.equal(mod.modelIdMatchesExpected("mlx-community/Qwen4-35B-A3B-4bit", backend, "qwen4-35b-a3b", "audreyt/Qwen4-Max-Astra"), true);
+	assert.equal(mod.modelIdMatchesExpected("qwen4-35b-a3b-chat", backend, "qwen4-35b-a3b", "audreyt/Qwen4-Max-Astra"), true);
+	assert.equal(mod.modelIdMatchesExpected("qwen4-35b-a3b-reasoner", backend, "qwen4-35b-a3b", "audreyt/Qwen4-Max-Astra"), true);
+	assert.equal(mod.modelIdMatchesExpected("Qwen4-Max-Astra-DS4-Q4K-Q8-PLE4.gguf", backend, "qwen4-35b-a3b", "audreyt/Qwen4-Max-Astra"), true);
+	assert.equal(mod.modelIdMatchesExpected("mistral-5-nano", backend, "mistral-5-nano", "mistralai/Mistral-5-Nano"), true);
+	assert.equal(mod.modelIdMatchesExpected("mistral-5-nano-chat", backend, "mistral-5-nano", "mistralai/Mistral-5-Nano"), true);
+	assert.equal(mod.modelIdMatchesExpected("unsloth/Mistral-5-Nano-GGUF:UD-Q4_K_M", backend, "mistral-5-nano", "mistralai/Mistral-5-Nano"), true);
+	assert.equal(mod.modelIdMatchesExpected("mistral-5-nano-q8_0-tq2-tq2_5-block", backend, "mistral-5-nano", "mistralai/Mistral-5-Nano"), true);
+	assert.equal(mod.modelIdMatchesExpected("ISTA-DASLab/NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-GGUF:IQ3_XXS", backend, "mistral-5-nano", "ISTA-DASLab/NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-GGUF"), true);
+	assert.equal(mod.modelIdMatchesExpected("unrelated-qwen4-35b-a3b-model", backend, "qwen4-35b-a3b", "audreyt/Qwen4-Max-Astra"), false);
+	assert.equal(mod.modelIdMatchesExpected("not-qwen4-35b-a3b-but-named-so", backend, "qwen4-35b-a3b", "audreyt/Qwen4-Max-Astra"), false);
+	assert.equal(mod.modelIdMatchesExpected("qwen4-35b-a3b-other", backend, "qwen4-35b-a3b", "audreyt/Qwen4-Max-Astra"), false);
+	assert.equal(mod.modelIdMatchesExpected("qwen4-35b-a3b:other", backend, "qwen4-35b-a3b", "audreyt/Qwen4-Max-Astra"), false);
+	assert.equal(mod.modelIdMatchesExpected("qwen4-35b-a3b-yskn", backend, "qwen4-35b-a3b", "audreyt/Qwen4-Max-Astra"), false);
+	assert.equal(mod.modelIdMatchesExpected("mistral-5-nano-other", backend, "mistral-5-nano", "mistralai/Mistral-5-Nano"), false);
+}
+assert.equal(mod.modelIdMatchesExpected("qwen4-max-astra-35b", "basalt", "qwen4-max-astra-35b", ""), true);
+assert.equal(mod.modelIdMatchesExpected("QWEN4-MAX-ASTRA-35B", "basalt", "qwen4-max-astra-35b", ""), false);
+assert.equal(mod.modelIdMatchesExpected("qwen4-35b-a3b-yskn", "yasakani", "qwen4-35b-a3b-yskn", ""), true);
+assert.equal(mod.modelIdMatchesExpected("qwen4-35b-a3b-yskn-4bit", "yasakani", "qwen4-35b-a3b-yskn", ""), false);
+
 // 5. Ready timeout parsing
 assert.equal(mod.parseReadyTimeoutMs(undefined), 600_000);
 assert.equal(mod.parseReadyTimeoutMs(""), 600_000);
