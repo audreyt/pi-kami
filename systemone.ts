@@ -444,15 +444,16 @@ const probs = (p: Record<string, number> | undefined) =>
 		: "";
 
 // Clairic spans count Unicode code points (a leading U+1F4A7 shifts UTF-16 offsets by one).
-function verifyCodePointSpan(chars: string[], span: unknown, expected: string): boolean {
+function verifyCodePointSpan(chars: string[], span: unknown, expected: unknown): boolean {
+	const valueIsString = typeof expected === "string";
 	const pairShape = Array.isArray(span) && span.length === 2;
 	const hasNums = Array.isArray(span) && typeof span[0] === "number" && typeof span[1] === "number";
 	const intsOk = hasNums && Number.isSafeInteger(span[0]) && Number.isSafeInteger(span[1]);
 	const nonNeg = hasNums && span[0] >= 0 && span[1] >= 0;
 	const ordered = hasNums && span[0] <= span[1];
 	const inBounds = hasNums && span[1] <= chars.length;
-	const textEq = hasNums && chars.slice(span[0], span[1]).join("") === expected;
-	return SystemOneKernel.scalar_span_ok(pairShape, intsOk, nonNeg, ordered, inBounds, textEq);
+	const textEq = valueIsString && hasNums && chars.slice(span[0], span[1]).join("") === expected;
+	return SystemOneKernel.scalar_span_ok(valueIsString, pairShape, intsOk, nonNeg, ordered, inBounds, textEq);
 }
 
 function shouldHoldConfidence(confidence: unknown, minConfidence: number): boolean {
@@ -496,10 +497,15 @@ export function renderExtractAnswer(name: string, a: any, minConfidence: number,
 		}
 		const spans: unknown[] | undefined = a.spans;
 		if (Array.isArray(spans) && Array.isArray(a.value)) {
-			const hasAny = spans.some((s) => s !== null);
+			const hasAny = spans.some((s) => s !== null && s !== undefined);
 			const arityMatch = spans.length === a.value.length;
-			const allItemsOk = spans.every((s, i) => s === null || (i < a.value.length && verifyCodePointSpan(chars, s, String(a.value[i]))));
-			const outcome = SystemOneKernel.list_span_outcome(hasAny, arityMatch, allItemsOk);
+			const allPresent =
+				arityMatch &&
+				spans.every((s, i) => (a.value[i] === null ? s === null : s !== null && s !== undefined));
+			const allItemsOk =
+				arityMatch &&
+				spans.every((s, i) => (a.value[i] === null ? s === null : verifyCodePointSpan(chars, s, a.value[i])));
+			const outcome = SystemOneKernel.list_span_outcome(hasAny, arityMatch, allPresent, allItemsOk);
 			if (outcome.$ === "LsoOk") a.span_ok = true;
 			else if (outcome.$ === "LsoMismatch") a.span_ok = false;
 		}
@@ -515,7 +521,7 @@ export function renderExtractAnswer(name: string, a: any, minConfidence: number,
 		}
 		let where = "";
 		if (Array.isArray(a.span)) {
-			a.span_ok = verifyCodePointSpan(chars, a.span, String(a.value));
+			a.span_ok = verifyCodePointSpan(chars, a.span, a.value);
 			where = `, span [${a.span.join(",")}]${a.span_ok ? "" : " SPAN MISMATCH"}`;
 		}
 		const unit = a.unit ? ` ${a.unit}` : "";

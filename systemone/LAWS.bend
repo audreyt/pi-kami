@@ -44,60 +44,81 @@ law auto_invalid_ds4_is_rejected:
 
 # --- Scalar and list span verification laws ---
 
-law scalar_span_rejects_bad_shape:
+law scalar_span_rejects_non_string_value:
+  for +shape: Bool
   for +ints: Bool
   for +non_neg: Bool
   for +ordered: Bool
   for +in_bounds: Bool
   for +text_eq: Bool
-  {K.scalar_span_ok(False{}, ints, non_neg, ordered, in_bounds, text_eq) == False{} : Bool}
+  {K.scalar_span_ok(False{}, shape, ints, non_neg, ordered, in_bounds, text_eq) == False{} : Bool}
+
+law scalar_span_rejects_bad_shape:
+  for +str_ok: Bool
+  for +ints: Bool
+  for +non_neg: Bool
+  for +ordered: Bool
+  for +in_bounds: Bool
+  for +text_eq: Bool
+  {K.scalar_span_ok(str_ok, False{}, ints, non_neg, ordered, in_bounds, text_eq) == False{} : Bool}
 
 law scalar_span_rejects_non_integer:
+  for +str_ok: Bool
   for +shape: Bool
   for +non_neg: Bool
   for +ordered: Bool
   for +in_bounds: Bool
   for +text_eq: Bool
-  {K.scalar_span_ok(shape, False{}, non_neg, ordered, in_bounds, text_eq) == False{} : Bool}
+  {K.scalar_span_ok(str_ok, shape, False{}, non_neg, ordered, in_bounds, text_eq) == False{} : Bool}
 
 law scalar_span_rejects_negative:
+  for +str_ok: Bool
   for +shape: Bool
   for +ints: Bool
   for +ordered: Bool
   for +in_bounds: Bool
   for +text_eq: Bool
-  {K.scalar_span_ok(shape, ints, False{}, ordered, in_bounds, text_eq) == False{} : Bool}
+  {K.scalar_span_ok(str_ok, shape, ints, False{}, ordered, in_bounds, text_eq) == False{} : Bool}
 
 law scalar_span_rejects_inverted:
+  for +str_ok: Bool
   for +shape: Bool
   for +ints: Bool
   for +non_neg: Bool
   for +in_bounds: Bool
   for +text_eq: Bool
-  {K.scalar_span_ok(shape, ints, non_neg, False{}, in_bounds, text_eq) == False{} : Bool}
+  {K.scalar_span_ok(str_ok, shape, ints, non_neg, False{}, in_bounds, text_eq) == False{} : Bool}
 
 law scalar_span_rejects_out_of_bounds:
+  for +str_ok: Bool
   for +shape: Bool
   for +ints: Bool
   for +non_neg: Bool
   for +ordered: Bool
   for +text_eq: Bool
-  {K.scalar_span_ok(shape, ints, non_neg, ordered, False{}, text_eq) == False{} : Bool}
+  {K.scalar_span_ok(str_ok, shape, ints, non_neg, ordered, False{}, text_eq) == False{} : Bool}
 
 law scalar_span_accepts_valid_match:
-  {K.scalar_span_ok(True{}, True{}, True{}, True{}, True{}, True{}) == True{} : Bool}
+  {K.scalar_span_ok(True{}, True{}, True{}, True{}, True{}, True{}, True{}) == True{} : Bool}
 
 law list_span_rejects_arity_mismatch:
+  for +all_present: Bool
   for +items_ok: Bool
-  {K.list_span_outcome(True{}, False{}, items_ok) == K.LsoMismatch{} : K.ListSpanOutcome}
+  {K.list_span_outcome(True{}, False{}, all_present, items_ok) == K.LsoMismatch{} : K.ListSpanOutcome}
+
+law list_span_rejects_unverified_item:
+  for +arity: Bool
+  for +items_ok: Bool
+  {K.list_span_outcome(True{}, arity, False{}, items_ok) == K.LsoMismatch{} : K.ListSpanOutcome}
 
 law list_span_none_stays_absent:
   for +arity: Bool
+  for +all_present: Bool
   for +items_ok: Bool
-  {K.list_span_outcome(False{}, arity, items_ok) == K.LsoNone{} : K.ListSpanOutcome}
+  {K.list_span_outcome(False{}, arity, all_present, items_ok) == K.LsoNone{} : K.ListSpanOutcome}
 
 law list_span_accepts_exact_match:
-  {K.list_span_outcome(True{}, True{}, True{}) == K.LsoOk{} : K.ListSpanOutcome}
+  {K.list_span_outcome(True{}, True{}, True{}, True{}) == K.LsoOk{} : K.ListSpanOutcome}
 
 # --- Confidence holding laws ---
 

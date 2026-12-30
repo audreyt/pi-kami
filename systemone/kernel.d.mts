@@ -23,8 +23,16 @@ export type DecideAnswerShape = {
 
 declare const systemoneKernel: {
 	pick_port(backend: PortBackend, basalt: PortSlot, yasakani: PortSlot, ds4: PortSlot, splash: PortSlot): PortChoice;
-	scalar_span_ok(pair_shape: boolean, ints_ok: boolean, non_neg: boolean, ordered: boolean, in_bounds: boolean, text_eq: boolean): boolean;
-	list_span_outcome(has_any_span: boolean, arity_match: boolean, all_items_ok: boolean): ListSpanOutcome;
+	scalar_span_ok(
+		value_is_string: boolean,
+		pair_shape: boolean,
+		ints_ok: boolean,
+		non_neg: boolean,
+		ordered: boolean,
+		in_bounds: boolean,
+		text_eq: boolean,
+	): boolean;
+	list_span_outcome(has_any_span: boolean, arity_match: boolean, all_present: boolean, all_items_ok: boolean): ListSpanOutcome;
 	should_hold(threshold_active: boolean, conf: ConfState): boolean;
 	check_field_spec(colon_ok: boolean, name_ok: boolean, type_ok: boolean, duplicate: boolean): FieldSpecResult;
 	span_source_valid(has_state_text: boolean, matches_caller_state: boolean): boolean;

@@ -10,49 +10,72 @@ def L.basalt_invalid_is_rejected(yasakani, ds4, splash): {==}
 def L.auto_unset_yasakani_uses_ds4(basalt, splash): {==}
 def L.auto_invalid_ds4_is_rejected(basalt, splash): {==}
 
-def L.scalar_span_rejects_bad_shape(ints, non_neg, ordered, in_bounds, text_eq): {==}
+def L.scalar_span_rejects_non_string_value(shape, ints, non_neg, ordered, in_bounds, text_eq): {==}
 
-def L.scalar_span_rejects_non_integer(shape, non_neg, ordered, in_bounds, text_eq):
-  match shape:
+def L.scalar_span_rejects_bad_shape(str_ok, ints, non_neg, ordered, in_bounds, text_eq):
+  match str_ok:
     case False{}: {==}
     case True{}: {==}
 
-def L.scalar_span_rejects_negative(shape, ints, ordered, in_bounds, text_eq):
-  match shape:
+def L.scalar_span_rejects_non_integer(str_ok, shape, non_neg, ordered, in_bounds, text_eq):
+  match str_ok:
     case False{}: {==}
     case True{}:
-      match ints:
+      match shape:
         case False{}: {==}
         case True{}: {==}
 
-def L.scalar_span_rejects_inverted(shape, ints, non_neg, in_bounds, text_eq):
-  match shape:
+def L.scalar_span_rejects_negative(str_ok, shape, ints, ordered, in_bounds, text_eq):
+  match str_ok:
     case False{}: {==}
     case True{}:
-      match ints:
+      match shape:
         case False{}: {==}
         case True{}:
-          match non_neg:
+          match ints:
             case False{}: {==}
             case True{}: {==}
 
-def L.scalar_span_rejects_out_of_bounds(shape, ints, non_neg, ordered, text_eq):
-  match shape:
+def L.scalar_span_rejects_inverted(str_ok, shape, ints, non_neg, in_bounds, text_eq):
+  match str_ok:
     case False{}: {==}
     case True{}:
-      match ints:
+      match shape:
         case False{}: {==}
         case True{}:
-          match non_neg:
+          match ints:
             case False{}: {==}
             case True{}:
-              match ordered:
+              match non_neg:
                 case False{}: {==}
                 case True{}: {==}
 
+def L.scalar_span_rejects_out_of_bounds(str_ok, shape, ints, non_neg, ordered, text_eq):
+  match str_ok:
+    case False{}: {==}
+    case True{}:
+      match shape:
+        case False{}: {==}
+        case True{}:
+          match ints:
+            case False{}: {==}
+            case True{}:
+              match non_neg:
+                case False{}: {==}
+                case True{}:
+                  match ordered:
+                    case False{}: {==}
+                    case True{}: {==}
+
 def L.scalar_span_accepts_valid_match(): {==}
-def L.list_span_rejects_arity_mismatch(items_ok): {==}
-def L.list_span_none_stays_absent(arity, items_ok): {==}
+def L.list_span_rejects_arity_mismatch(all_present, items_ok): {==}
+
+def L.list_span_rejects_unverified_item(arity, items_ok):
+  match arity:
+    case False{}: {==}
+    case True{}: {==}
+
+def L.list_span_none_stays_absent(arity, all_present, items_ok): {==}
 def L.list_span_accepts_exact_match(): {==}
 def L.non_finite_confidence_is_held(): {==}
 def L.below_threshold_is_held(): {==}

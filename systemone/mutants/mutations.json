@@ -42,41 +42,49 @@
       }
     },
     {
+      "name": "accept non-string value via coercion",
+      "find": "match value_is_string:\n    case False{}: False{}",
+      "replace": "match value_is_string:\n    case False{}: text_eq",
+      "expect": {
+        "law": "scalar_span_rejects_non_string_value"
+      }
+    },
+    {
       "name": "accept bad span shape",
-      "find": "match pair_shape:\n    case False{}: False{}",
-      "replace": "match pair_shape:\n    case False{}: text_eq",
+      "find": "match pair_shape:\n        case False{}: False{}",
+      "replace": "match pair_shape:\n        case False{}: text_eq",
       "expect": {
         "law": "scalar_span_rejects_bad_shape"
       }
     },
     {
       "name": "accept non-integer span coordinates",
-      "find": "match ints_ok:\n        case False{}: False{}",
-      "replace": "match ints_ok:\n        case False{}: text_eq",
+      "find": "match ints_ok:\n            case False{}: False{}",
+      "replace": "match ints_ok:\n            case False{}: text_eq",
       "expect": {
         "law": "scalar_span_rejects_non_integer"
       }
     },
     {
       "name": "accept negative span indices",
-      "find": "match non_neg:\n            case False{}: False{}",
-      "replace": "match non_neg:\n            case False{}: text_eq",
+      "find": "match non_neg:\n                case False{}: False{}",
+      "replace": "match non_neg:\n                case False{}: text_eq",
       "expect": {
         "law": "scalar_span_rejects_negative"
       }
     },
     {
       "name": "accept inverted span indices",
-      "find": "match ordered:\n                case False{}: False{}",
-      "replace": "match ordered:\n                case False{}: text_eq",
+      "find": "match ordered:\n                    case False{}: False{}",
+      "replace": "match ordered:\n                    case False{}: text_eq",
       "expect": {
         "law": "scalar_span_rejects_inverted"
       }
     },
     {
       "name": "accept out of bounds span end",
-      "find": "match in_bounds:\n                    case False{}: False{}",
-      "replace": "match in_bounds:\n                    case False{}: text_eq",
+      "find": "match in_bounds:\n                        case False{}: False{}",
+      "replace": "match in_bounds:\n                        case False{}: text_eq",
       "expect": {
         "law": "scalar_span_rejects_out_of_bounds"
       }
@@ -95,6 +103,22 @@
       "replace": "match arity_match:\n        case False{}: LsoOk{}",
       "expect": {
         "law": "list_span_rejects_arity_mismatch"
+      }
+    },
+    {
+      "name": "list spans skip null entries",
+      "find": "match all_present:\n            case False{}: LsoMismatch{}",
+      "replace": "match all_present:\n            case False{}: LsoOk{}",
+      "expect": {
+        "law": "list_span_rejects_unverified_item"
+      }
+    },
+    {
+      "name": "list spans refuse exact match",
+      "find": "case True{}: LsoOk{}",
+      "replace": "case True{}: LsoMismatch{}",
+      "expect": {
+        "law": "list_span_accepts_exact_match"
       }
     },
     {

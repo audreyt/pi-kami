@@ -87,33 +87,39 @@ def pick_port(backend: PortBackend, basalt: PortSlot, yasakani: PortSlot, ds4: P
     case PbYasakani{}: pick_yasakani_chain(yasakani, ds4, splash)
     case PbAuto{}: pick_yasakani_chain(yasakani, ds4, splash)
 
-def scalar_span_ok(pair_shape: Bool, ints_ok: Bool, non_neg: Bool, ordered: Bool, in_bounds: Bool, text_eq: Bool) -> Bool:
-  match pair_shape:
+def scalar_span_ok(value_is_string: Bool, pair_shape: Bool, ints_ok: Bool, non_neg: Bool, ordered: Bool, in_bounds: Bool, text_eq: Bool) -> Bool:
+  match value_is_string:
     case False{}: False{}
     case True{}:
-      match ints_ok:
+      match pair_shape:
         case False{}: False{}
         case True{}:
-          match non_neg:
+          match ints_ok:
             case False{}: False{}
             case True{}:
-              match ordered:
+              match non_neg:
                 case False{}: False{}
                 case True{}:
-                  match in_bounds:
+                  match ordered:
                     case False{}: False{}
-                    case True{}: text_eq
+                    case True{}:
+                      match in_bounds:
+                        case False{}: False{}
+                        case True{}: text_eq
 
-def list_span_outcome(has_any_span: Bool, arity_match: Bool, all_items_ok: Bool) -> ListSpanOutcome:
+def list_span_outcome(has_any_span: Bool, arity_match: Bool, all_present: Bool, all_items_ok: Bool) -> ListSpanOutcome:
   match has_any_span:
     case False{}: LsoNone{}
     case True{}:
       match arity_match:
         case False{}: LsoMismatch{}
         case True{}:
-          match all_items_ok:
+          match all_present:
             case False{}: LsoMismatch{}
-            case True{}: LsoOk{}
+            case True{}:
+              match all_items_ok:
+                case False{}: LsoMismatch{}
+                case True{}: LsoOk{}
 
 def should_hold(threshold_active: Bool, conf: ConfState) -> Bool:
   match threshold_active:
@@ -207,8 +213,8 @@ def enc_list_span(o: ListSpanOutcome) -> Nat:
     case LsoOk{}: 1n
     case LsoMismatch{}: 2n
 
-def probe_list_span(has_any: Bool, arity: Bool, items_ok: Bool) -> Nat:
-  enc_list_span(list_span_outcome(has_any, arity, items_ok))
+def probe_list_span(has_any: Bool, arity: Bool, all_present: Bool, items_ok: Bool) -> Nat:
+  enc_list_span(list_span_outcome(has_any, arity, all_present, items_ok))
 
 def dec_conf(n: Nat) -> ConfState:
   match n:

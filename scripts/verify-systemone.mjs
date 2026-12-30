@@ -126,6 +126,18 @@ for (const badSpan of [[-4, 10], [6, 9999], [6.9, 10.9], [6, 10, 999]]) {
 	assert.doesNotMatch(sys1.renderExtractAnswer("items", okList, 0.5, "a b"), /SPAN MISMATCH/);
 	assert.equal(okList.span_ok, true);
 
+	const nullSpanList = { type: "list", value: ["a", "other"], confidence: 0.9, spans: [[0, 1], null] };
+	assert.match(sys1.renderExtractAnswer("items", nullSpanList, 0.5, "a b"), /SPAN MISMATCH/);
+	assert.equal(nullSpanList.span_ok, false);
+
+	const coercedScalar = { type: "text", value: ["a"], confidence: 0.9, p_null: 0.01, span: [0, 1] };
+	assert.match(sys1.renderExtractAnswer("coerced", coercedScalar, 0.5, "a b"), /SPAN MISMATCH/);
+	assert.equal(coercedScalar.span_ok, false);
+
+	const coercedList = { type: "list", value: [["a"]], confidence: 0.9, spans: [[0, 1]] };
+	assert.match(sys1.renderExtractAnswer("coerced_list", coercedList, 0.5, "a b"), /SPAN MISMATCH/);
+	assert.equal(coercedList.span_ok, false);
+
 	const nanScalar = { type: "text", value: "$100", confidence: Number.NaN, p_null: 0.01, span: [6, 10] };
 	assert.match(sys1.renderExtractAnswer("nan_conf", nanScalar, 0.5, "Total $100"), /HELD null/);
 	assert.equal(nanScalar.held, true);

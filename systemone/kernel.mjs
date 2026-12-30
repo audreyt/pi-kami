@@ -243,23 +243,27 @@ function $pick_port(_backend_0, _basalt_0, _yasakani_0, _ds4_0, _splash_0) {
   }
 }
 
-function $scalar_span_ok(_pair_shape_0, _ints_ok_0, _non_neg_0, _ordered_0, _in_bounds_0, _text_eq_0) {
-  if (!_pair_shape_0) {
+function $scalar_span_ok(_value_is_string_0, _pair_shape_0, _ints_ok_0, _non_neg_0, _ordered_0, _in_bounds_0, _text_eq_0) {
+  if (!_value_is_string_0) {
     return false;
   } else {
-    if (!_ints_ok_0) {
+    if (!_pair_shape_0) {
       return false;
     } else {
-      if (!_non_neg_0) {
+      if (!_ints_ok_0) {
         return false;
       } else {
-        if (!_ordered_0) {
+        if (!_non_neg_0) {
           return false;
         } else {
-          if (!_in_bounds_0) {
+          if (!_ordered_0) {
             return false;
           } else {
-            return _text_eq_0;
+            if (!_in_bounds_0) {
+              return false;
+            } else {
+              return _text_eq_0;
+            }
           }
         }
       }
@@ -267,17 +271,21 @@ function $scalar_span_ok(_pair_shape_0, _ints_ok_0, _non_neg_0, _ordered_0, _in_
   }
 }
 
-function $list_span_outcome(_has_any_span_0, _arity_match_0, _all_items_ok_0) {
+function $list_span_outcome(_has_any_span_0, _arity_match_0, _all_present_0, _all_items_ok_0) {
   if (!_has_any_span_0) {
     return {$: "LsoNone"};
   } else {
     if (!_arity_match_0) {
       return {$: "LsoMismatch"};
     } else {
-      if (!_all_items_ok_0) {
+      if (!_all_present_0) {
         return {$: "LsoMismatch"};
       } else {
-        return {$: "LsoOk"};
+        if (!_all_items_ok_0) {
+          return {$: "LsoMismatch"};
+        } else {
+          return {$: "LsoOk"};
+        }
       }
     }
   }
@@ -417,8 +425,8 @@ function $enc_list_span(_o_0) {
   }
 }
 
-function $probe_list_span(_has_any_0, _arity_0, _items_ok_0) {
-  return $enc_list_span($$list_span_outcome(_has_any_0, _arity_0, _items_ok_0));
+function $probe_list_span(_has_any_0, _arity_0, _all_present_0, _items_ok_0) {
+  return $enc_list_span($$list_span_outcome(_has_any_0, _arity_0, _all_present_0, _items_ok_0));
 }
 
 function $dec_conf(_n_0) {
@@ -484,8 +492,8 @@ const $$dec_decide_shape = $dec_decide_shape;export default {
   "pick_splash_then_ds4": run_lib((a0,a1) => run_loop($pick_splash_then_ds4(a0,a1)), 2),
   "pick_yasakani_chain": run_lib((a0,a1,a2) => run_loop($pick_yasakani_chain(a0,a1,a2)), 3),
   "pick_port": run_lib((a0,a1,a2,a3,a4) => run_loop($pick_port(a0,a1,a2,a3,a4)), 5),
-  "scalar_span_ok": run_lib((a0,a1,a2,a3,a4,a5) => run_loop($scalar_span_ok(a0,a1,a2,a3,a4,a5)), 6),
-  "list_span_outcome": run_lib((a0,a1,a2) => run_loop($list_span_outcome(a0,a1,a2)), 3),
+  "scalar_span_ok": run_lib((a0,a1,a2,a3,a4,a5,a6) => run_loop($scalar_span_ok(a0,a1,a2,a3,a4,a5,a6)), 7),
+  "list_span_outcome": run_lib((a0,a1,a2,a3) => run_loop($list_span_outcome(a0,a1,a2,a3)), 4),
   "should_hold": run_lib((a0,a1) => run_loop($should_hold(a0,a1)), 2),
   "check_field_spec": run_lib((a0,a1,a2,a3) => run_loop($check_field_spec(a0,a1,a2,a3)), 4),
   "span_source_valid": run_lib((a0,a1) => run_loop($span_source_valid(a0,a1)), 2),
@@ -496,7 +504,7 @@ const $$dec_decide_shape = $dec_decide_shape;export default {
   "enc_choice": run_lib((a0) => run_loop($enc_choice(a0)), 1),
   "probe_pick_port": run_lib((a0,a1,a2,a3,a4) => run_loop($probe_pick_port(nat_in(a0),nat_in(a1),nat_in(a2),nat_in(a3),nat_in(a4))), 5),
   "enc_list_span": run_lib((a0) => run_loop($enc_list_span(a0)), 1),
-  "probe_list_span": run_lib((a0,a1,a2) => run_loop($probe_list_span(a0,a1,a2)), 3),
+  "probe_list_span": run_lib((a0,a1,a2,a3) => run_loop($probe_list_span(a0,a1,a2,a3)), 4),
   "dec_conf": run_lib((a0) => run_loop($dec_conf(nat_in(a0))), 1),
   "probe_should_hold": run_lib((a0,a1) => run_loop($probe_should_hold(a0,nat_in(a1))), 2),
   "enc_field_spec": run_lib((a0) => run_loop($enc_field_spec(a0)), 1),
