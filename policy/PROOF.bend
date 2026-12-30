@@ -195,3 +195,7 @@ def L.lease_accepts_valid_entry(): {==}
 def L.watchdog_args_rejects_wrong_shell(inv): {==}
 def L.watchdog_args_rejects_substring_invocation(): {==}
 def L.watchdog_args_accepts_exact_invocation(): {==}
+
+def L.cli_option_rejects_substring_only(): {==}
+def L.cli_option_rejects_none(): {==}
+def L.cli_option_accepts_exact_token(): {==}

@@ -328,6 +328,22 @@
       "expect": {
         "law": "watchdog_args_accepts_exact_invocation"
       }
+    },
+    {
+      "name": "cli option accepts substring-only match",
+      "find": "case OmSubstringOnly{}: False{}",
+      "replace": "case OmSubstringOnly{}: True{}",
+      "expect": {
+        "law": "cli_option_rejects_substring_only"
+      }
+    },
+    {
+      "name": "cli option refuses exact token",
+      "find": "case OmExactToken{}: True{}",
+      "replace": "case OmExactToken{}: False{}",
+      "expect": {
+        "law": "cli_option_accepts_exact_token"
+      }
     }
   ]
 }

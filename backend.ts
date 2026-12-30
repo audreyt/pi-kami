@@ -1,8 +1,9 @@
-// not Bend: pi's TypeScript host resolves the release coordinates and inspects local launchers.
+// not Bend: pi's TypeScript host resolves release coordinates and runs local launcher probes; CLI option token-boundary matching lives in policy/kernel.bend.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import policyKernel, { type OptionMatch } from "./policy/kernel.mjs";
 
 export type KamiBackend = "yasakani" | "splash" | "ds4" | "basalt";
 
@@ -23,10 +24,20 @@ function inspect(command: string, args: string[]): string {
 	}
 }
 
+export function helpHasOption(help: string, option: string): boolean {
+	const escaped = option.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const tokenRe = new RegExp(`(?:^|[\\s,\\[\\(\\|])${escaped}(?:$|[\\s,=:\\]\\)\\|])`);
+	let match: OptionMatch;
+	if (tokenRe.test(help)) match = { $: "OmExactToken" };
+	else if (help.includes(option)) match = { $: "OmSubstringOnly" };
+	else match = { $: "OmNone" };
+	return policyKernel.cli_option_matches(match);
+}
+
 export function splashOnPath(): boolean {
 	const help = inspect("splash", ["serve", "--help"]);
 	return ["--model-dir", "--mmproj", "--draft-model", "--steer", "--verify-rows", "--opencc", "--default-seed", "--served-model-name",
-		"--announce-served-name"].every((option) => help.includes(option));
+		"--announce-served-name"].every((option) => helpHasOption(help, option));
 }
 
 export function preferredBackend(host: Pick<NodeJS.Process, "platform" | "arch">, splashSupported: boolean): KamiBackend {
@@ -81,7 +92,7 @@ export function yasakaniCommand() {
 	const command = binary || "yasakani";
 	const prefixArgs = binary && /(?:^|[\\/])python(?:3(?:\.\d+)?)?(?:\.exe)?$/i.test(binary) ? ["-m", "yasakani"] : [];
 	const help = inspect(command, [...prefixArgs, "serve", "--help"]);
-	if (!["--model-dir", "--dflash2", "--opencc", "--steer"].every((option) => help.includes(option))) {
+	if (!["--model-dir", "--dflash2", "--opencc", "--steer"].every((option) => helpHasOption(help, option))) {
 		throw new Error("Install YASAKANI 0.7.5 with its Qwen4 library and set PI_KAMI_YASAKANI_BIN to the yasakani or Python executable. For an existing server set PI_KAMI_YASAKANI_EXTERNAL=1 and PI_KAMI_YASAKANI_PORT.");
 	}
 	return { command, prefixArgs, version: `yasakani:${command}:${process.env.YASAKANI_DLL ?? ""}` };

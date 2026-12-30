@@ -308,3 +308,13 @@ law watchdog_args_rejects_substring_invocation:
 
 law watchdog_args_accepts_exact_invocation:
   {K.watchdog_args_match(True{}, True{}) == True{} : Bool}
+
+# Launcher CLI help option matching laws
+law cli_option_rejects_substring_only:
+  {K.cli_option_matches(K.OmSubstringOnly{}) == False{} : Bool}
+
+law cli_option_rejects_none:
+  {K.cli_option_matches(K.OmNone{}) == False{} : Bool}
+
+law cli_option_accepts_exact_token:
+  {K.cli_option_matches(K.OmExactToken{}) == True{} : Bool}

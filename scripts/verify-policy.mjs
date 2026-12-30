@@ -129,6 +129,14 @@ assert.equal(mod.isWatchdogInvocationArgs("sleep kami-watchdog.sh /home/.pi/kami
 assert.equal(mod.isWatchdogInvocationArgs("/bin/sh -c 'kami-watchdog.sh /home/.pi/kami/ds4'", "/ext/kami-watchdog.sh", "/home/.pi/kami/ds4"), false);
 assert.equal(mod.isWatchdogInvocationArgs("/bin/sh /ext/kami-watchdog.sh /home/.pi/kami/ds4 extra", "/ext/kami-watchdog.sh", "/home/.pi/kami/ds4"), false);
 
+// 4f. Launcher CLI help option matching rejects suffixed substrings
+const backendMod = await import("../backend.ts");
+assert.equal(backendMod.helpHasOption("  --model-dir PATH\n  [--announce-served-name]", "--model-dir"), true);
+assert.equal(backendMod.helpHasOption("  --model-dir PATH\n  [--announce-served-name]", "--announce-served-name"), true);
+assert.equal(backendMod.helpHasOption("--model-dir=foo --opencc, --steer:alpha", "--model-dir"), true);
+assert.equal(backendMod.helpHasOption("--model-dir-legacy --opencc-old", "--model-dir"), false);
+assert.equal(backendMod.helpHasOption("--model-dir-legacy --opencc-old", "--opencc"), false);
+
 // 5. Ready timeout parsing
 assert.equal(mod.parseReadyTimeoutMs(undefined), 600_000);
 assert.equal(mod.parseReadyTimeoutMs(""), 600_000);

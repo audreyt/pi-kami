@@ -16,6 +16,7 @@ export type LsofStderr = { $: "LsClean" | "LsWarningOnly" | "LsError" };
 export type ModelIdMatch = {
 	$: "MidNone" | "MidExactCase" | "MidExactFold" | "MidExactRepo" | "MidQuantized" | "MidSubstringOnly";
 };
+export type OptionMatch = { $: "OmNone" | "OmExactToken" | "OmSubstringOnly" };
 
 declare const policyKernel: {
 	allow_external(b: Backend, ds4_ext: TriFlag, splash_ext: TriFlag, yskn_ext: TriFlag, global_ext: TriFlag): boolean;
@@ -50,6 +51,7 @@ declare const policyKernel: {
 		identity_ok: boolean,
 	): boolean;
 	watchdog_args_match(shell_ok: boolean, invocation_exact: boolean): boolean;
+	cli_option_matches(m: OptionMatch): boolean;
 };
 
 export default policyKernel;

@@ -453,6 +453,16 @@ function $watchdog_args_match(_shell_ok_0, _invocation_exact_0) {
   }
 }
 
+function $cli_option_matches(_m_0) {
+  if (_m_0.$ === "OmExactToken") {
+    return true;
+  } else if (_m_0.$ === "OmSubstringOnly") {
+    return false;
+  } else {
+    return false;
+  }
+}
+
 function $dec_backend(_n_0) {
   if (_n_0 == 0) {
     return {$: "BkDs4"};
@@ -645,6 +655,20 @@ function $probe_model_id_matches(_b_0, _m_0) {
   return $model_id_matches($$dec_backend(_b_0), $$dec_model_id_match(_m_0));
 }
 
+function $dec_option_match(_n_0) {
+  if (_n_0 == 0) {
+    return {$: "OmNone"};
+  } else if (_n_0 == 1) {
+    return {$: "OmExactToken"};
+  } else {
+    return {$: "OmSubstringOnly"};
+  }
+}
+
+function $probe_cli_option_matches(_m_0) {
+  return $cli_option_matches($$dec_option_match(_m_0));
+}
+
 const $$first_tri = $first_tri;
 const $$dec_backend = $dec_backend;
 const $$dec_tri = $dec_tri;
@@ -659,7 +683,8 @@ const $$dec_lsof_exit = $dec_lsof_exit;
 const $$dec_lsof_stdout = $dec_lsof_stdout;
 const $$dec_lsof_stderr = $dec_lsof_stderr;
 const $$lsof_client_probe = $lsof_client_probe;
-const $$dec_model_id_match = $dec_model_id_match;export default {
+const $$dec_model_id_match = $dec_model_id_match;
+const $$dec_option_match = $dec_option_match;export default {
   "first_tri": run_lib((a0,a1) => run_loop($first_tri(a0,a1)), 2),
   "tri_on": run_lib((a0) => run_loop($tri_on(a0)), 1),
   "allow_external": run_lib((a0,a1,a2,a3,a4) => run_loop($allow_external(a0,a1,a2,a3,a4)), 5),
@@ -676,6 +701,7 @@ const $$dec_model_id_match = $dec_model_id_match;export default {
   "model_id_matches": run_lib((a0,a1) => run_loop($model_id_matches(a0,a1)), 2),
   "lease_entry_valid": run_lib((a0,a1,a2,a3,a4) => run_loop($lease_entry_valid(a0,a1,a2,a3,a4)), 5),
   "watchdog_args_match": run_lib((a0,a1) => run_loop($watchdog_args_match(a0,a1)), 2),
+  "cli_option_matches": run_lib((a0) => run_loop($cli_option_matches(a0)), 1),
   "dec_backend": run_lib((a0) => run_loop($dec_backend(nat_in(a0))), 1),
   "dec_tri": run_lib((a0) => run_loop($dec_tri(nat_in(a0))), 1),
   "dec_seed_kind": run_lib((a0) => run_loop($dec_seed_kind(nat_in(a0))), 1),
@@ -699,4 +725,6 @@ const $$dec_model_id_match = $dec_model_id_match;export default {
   "probe_lsof_client_probe": run_lib((a0,a1,a2) => run_loop($probe_lsof_client_probe(nat_in(a0),nat_in(a1),nat_in(a2))), 3),
   "dec_model_id_match": run_lib((a0) => run_loop($dec_model_id_match(nat_in(a0))), 1),
   "probe_model_id_matches": run_lib((a0,a1) => run_loop($probe_model_id_matches(nat_in(a0),nat_in(a1))), 2),
+  "dec_option_match": run_lib((a0) => run_loop($dec_option_match(nat_in(a0))), 1),
+  "probe_cli_option_matches": run_lib((a0) => run_loop($probe_cli_option_matches(nat_in(a0))), 1),
 };

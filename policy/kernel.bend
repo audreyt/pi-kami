@@ -73,6 +73,11 @@ type ModelIdMatch is Data:
   MidQuantized{}
   MidSubstringOnly{}
 
+type OptionMatch is Data:
+  OmNone{}
+  OmExactToken{}
+  OmSubstringOnly{}
+
 def first_tri(a: TriFlag, b: TriFlag) -> TriFlag:
   match a:
     case TfUnset{}: b
@@ -255,6 +260,12 @@ def watchdog_args_match(shell_ok: Bool, invocation_exact: Bool) -> Bool:
     case False{}: False{}
     case True{}: invocation_exact
 
+def cli_option_matches(m: OptionMatch) -> Bool:
+  match m:
+    case OmExactToken{}: True{}
+    case OmSubstringOnly{}: False{}
+    case OmNone{}: False{}
+
 def dec_backend(n: Nat) -> Backend:
   match n:
     case 0n: BkDs4{}
@@ -413,3 +424,14 @@ def dec_model_id_match(n: Nat) -> ModelIdMatch:
 
 def probe_model_id_matches(b: Nat, m: Nat) -> Bool:
   model_id_matches(dec_backend(b), dec_model_id_match(m))
+
+def dec_option_match(n: Nat) -> OptionMatch:
+  match n:
+    case 0n: OmNone{}
+    case 1n+m:
+      match m:
+        case 0n: OmExactToken{}
+        case 1n+_: OmSubstringOnly{}
+
+def probe_cli_option_matches(m: Nat) -> Bool:
+  cli_option_matches(dec_option_match(m))
