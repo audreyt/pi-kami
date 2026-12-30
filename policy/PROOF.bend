@@ -84,3 +84,38 @@ def L.owned_port_listener_is_healthy(): {==}
 def L.watchdog_missing_start_ignores_args_hint(p, m, l, e): {==}
 
 def L.watchdog_verified_server_matches_regardless_of_args_hint(h): {==}
+
+def L.active_tcp_clients_prevent_stop(): {==}
+def L.unknown_tcp_clients_prevent_stop(): {==}
+def L.active_leases_prevent_stop(c): {==}
+def L.unknown_leases_prevent_stop(c): {==}
+def L.unverified_server_never_stopped(l, c): {==}
+def L.idle_verified_server_stops(): {==}
+
+def L.lsof_other_exit_is_unknown(out, err): {==}
+
+def L.lsof_stderr_error_is_unknown(code, out):
+  match code:
+    case K.LeZero{}: {==}
+    case K.LeOne{}: {==}
+    case K.LeOther{}: {==}
+
+def L.lsof_invalid_stdout_is_unknown(code, err):
+  match code:
+    case K.LeZero{}:
+      match err:
+        case K.LsClean{}: {==}
+        case K.LsWarningOnly{}: {==}
+        case K.LsError{}: {==}
+    case K.LeOne{}:
+      match err:
+        case K.LsClean{}: {==}
+        case K.LsWarningOnly{}: {==}
+        case K.LsError{}: {==}
+    case K.LeOther{}: {==}
+
+def L.lsof_exit_one_empty_warning_is_none(): {==}
+def L.lsof_exit_one_empty_clean_is_none(): {==}
+def L.lsof_exit_zero_empty_clean_is_none(): {==}
+def L.lsof_entries_clean_is_active(): {==}
+def L.lsof_entries_with_warning_is_active(): {==}

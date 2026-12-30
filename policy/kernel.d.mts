@@ -8,6 +8,11 @@ export type SeedAction = { $: "SaLeave" | "SaSetDefault" | "SaNormalize" };
 export type TimeoutKind = { $: "TkEmpty" | "TkPosSafeInt" | "TkInvalid" };
 export type TimeoutAction = { $: "TaDefault" | "TaUseParsed" };
 export type ListenerProbe = { $: "LpUnknown" | "LpEmpty" | "LpOwned" | "LpForeign" };
+export type LeaseProbe = { $: "LspZero" | "LspActive" | "LspUnknown" };
+export type ClientProbe = { $: "CpNone" | "CpActive" | "CpUnknown" };
+export type LsofExit = { $: "LeZero" | "LeOne" | "LeOther" };
+export type LsofStdout = { $: "LoEmpty" | "LoEntries" | "LoInvalid" };
+export type LsofStderr = { $: "LsClean" | "LsWarningOnly" | "LsError" };
 
 declare const policyKernel: {
 	allow_external(b: Backend, ds4_ext: TriFlag, splash_ext: TriFlag, yskn_ext: TriFlag, global_ext: TriFlag): boolean;
@@ -31,6 +36,8 @@ declare const policyKernel: {
 		starts_equal: boolean,
 		args_hint: boolean,
 	): boolean;
+	watchdog_should_stop(server_verified: boolean, leases: LeaseProbe, clients: ClientProbe): boolean;
+	lsof_client_probe(code: LsofExit, out: LsofStdout, err: LsofStderr): ClientProbe;
 };
 
 export default policyKernel;

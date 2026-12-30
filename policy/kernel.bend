@@ -40,6 +40,31 @@ type ListenerProbe is Data:
   LpOwned{}
   LpForeign{}
 
+type LeaseProbe is Data:
+  LspZero{}
+  LspActive{}
+  LspUnknown{}
+
+type ClientProbe is Data:
+  CpNone{}
+  CpActive{}
+  CpUnknown{}
+
+type LsofExit is Data:
+  LeZero{}
+  LeOne{}
+  LeOther{}
+
+type LsofStdout is Data:
+  LoEmpty{}
+  LoEntries{}
+  LoInvalid{}
+
+type LsofStderr is Data:
+  LsClean{}
+  LsWarningOnly{}
+  LsError{}
+
 def first_tri(a: TriFlag, b: TriFlag) -> TriFlag:
   match a:
     case TfUnset{}: b
@@ -129,6 +154,39 @@ def watchdog_server_matches(
     case False{}: False{}
     case True{}: process_identity_matches(pid_ok, managed_ok, True{}, live_known, starts_equal)
 
+def watchdog_should_stop(server_verified: Bool, leases: LeaseProbe, clients: ClientProbe) -> Bool:
+  match server_verified:
+    case False{}: False{}
+    case True{}:
+      match leases:
+        case LspActive{}: False{}
+        case LspUnknown{}: False{}
+        case LspZero{}:
+          match clients:
+            case CpNone{}: True{}
+            case CpActive{}: False{}
+            case CpUnknown{}: False{}
+
+def lsof_stdout_to_clients(out: LsofStdout) -> ClientProbe:
+  match out:
+    case LoEmpty{}: CpNone{}
+    case LoEntries{}: CpActive{}
+    case LoInvalid{}: CpUnknown{}
+
+def lsof_client_probe(code: LsofExit, out: LsofStdout, err: LsofStderr) -> ClientProbe:
+  match code:
+    case LeOther{}: CpUnknown{}
+    case LeZero{}:
+      match err:
+        case LsError{}: CpUnknown{}
+        case LsClean{}: lsof_stdout_to_clients(out)
+        case LsWarningOnly{}: lsof_stdout_to_clients(out)
+    case LeOne{}:
+      match err:
+        case LsError{}: CpUnknown{}
+        case LsClean{}: lsof_stdout_to_clients(out)
+        case LsWarningOnly{}: lsof_stdout_to_clients(out)
+
 def dec_backend(n: Nat) -> Backend:
   match n:
     case 0n: BkDs4{}
@@ -215,3 +273,55 @@ def probe_managed_port_owned(lp: Nat) -> Bool:
 
 def probe_managed_session_healthy(probe_ok: Bool, state_ok: Bool, lp: Nat) -> Bool:
   managed_session_healthy(probe_ok, state_ok, dec_listener_probe(lp))
+
+def dec_lease_probe(n: Nat) -> LeaseProbe:
+  match n:
+    case 0n: LspZero{}
+    case 1n+m:
+      match m:
+        case 0n: LspActive{}
+        case 1n+_: LspUnknown{}
+
+def dec_client_probe(n: Nat) -> ClientProbe:
+  match n:
+    case 0n: CpNone{}
+    case 1n+m:
+      match m:
+        case 0n: CpActive{}
+        case 1n+_: CpUnknown{}
+
+def probe_watchdog_should_stop(server_verified: Bool, leases: Nat, clients: Nat) -> Bool:
+  watchdog_should_stop(server_verified, dec_lease_probe(leases), dec_client_probe(clients))
+
+def dec_lsof_exit(n: Nat) -> LsofExit:
+  match n:
+    case 0n: LeZero{}
+    case 1n+m:
+      match m:
+        case 0n: LeOne{}
+        case 1n+_: LeOther{}
+
+def dec_lsof_stdout(n: Nat) -> LsofStdout:
+  match n:
+    case 0n: LoEmpty{}
+    case 1n+m:
+      match m:
+        case 0n: LoEntries{}
+        case 1n+_: LoInvalid{}
+
+def dec_lsof_stderr(n: Nat) -> LsofStderr:
+  match n:
+    case 0n: LsClean{}
+    case 1n+m:
+      match m:
+        case 0n: LsWarningOnly{}
+        case 1n+_: LsError{}
+
+def enc_client_probe(c: ClientProbe) -> Nat:
+  match c:
+    case CpNone{}: 0n
+    case CpActive{}: 1n
+    case CpUnknown{}: 2n
+
+def probe_lsof_client_probe(code: Nat, out: Nat, err: Nat) -> Nat:
+  enc_client_probe(lsof_client_probe(dec_lsof_exit(code), dec_lsof_stdout(out), dec_lsof_stderr(err)))

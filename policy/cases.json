@@ -474,5 +474,131 @@
       true
     ],
     "expected": false
+  },
+  {
+    "fn": "probe_watchdog_should_stop",
+    "args": [
+      true,
+      0,
+      0
+    ],
+    "expected": true
+  },
+  {
+    "fn": "probe_watchdog_should_stop",
+    "args": [
+      true,
+      0,
+      1
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_watchdog_should_stop",
+    "args": [
+      true,
+      0,
+      2
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_watchdog_should_stop",
+    "args": [
+      true,
+      1,
+      0
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_watchdog_should_stop",
+    "args": [
+      true,
+      2,
+      0
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_watchdog_should_stop",
+    "args": [
+      false,
+      0,
+      0
+    ],
+    "expected": false
+  },
+  {
+    "fn": "probe_lsof_client_probe",
+    "args": [
+      0,
+      0,
+      0
+    ],
+    "expected": 0
+  },
+  {
+    "fn": "probe_lsof_client_probe",
+    "args": [
+      0,
+      1,
+      0
+    ],
+    "expected": 1
+  },
+  {
+    "fn": "probe_lsof_client_probe",
+    "args": [
+      0,
+      2,
+      0
+    ],
+    "expected": 2
+  },
+  {
+    "fn": "probe_lsof_client_probe",
+    "args": [
+      1,
+      0,
+      0
+    ],
+    "expected": 0
+  },
+  {
+    "fn": "probe_lsof_client_probe",
+    "args": [
+      1,
+      0,
+      1
+    ],
+    "expected": 0
+  },
+  {
+    "fn": "probe_lsof_client_probe",
+    "args": [
+      1,
+      1,
+      1
+    ],
+    "expected": 1
+  },
+  {
+    "fn": "probe_lsof_client_probe",
+    "args": [
+      1,
+      0,
+      2
+    ],
+    "expected": 2
+  },
+  {
+    "fn": "probe_lsof_client_probe",
+    "args": [
+      2,
+      0,
+      0
+    ],
+    "expected": 2
   }
 ]

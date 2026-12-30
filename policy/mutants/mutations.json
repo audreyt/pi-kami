@@ -176,6 +176,78 @@
       "expect": {
         "law": "watchdog_verified_server_matches_regardless_of_args_hint"
       }
+    },
+    {
+      "name": "watchdog stops server with active TCP clients",
+      "find": "case CpActive{}: False{}",
+      "replace": "case CpActive{}: True{}",
+      "expect": {
+        "law": "active_tcp_clients_prevent_stop"
+      }
+    },
+    {
+      "name": "watchdog stops server when TCP client probe is unknown",
+      "find": "case CpUnknown{}: False{}",
+      "replace": "case CpUnknown{}: True{}",
+      "expect": {
+        "law": "unknown_tcp_clients_prevent_stop"
+      }
+    },
+    {
+      "name": "watchdog stops server when lease probe is unknown",
+      "find": "case LspUnknown{}: False{}",
+      "replace": "case LspUnknown{}: True{}",
+      "expect": {
+        "law": "unknown_leases_prevent_stop"
+      }
+    },
+    {
+      "name": "watchdog refuses to stop idle verified server",
+      "find": "case CpNone{}: True{}",
+      "replace": "case CpNone{}: False{}",
+      "expect": {
+        "law": "idle_verified_server_stops"
+      }
+    },
+    {
+      "name": "lsof mount warning on exit 1 fails to unknown like macOS AppTranslocation bug",
+      "find": "    case LeOne{}:\n      match err:\n        case LsError{}: CpUnknown{}\n        case LsClean{}: lsof_stdout_to_clients(out)\n        case LsWarningOnly{}: lsof_stdout_to_clients(out)",
+      "replace": "    case LeOne{}:\n      match err:\n        case LsError{}: CpUnknown{}\n        case LsClean{}: lsof_stdout_to_clients(out)\n        case LsWarningOnly{}: CpUnknown{}",
+      "expect": {
+        "law": "lsof_exit_one_empty_warning_is_none"
+      }
+    },
+    {
+      "name": "lsof stderr error on exit 1 treated as clean",
+      "find": "    case LeOne{}:\n      match err:\n        case LsError{}: CpUnknown{}",
+      "replace": "    case LeOne{}:\n      match err:\n        case LsError{}: lsof_stdout_to_clients(out)",
+      "expect": {
+        "law": "lsof_stderr_error_is_unknown"
+      }
+    },
+    {
+      "name": "lsof exit code >= 2 treated as no clients",
+      "find": "    case LeOther{}: CpUnknown{}",
+      "replace": "    case LeOther{}: CpNone{}",
+      "expect": {
+        "law": "lsof_other_exit_is_unknown"
+      }
+    },
+    {
+      "name": "lsof invalid stdout treated as no clients",
+      "find": "    case LoInvalid{}: CpUnknown{}",
+      "replace": "    case LoInvalid{}: CpNone{}",
+      "expect": {
+        "law": "lsof_invalid_stdout_is_unknown"
+      }
+    },
+    {
+      "name": "lsof active entries treated as no clients",
+      "find": "    case LoEntries{}: CpActive{}",
+      "replace": "    case LoEntries{}: CpNone{}",
+      "expect": {
+        "law": "lsof_entries_clean_is_active"
+      }
     }
   ]
 }

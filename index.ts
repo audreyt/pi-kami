@@ -40,6 +40,9 @@ import { formatBytes, watchDownload } from "./progress.ts";
 import policyKernel, {
 	type Backend as PolicyBackend,
 	type ListenerProbe,
+	type LsofExit,
+	type LsofStderr,
+	type LsofStdout,
 	type SeedKind,
 	type TimeoutKind,
 	type TriFlag,
@@ -1046,6 +1049,22 @@ async function probePortListenersViaProcfs(port: number, expectedPid?: number): 
 	};
 }
 
+export function classifyLsofStderr(stderr: string): LsofStderr {
+	let seen = false;
+	let inWarn = false;
+	for (const line of stderr.split(/\r?\n/)) {
+		if (!line.trim()) continue;
+		seen = true;
+		if (line.startsWith("lsof: WARNING:")) {
+			inWarn = true;
+			continue;
+		}
+		if (inWarn && /^[ \t]+/.test(line)) continue;
+		return { $: "LsError" };
+	}
+	return seen ? { $: "LsWarningOnly" } : { $: "LsClean" };
+}
+
 export async function probePortListeners(port: number, expectedPid?: number): Promise<PortListenerProbe> {
 	if (process.platform === "win32") {
 		const res = await execCaptureDetailed(
@@ -1068,17 +1087,25 @@ export async function probePortListeners(port: number, expectedPid?: number): Pr
 		return { status: "ok", pids: parsed.pids, hasUnattributedListener: false, source: "powershell" };
 	}
 
-	let lsofRes = await execCaptureDetailed("lsof", ["-nP", `-tiTCP:${port}`, "-sTCP:LISTEN"], 2_000);
+	let lsofRes = await execCaptureDetailed("lsof", ["-w", "-nP", `-tiTCP:${port}`, "-sTCP:LISTEN"], 2_000);
 	if (!lsofRes.spawned && process.platform === "darwin") {
-		lsofRes = await execCaptureDetailed("/usr/sbin/lsof", ["-nP", `-tiTCP:${port}`, "-sTCP:LISTEN"], 2_000);
+		lsofRes = await execCaptureDetailed("/usr/sbin/lsof", ["-w", "-nP", `-tiTCP:${port}`, "-sTCP:LISTEN"], 2_000);
 	}
 	if (lsofRes.spawned && !lsofRes.timedOut) {
-		if (lsofRes.code === 0) {
-			const parsed = parsePidLines(lsofRes.stdout);
-			if (parsed.valid) {
-				return { status: "ok", pids: parsed.pids, hasUnattributedListener: false, source: "lsof" };
-			}
-		} else if (lsofRes.code === 1 && lsofRes.stdout.trim() === "" && lsofRes.stderr.trim() === "") {
+		const exitCls: LsofExit =
+			lsofRes.code === 0 ? { $: "LeZero" } : lsofRes.code === 1 ? { $: "LeOne" } : { $: "LeOther" };
+		const parsed = parsePidLines(lsofRes.stdout);
+		const outCls: LsofStdout = !parsed.valid
+			? { $: "LoInvalid" }
+			: parsed.pids.length > 0
+				? { $: "LoEntries" }
+				: { $: "LoEmpty" };
+		const errCls = classifyLsofStderr(lsofRes.stderr);
+		const outcome = policyKernel.lsof_client_probe(exitCls, outCls, errCls);
+		if (outcome.$ === "CpActive") {
+			return { status: "ok", pids: parsed.pids, hasUnattributedListener: false, source: "lsof" };
+		}
+		if (outcome.$ === "CpNone") {
 			return { status: "ok", pids: [], hasUnattributedListener: false, source: "lsof" };
 		}
 	}

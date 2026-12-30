@@ -313,6 +313,58 @@ function $watchdog_server_matches(_pid_ok_0, _managed_ok_0, _recorded_known_0, _
   }
 }
 
+function $watchdog_should_stop(_server_verified_0, _leases_0, _clients_0) {
+  if (!_server_verified_0) {
+    return false;
+  } else {
+    if (_leases_0.$ === "LspActive") {
+      return false;
+    } else if (_leases_0.$ === "LspUnknown") {
+      return false;
+    } else {
+      if (_clients_0.$ === "CpNone") {
+        return true;
+      } else if (_clients_0.$ === "CpActive") {
+        return false;
+      } else {
+        return false;
+      }
+    }
+  }
+}
+
+function $lsof_stdout_to_clients(_out_0) {
+  if (_out_0.$ === "LoEmpty") {
+    return {$: "CpNone"};
+  } else if (_out_0.$ === "LoEntries") {
+    return {$: "CpActive"};
+  } else {
+    return {$: "CpUnknown"};
+  }
+}
+
+function $lsof_client_probe(_code_0, _out_0, _err_0) {
+  if (_code_0.$ === "LeOther") {
+    return {$: "CpUnknown"};
+  } else if (_code_0.$ === "LeZero") {
+    if (_err_0.$ === "LsError") {
+      return {$: "CpUnknown"};
+    } else if (_err_0.$ === "LsClean") {
+      return $lsof_stdout_to_clients(_out_0);
+    } else {
+      return $lsof_stdout_to_clients(_out_0);
+    }
+  } else {
+    if (_err_0.$ === "LsError") {
+      return {$: "CpUnknown"};
+    } else if (_err_0.$ === "LsClean") {
+      return $lsof_stdout_to_clients(_out_0);
+    } else {
+      return $lsof_stdout_to_clients(_out_0);
+    }
+  }
+}
+
 function $dec_backend(_n_0) {
   if (_n_0 == 0) {
     return {$: "BkDs4"};
@@ -417,6 +469,74 @@ function $probe_managed_session_healthy(_probe_ok_0, _state_ok_0, _lp_0) {
   return $managed_session_healthy(_probe_ok_0, _state_ok_0, $$dec_listener_probe(_lp_0));
 }
 
+function $dec_lease_probe(_n_0) {
+  if (_n_0 == 0) {
+    return {$: "LspZero"};
+  } else if (_n_0 == 1) {
+    return {$: "LspActive"};
+  } else {
+    return {$: "LspUnknown"};
+  }
+}
+
+function $dec_client_probe(_n_0) {
+  if (_n_0 == 0) {
+    return {$: "CpNone"};
+  } else if (_n_0 == 1) {
+    return {$: "CpActive"};
+  } else {
+    return {$: "CpUnknown"};
+  }
+}
+
+function $probe_watchdog_should_stop(_server_verified_0, _leases_0, _clients_0) {
+  return $watchdog_should_stop(_server_verified_0, $$dec_lease_probe(_leases_0), $$dec_client_probe(_clients_0));
+}
+
+function $dec_lsof_exit(_n_0) {
+  if (_n_0 == 0) {
+    return {$: "LeZero"};
+  } else if (_n_0 == 1) {
+    return {$: "LeOne"};
+  } else {
+    return {$: "LeOther"};
+  }
+}
+
+function $dec_lsof_stdout(_n_0) {
+  if (_n_0 == 0) {
+    return {$: "LoEmpty"};
+  } else if (_n_0 == 1) {
+    return {$: "LoEntries"};
+  } else {
+    return {$: "LoInvalid"};
+  }
+}
+
+function $dec_lsof_stderr(_n_0) {
+  if (_n_0 == 0) {
+    return {$: "LsClean"};
+  } else if (_n_0 == 1) {
+    return {$: "LsWarningOnly"};
+  } else {
+    return {$: "LsError"};
+  }
+}
+
+function $enc_client_probe(_c_0) {
+  if (_c_0.$ === "CpNone") {
+    return 0;
+  } else if (_c_0.$ === "CpActive") {
+    return 1;
+  } else {
+    return 2;
+  }
+}
+
+function $probe_lsof_client_probe(_code_0, _out_0, _err_0) {
+  return $enc_client_probe($$lsof_client_probe($$dec_lsof_exit(_code_0), $$dec_lsof_stdout(_out_0), $$dec_lsof_stderr(_err_0)));
+}
+
 const $$first_tri = $first_tri;
 const $$dec_backend = $dec_backend;
 const $$dec_tri = $dec_tri;
@@ -424,7 +544,13 @@ const $$dec_seed_kind = $dec_seed_kind;
 const $$payload_seed_action = $payload_seed_action;
 const $$dec_timeout_kind = $dec_timeout_kind;
 const $$ready_timeout_action = $ready_timeout_action;
-const $$dec_listener_probe = $dec_listener_probe;export default {
+const $$dec_listener_probe = $dec_listener_probe;
+const $$dec_lease_probe = $dec_lease_probe;
+const $$dec_client_probe = $dec_client_probe;
+const $$dec_lsof_exit = $dec_lsof_exit;
+const $$dec_lsof_stdout = $dec_lsof_stdout;
+const $$dec_lsof_stderr = $dec_lsof_stderr;
+const $$lsof_client_probe = $lsof_client_probe;export default {
   "first_tri": run_lib((a0,a1) => run_loop($first_tri(a0,a1)), 2),
   "tri_on": run_lib((a0) => run_loop($tri_on(a0)), 1),
   "allow_external": run_lib((a0,a1,a2,a3,a4) => run_loop($allow_external(a0,a1,a2,a3,a4)), 5),
@@ -435,6 +561,9 @@ const $$dec_listener_probe = $dec_listener_probe;export default {
   "managed_port_owned": run_lib((a0) => run_loop($managed_port_owned(a0)), 1),
   "managed_session_healthy": run_lib((a0,a1,a2) => run_loop($managed_session_healthy(a0,a1,a2)), 3),
   "watchdog_server_matches": run_lib((a0,a1,a2,a3,a4,a5) => run_loop($watchdog_server_matches(a0,a1,a2,a3,a4,a5)), 6),
+  "watchdog_should_stop": run_lib((a0,a1,a2) => run_loop($watchdog_should_stop(a0,a1,a2)), 3),
+  "lsof_stdout_to_clients": run_lib((a0) => run_loop($lsof_stdout_to_clients(a0)), 1),
+  "lsof_client_probe": run_lib((a0,a1,a2) => run_loop($lsof_client_probe(a0,a1,a2)), 3),
   "dec_backend": run_lib((a0) => run_loop($dec_backend(nat_in(a0))), 1),
   "dec_tri": run_lib((a0) => run_loop($dec_tri(nat_in(a0))), 1),
   "dec_seed_kind": run_lib((a0) => run_loop($dec_seed_kind(nat_in(a0))), 1),
@@ -448,4 +577,12 @@ const $$dec_listener_probe = $dec_listener_probe;export default {
   "dec_listener_probe": run_lib((a0) => run_loop($dec_listener_probe(nat_in(a0))), 1),
   "probe_managed_port_owned": run_lib((a0) => run_loop($probe_managed_port_owned(nat_in(a0))), 1),
   "probe_managed_session_healthy": run_lib((a0,a1,a2) => run_loop($probe_managed_session_healthy(a0,a1,nat_in(a2))), 3),
+  "dec_lease_probe": run_lib((a0) => run_loop($dec_lease_probe(nat_in(a0))), 1),
+  "dec_client_probe": run_lib((a0) => run_loop($dec_client_probe(nat_in(a0))), 1),
+  "probe_watchdog_should_stop": run_lib((a0,a1,a2) => run_loop($probe_watchdog_should_stop(a0,nat_in(a1),nat_in(a2))), 3),
+  "dec_lsof_exit": run_lib((a0) => run_loop($dec_lsof_exit(nat_in(a0))), 1),
+  "dec_lsof_stdout": run_lib((a0) => run_loop($dec_lsof_stdout(nat_in(a0))), 1),
+  "dec_lsof_stderr": run_lib((a0) => run_loop($dec_lsof_stderr(nat_in(a0))), 1),
+  "enc_client_probe": run_lib((a0) => run_loop($enc_client_probe(a0)), 1),
+  "probe_lsof_client_probe": run_lib((a0,a1,a2) => run_loop($probe_lsof_client_probe(nat_in(a0),nat_in(a1),nat_in(a2))), 3),
 };

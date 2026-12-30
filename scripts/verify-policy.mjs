@@ -75,11 +75,17 @@ assert.equal(mod.processIdentityMatches({ pidAlive: true, managedMatch: true, re
 assert.equal(mod.processIdentityMatches({ pidAlive: true, managedMatch: true, recordedStart: "Tue Dec 29 23:00:00 2026", liveStart: "Tue Dec 29 23:00:00 2026" }), true);
 assert.equal(mod.processIdentityMatches({ pidAlive: true, managedMatch: true, recordedStart: "Tue Dec 29 23:00:00 2026", liveStart: "Tue Dec 29 23:01:00 2026" }), false);
 
-// 4b. Watchdog server identity ignores args hints when processStart is missing
+// 4b. Watchdog server identity and stop decision laws
 const policyKernel = (await import("../policy/kernel.mjs")).default;
 assert.equal(policyKernel.watchdog_server_matches(true, true, false, true, false, true), false);
 assert.equal(policyKernel.watchdog_server_matches(true, true, true, false, false, true), false);
 assert.equal(policyKernel.watchdog_server_matches(true, true, true, true, true, false), true);
+assert.equal(policyKernel.watchdog_should_stop(true, { $: "LspZero" }, { $: "CpActive" }), false);
+assert.equal(policyKernel.watchdog_should_stop(true, { $: "LspZero" }, { $: "CpUnknown" }), false);
+assert.equal(policyKernel.watchdog_should_stop(true, { $: "LspActive" }, { $: "CpNone" }), false);
+assert.equal(policyKernel.watchdog_should_stop(true, { $: "LspUnknown" }, { $: "CpNone" }), false);
+assert.equal(policyKernel.watchdog_should_stop(false, { $: "LspZero" }, { $: "CpNone" }), false);
+assert.equal(policyKernel.watchdog_should_stop(true, { $: "LspZero" }, { $: "CpNone" }), true);
 
 // 5. Ready timeout parsing
 assert.equal(mod.parseReadyTimeoutMs(undefined), 600_000);
@@ -170,6 +176,45 @@ assert.equal(
 		await new Promise((r) => srv.close(r));
 	}
 }
+
+// 5b. lsof_client_probe kernel & stderr warning classifier (macOS AppTranslocation/nullfs warnings vs real errors)
+assert.deepEqual(
+	policyKernel.lsof_client_probe({ $: "LeOne" }, { $: "LoEmpty" }, { $: "LsWarningOnly" }),
+	{ $: "CpNone" },
+);
+assert.deepEqual(
+	policyKernel.lsof_client_probe({ $: "LeOne" }, { $: "LoEntries" }, { $: "LsWarningOnly" }),
+	{ $: "CpActive" },
+);
+assert.deepEqual(
+	policyKernel.lsof_client_probe({ $: "LeZero" }, { $: "LoEntries" }, { $: "LsClean" }),
+	{ $: "CpActive" },
+);
+assert.deepEqual(
+	policyKernel.lsof_client_probe({ $: "LeOne" }, { $: "LoEmpty" }, { $: "LsError" }),
+	{ $: "CpUnknown" },
+);
+assert.deepEqual(
+	policyKernel.lsof_client_probe({ $: "LeOther" }, { $: "LoEmpty" }, { $: "LsClean" }),
+	{ $: "CpUnknown" },
+);
+assert.deepEqual(
+	policyKernel.lsof_client_probe({ $: "LeZero" }, { $: "LoInvalid" }, { $: "LsClean" }),
+	{ $: "CpUnknown" },
+);
+assert.deepEqual(mod.classifyLsofStderr(""), { $: "LsClean" });
+assert.deepEqual(
+	mod.classifyLsofStderr(
+		"lsof: WARNING: can't stat() nullfs file system /private/var/folders/x/T/AppTranslocation/ABC\n      Output information may be incomplete.\n      assuming \"dev=2e000004\" from mount table\n",
+	),
+	{ $: "LsWarningOnly" },
+);
+assert.deepEqual(mod.classifyLsofStderr("lsof: permission denied\n"), { $: "LsError" });
+assert.deepEqual(
+	mod.classifyLsofStderr("lsof: WARNING: can't stat() nullfs\nlsof: illegal option character: Z\n"),
+	{ $: "LsError" },
+);
+assert.deepEqual(mod.classifyLsofStderr("      indented without warning header\n"), { $: "LsError" });
 
 // 6. End-to-end subprocess verification of runtime startup behavior
 const selfPath = fileURLToPath(import.meta.url);

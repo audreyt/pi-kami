@@ -49,7 +49,11 @@ process_start() {
   LC_ALL=C ps -p "$1" -o lstart= 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' || true
 }
 
-script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+case "$0" in
+  */*) script_parent=${0%/*}; [ -n "$script_parent" ] || script_parent=/ ;;
+  *) script_parent=. ;;
+esac
+script_dir=$(CDPATH= cd -- "$script_parent" && pwd)
 kernel_mjs="$script_dir/policy/kernel.mjs"
 js_runtime=""
 for candidate in "${PI_KAMI_JS_RUNTIME:-}" "$(command -v bun 2>/dev/null || true)" "$(command -v node 2>/dev/null || true)"; do
@@ -162,17 +166,8 @@ mark_stopping() {
   pid=$1
   rec_start=$(json_string_field processStart "$state_file")
   mkdir -p "$server_dir" 2>/dev/null || true
-  cat > "$state_file" <<EOF
-{
-  "managedBy": "$managed_by",
-  "pid": $pid,
-  "processStart": "$rec_start",
-  "baseUrl": "$base_url",
-  "stopping": true,
-  "stoppingAt": $(date +%s)000,
-  "stoppingAtIso": "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-}
-EOF
+  printf '{\n  "managedBy": "%s",\n  "pid": %s,\n  "processStart": "%s",\n  "baseUrl": "%s",\n  "stopping": true,\n  "stoppingAt": %s000,\n  "stoppingAtIso": "%s"\n}\n' \
+    "$managed_by" "$pid" "$rec_start" "$base_url" "$(date +%s)" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" > "$state_file"
 }
 
 clear_state_if_dead() {
@@ -192,11 +187,207 @@ managed_server_pid() {
   return 1
 }
 
-server_has_clients() {
-  pid=$(managed_server_pid || true)
-  [ -n "$pid" ] || return 1
-  command -v lsof >/dev/null 2>&1 || return 1
-  lsof -nP -a -p "$pid" -iTCP -sTCP:ESTABLISHED 2>/dev/null | awk 'NR > 1 { found = 1 } END { exit found ? 0 : 1 }'
+procfs_server_clients() {
+  p=$1
+  [ -d "/proc/$p/fd" ] || return 2
+  tables=""
+  [ -r "/proc/net/tcp" ] && tables="/proc/net/tcp"
+  [ -r "/proc/net/tcp6" ] && tables="$tables /proc/net/tcp6"
+  [ -n "$tables" ] || return 2
+
+  inodes=""
+  for fd in "/proc/$p/fd"/*; do
+    [ -L "$fd" ] || continue
+    target=$(readlink "$fd" 2>/dev/null || true)
+    case "$target" in
+      socket:\[*\])
+        ino=${target#socket:[}
+        ino=${ino%]}
+        [ -n "$ino" ] && inodes="$inodes $ino"
+        ;;
+    esac
+  done
+  [ -n "$inodes" ] || return 1
+
+  # shellcheck disable=SC2086
+  awk -v list="$inodes" '
+    BEGIN {
+      n = split(list, a, " ")
+      for (i = 1; i <= n; i++) if (a[i] != "") want[a[i]] = 1
+      found = 0
+    }
+    FNR > 1 && $4 == "01" && ($10 in want) { found = 1; exit 0 }
+    END { exit found ? 0 : 1 }
+  ' $tables 2>/dev/null
+}
+
+capture_lsof() {
+  {
+    {
+      {
+        "$@" 3>&- 4>&-
+        printf 'R:%d\n' "$?" >&3
+      } 2>&1 1>&4 | sed 's/^/E:/' >&3
+    } 4>&1 | sed 's/^/O:/'
+  } 3>&1
+}
+
+classify_lsof_stdout() {
+  printf '%s\n' "$1" | awk '
+    /^O:/ {
+      line = substr($0, 3)
+      if (line ~ /^[[:space:]]*$/) next
+      n++
+      if (n == 1) {
+        if (line ~ /^COMMAND[[:space:]]/) header = 1
+        else { bad = 1; exit 0 }
+      }
+    }
+    END {
+      if (bad) print "invalid"
+      else if (n == 0) print "empty"
+      else if (n == 1 && header) print "empty"
+      else print "entries"
+    }
+  '
+}
+
+classify_lsof_stderr() {
+  printf '%s\n' "$1" | awk '
+    /^E:/ {
+      line = substr($0, 3)
+      if (line ~ /^[[:space:]]*$/) next
+      seen = 1
+      if (line ~ /^lsof: WARNING:/) { in_warn = 1; next }
+      if (in_warn && line ~ /^[[:space:]]+/) { next }
+      bad = 1; exit 0
+    }
+    END {
+      if (bad) print "error"
+      else if (seen) print "warning"
+      else print "clean"
+    }
+  '
+}
+
+kernel_lsof_client_probe() {
+  code_cls=$1
+  out_cls=$2
+  err_cls=$3
+  if [ -n "$js_runtime" ] && [ -r "$kernel_mjs" ]; then
+    out=$("$js_runtime" -e '
+      const exitMap = { zero: { $: "LeZero" }, one: { $: "LeOne" }, other: { $: "LeOther" } };
+      const outMap = { empty: { $: "LoEmpty" }, entries: { $: "LoEntries" }, invalid: { $: "LoInvalid" } };
+      const errMap = { clean: { $: "LsClean" }, warning: { $: "LsWarningOnly" }, error: { $: "LsError" } };
+      import("node:url")
+        .then(({ pathToFileURL }) => import(pathToFileURL(process.argv[1]).href))
+        .then(({ default: k }) => {
+          const r = k.lsof_client_probe(
+            exitMap[process.argv[2]] ?? { $: "LeOther" },
+            outMap[process.argv[3]] ?? { $: "LoInvalid" },
+            errMap[process.argv[4]] ?? { $: "LsError" },
+          );
+          const tag = r && r.$;
+          process.stdout.write(tag === "CpActive" ? "active" : tag === "CpNone" ? "none" : "unknown");
+        });
+    ' -- "$kernel_mjs" "$code_cls" "$out_cls" "$err_cls" 2>/dev/null || true)
+    case "$out" in
+      active|none|unknown) printf '%s\n' "$out"; return 0 ;;
+    esac
+  fi
+  if [ "$code_cls" != "zero" ] && [ "$code_cls" != "one" ]; then
+    echo "unknown"
+  elif [ "$err_cls" != "clean" ] && [ "$err_cls" != "warning" ]; then
+    echo "unknown"
+  elif [ "$out_cls" = "entries" ]; then
+    echo "active"
+  elif [ "$out_cls" = "empty" ]; then
+    echo "none"
+  else
+    echo "unknown"
+  fi
+}
+
+probe_server_clients() {
+  pid=$1
+  lsof_bin=$(command -v lsof 2>/dev/null || true)
+  os_name=$(uname -s 2>/dev/null || /usr/bin/uname -s 2>/dev/null || true)
+  if [ -z "$lsof_bin" ] && [ "$os_name" = "Darwin" ] && [ -x /usr/sbin/lsof ]; then
+    lsof_bin=/usr/sbin/lsof
+  fi
+  if [ -n "$lsof_bin" ]; then
+    lsof_raw=$(capture_lsof "$lsof_bin" -w -nP -a -p "$pid" -iTCP -sTCP:ESTABLISHED)
+    lsof_rc=$(printf '%s\n' "$lsof_raw" | sed -n 's/^R://p' | sed -n '$p')
+    case "$lsof_rc" in
+      0) lsof_code="zero" ;;
+      1) lsof_code="one" ;;
+      *) lsof_code="other" ;;
+    esac
+    lsof_out_cls=$(classify_lsof_stdout "$lsof_raw")
+    lsof_err_cls=$(classify_lsof_stderr "$lsof_raw")
+    lsof_res=$(kernel_lsof_client_probe "$lsof_code" "$lsof_out_cls" "$lsof_err_cls")
+    if [ "$lsof_res" = "active" ] || [ "$lsof_res" = "none" ]; then
+      echo "$lsof_res"
+      return 0
+    fi
+  fi
+
+  if command -v ss >/dev/null 2>&1; then
+    ss_out=$(ss -Htnp state established 2>/dev/null)
+    ss_rc=$?
+    if [ "$ss_rc" -eq 0 ]; then
+      if printf '%s\n' "$ss_out" | grep -Eq "pid=${pid}([,)]|$)"; then
+        echo "active"
+        return 0
+      fi
+      procfs_rc=0
+      procfs_server_clients "$pid" || procfs_rc=$?
+      if [ "$procfs_rc" -eq 0 ]; then
+        echo "active"
+      else
+        echo "none"
+      fi
+      return 0
+    fi
+  fi
+
+  procfs_rc=0
+  procfs_server_clients "$pid" || procfs_rc=$?
+  if [ "$procfs_rc" -eq 0 ]; then
+    echo "active"
+    return 0
+  elif [ "$procfs_rc" -eq 1 ]; then
+    echo "none"
+    return 0
+  fi
+
+  echo "unknown"
+  return 0
+}
+
+kernel_watchdog_should_stop() {
+  srv_ok=$1
+  lease_state=$2
+  client_state=$3
+  if [ -n "$js_runtime" ] && [ -r "$kernel_mjs" ]; then
+    out=$("$js_runtime" -e '
+      const leaseMap = { zero: { $: "LspZero" }, active: { $: "LspActive" }, unknown: { $: "LspUnknown" } };
+      const clientMap = { none: { $: "CpNone" }, active: { $: "CpActive" }, unknown: { $: "CpUnknown" } };
+      import("node:url")
+        .then(({ pathToFileURL }) => import(pathToFileURL(process.argv[1]).href))
+        .then(({ default: k }) => {
+          const ok = k.watchdog_should_stop(
+            process.argv[2] === "1",
+            leaseMap[process.argv[3]] ?? { $: "LspUnknown" },
+            clientMap[process.argv[4]] ?? { $: "CpUnknown" },
+          );
+          process.stdout.write(ok ? "1" : "0");
+        });
+    ' -- "$kernel_mjs" "$srv_ok" "$lease_state" "$client_state" 2>/dev/null || true)
+    if [ "$out" = "1" ]; then return 0; fi
+    if [ "$out" = "0" ]; then return 1; fi
+  fi
+  [ "$srv_ok" = "1" ] && [ "$lease_state" = "zero" ] && [ "$client_state" = "none" ]
 }
 
 stop_server() {
@@ -235,22 +426,70 @@ stop_server() {
 
 log "started for $server_dir ($managed_by)"
 waiting_for_clients=0
+waiting_unknown=0
 while :; do
-  if [ "$(active_lease_count)" -eq 0 ]; then
-    if server_has_clients; then
-      if [ "$waiting_for_clients" -eq 0 ]; then
-        log "no active pi-kami leases, but server still has clients; waiting"
-        waiting_for_clients=1
+  lease_count=$(active_lease_count)
+  case "$lease_count" in
+    unknown) lease_state="unknown" ;;
+    0) lease_state="zero" ;;
+    ''|*[!0-9]*) lease_state="unknown" ;;
+    *) lease_state="active" ;;
+  esac
+
+  if [ "$lease_state" = "active" ]; then
+    waiting_for_clients=0
+    waiting_unknown=0
+    sleep "$poll_s"
+    continue
+  fi
+
+  if [ "$lease_state" = "unknown" ]; then
+    if [ "$waiting_unknown" -eq 0 ]; then
+      log "cannot verify pi-kami leases; leaving server alone"
+      waiting_unknown=1
+    fi
+    sleep "$poll_s"
+    continue
+  fi
+
+  pid=$(managed_server_pid || true)
+  if [ -z "$pid" ]; then
+    raw_pid=$([ -r "$state_file" ] && state_pid || true)
+    rec_start=$([ -r "$state_file" ] && json_string_field processStart "$state_file" || true)
+    if [ -n "$raw_pid" ] && pid_alive "$raw_pid" && is_known_start "$rec_start" && [ -z "$(process_start "$raw_pid")" ]; then
+      if [ "$waiting_unknown" -eq 0 ]; then
+        log "cannot inspect start time for server pid=$raw_pid; leaving server alone"
+        waiting_unknown=1
       fi
       sleep "$poll_s"
       continue
     fi
+    rm -f "$state_file" 2>/dev/null || true
+    log "no active managed server"
+    log "exiting"
+    exit 0
+  fi
 
+  client_state=$(probe_server_clients "$pid")
+  if kernel_watchdog_should_stop 1 "$lease_state" "$client_state"; then
     log "no active pi-kami leases; stopping server"
     stop_server
     log "exiting"
     exit 0
   fi
-  waiting_for_clients=0
+
+  if [ "$client_state" = "active" ]; then
+    if [ "$waiting_for_clients" -eq 0 ]; then
+      log "no active pi-kami leases, but server still has clients; waiting"
+      waiting_for_clients=1
+    fi
+    waiting_unknown=0
+  else
+    if [ "$waiting_unknown" -eq 0 ]; then
+      log "no active pi-kami leases, but cannot inspect TCP clients; leaving server pid=$pid alone"
+      waiting_unknown=1
+    fi
+    waiting_for_clients=0
+  fi
   sleep "$poll_s"
 done

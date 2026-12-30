@@ -170,3 +170,57 @@ law watchdog_missing_start_ignores_args_hint:
 law watchdog_verified_server_matches_regardless_of_args_hint:
   for +h: Bool
   {K.watchdog_server_matches(True{}, True{}, True{}, True{}, True{}, h) == True{} : Bool}
+
+# Watchdog stop decision laws (active clients or undecidable probes leave server alone)
+law active_tcp_clients_prevent_stop:
+  {K.watchdog_should_stop(True{}, K.LspZero{}, K.CpActive{}) == False{} : Bool}
+
+law unknown_tcp_clients_prevent_stop:
+  {K.watchdog_should_stop(True{}, K.LspZero{}, K.CpUnknown{}) == False{} : Bool}
+
+law active_leases_prevent_stop:
+  for +c: K.ClientProbe
+  {K.watchdog_should_stop(True{}, K.LspActive{}, c) == False{} : Bool}
+
+law unknown_leases_prevent_stop:
+  for +c: K.ClientProbe
+  {K.watchdog_should_stop(True{}, K.LspUnknown{}, c) == False{} : Bool}
+
+law unverified_server_never_stopped:
+  for +l: K.LeaseProbe
+  for +c: K.ClientProbe
+  {K.watchdog_should_stop(False{}, l, c) == False{} : Bool}
+
+law idle_verified_server_stops:
+  {K.watchdog_should_stop(True{}, K.LspZero{}, K.CpNone{}) == True{} : Bool}
+
+# lsof probe classification laws (tolerate benign mount warnings on stderr; fail safe on errors or invalid output)
+law lsof_other_exit_is_unknown:
+  for +out: K.LsofStdout
+  for +err: K.LsofStderr
+  {K.lsof_client_probe(K.LeOther{}, out, err) == K.CpUnknown{} : K.ClientProbe}
+
+law lsof_stderr_error_is_unknown:
+  for +code: K.LsofExit
+  for +out: K.LsofStdout
+  {K.lsof_client_probe(code, out, K.LsError{}) == K.CpUnknown{} : K.ClientProbe}
+
+law lsof_invalid_stdout_is_unknown:
+  for +code: K.LsofExit
+  for +err: K.LsofStderr
+  {K.lsof_client_probe(code, K.LoInvalid{}, err) == K.CpUnknown{} : K.ClientProbe}
+
+law lsof_exit_one_empty_warning_is_none:
+  {K.lsof_client_probe(K.LeOne{}, K.LoEmpty{}, K.LsWarningOnly{}) == K.CpNone{} : K.ClientProbe}
+
+law lsof_exit_one_empty_clean_is_none:
+  {K.lsof_client_probe(K.LeOne{}, K.LoEmpty{}, K.LsClean{}) == K.CpNone{} : K.ClientProbe}
+
+law lsof_exit_zero_empty_clean_is_none:
+  {K.lsof_client_probe(K.LeZero{}, K.LoEmpty{}, K.LsClean{}) == K.CpNone{} : K.ClientProbe}
+
+law lsof_entries_clean_is_active:
+  {K.lsof_client_probe(K.LeZero{}, K.LoEntries{}, K.LsClean{}) == K.CpActive{} : K.ClientProbe}
+
+law lsof_entries_with_warning_is_active:
+  {K.lsof_client_probe(K.LeOne{}, K.LoEntries{}, K.LsWarningOnly{}) == K.CpActive{} : K.ClientProbe}
