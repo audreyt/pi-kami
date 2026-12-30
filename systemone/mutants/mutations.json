@@ -208,6 +208,22 @@
       "expect": {
         "law": "true_success_flag_is_accepted"
       }
+    },
+    {
+      "name": "full URL accepts port 0",
+      "find": "case UpInvalid{}: False{}",
+      "replace": "case UpInvalid{}: True{}",
+      "expect": {
+        "law": "url_port_rejects_invalid"
+      }
+    },
+    {
+      "name": "full URL rejects valid explicit port",
+      "find": "case UpValid{}: True{}",
+      "replace": "case UpValid{}: False{}",
+      "expect": {
+        "law": "url_port_accepts_valid"
+      }
     }
   ]
 }

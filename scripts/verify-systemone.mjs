@@ -59,6 +59,11 @@ assert.equal(sys1.resolveClairicEndpoint({ PI_KAMI_BASE_URL: "msi" }), "http://1
 assert.throws(() => sys1.normalizeKamiBaseUrl(""), /must not be empty/);
 assert.throws(() => sys1.normalizeKamiBaseUrl("ftp://127.0.0.1:18088"), /Unsupported scheme/);
 assert.throws(() => sys1.normalizeKamiBaseUrl(":99999"), /Invalid port/);
+assert.throws(() => sys1.normalizeKamiBaseUrl("http://127.0.0.1:0"), /Invalid port/);
+assert.throws(() => sys1.normalizeKamiBaseUrl("https://127.0.0.1:0"), /Invalid port/);
+assert.throws(() => sys1.normalizeKamiBaseUrl("127.0.0.1:0"), /Invalid port/);
+assert.throws(() => sys1.normalizeKamiBaseUrl("http://[::1]:0"), /Invalid port/);
+assert.throws(() => sys1.normalizeKamiBaseUrl("http://127.0.0.1:00"), /Invalid port/);
 assert.equal(
 	sys1.localProviderPort({ PI_KAMI_BACKEND: "ds4", PI_KAMI_YASAKANI_PORT: "18088", PI_KAMI_DS4_PORT: "11536" }),
 	11536,

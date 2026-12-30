@@ -21,6 +21,7 @@ export type DecideAnswerShape = {
 	$: "DasValid" | "DasMissingKey" | "DasBadType" | "DasBadNoul" | "DasBadChoice" | "DasBadScore";
 };
 export type SuccessFlag = { $: "SfAbsent" | "SfTrue" | "SfFalse" | "SfOther" };
+export type UrlPortState = { $: "UpImplicit" | "UpValid" | "UpInvalid" };
 
 declare const systemoneKernel: {
 	pick_port(backend: PortBackend, basalt: PortSlot, yasakani: PortSlot, ds4: PortSlot, splash: PortSlot): PortChoice;
@@ -40,6 +41,7 @@ declare const systemoneKernel: {
 	extract_result_ok(all_spans_ok: boolean, all_fields_present: boolean, state_text_ok: boolean): boolean;
 	decide_answer_ok(shape: DecideAnswerShape): boolean;
 	response_success_ok(flag: SuccessFlag): boolean;
+	url_port_allowed(state: UrlPortState): boolean;
 };
 
 export default systemoneKernel;

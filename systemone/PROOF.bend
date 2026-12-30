@@ -116,3 +116,7 @@ def L.non_true_success_flag_is_rejected(): {==}
 def L.invalid_success_flag_is_rejected(): {==}
 def L.true_success_flag_is_accepted(): {==}
 def L.absent_success_flag_is_accepted(): {==}
+
+def L.url_port_rejects_invalid(): {==}
+def L.url_port_accepts_implicit(): {==}
+def L.url_port_accepts_valid(): {==}

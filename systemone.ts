@@ -1,4 +1,4 @@
-// not Bend: existing pi-kami TypeScript HTTP/extension adapter; port-selection, response-success/span-source/extract-result/decide-shape validation, confidence-holding and shorthand-spec decisions live in systemone/kernel.bend.
+// not Bend: existing pi-kami TypeScript HTTP/extension adapter; port-selection, URL-port/response-success/span-source/extract-result/decide-shape validation, confidence-holding and shorthand-spec decisions live in systemone/kernel.bend.
 /**
  * Local System One sampling (kami_decide -> POST /v1/systemone) and typed
  * extraction (kami_extract -> POST /v1/clairic) for pi-kami v0.9.0.
@@ -12,7 +12,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFile } from "node:fs/promises";
 import { extname, isAbsolute, resolve } from "node:path";
-import SystemOneKernel, { type ConfState, type DecideAnswerShape, type PortBackend, type PortSlot, type SuccessFlag } from "./systemone/kernel.mjs";
+import SystemOneKernel, { type ConfState, type DecideAnswerShape, type PortBackend, type PortSlot, type SuccessFlag, type UrlPortState } from "./systemone/kernel.mjs";
 
 export const KAMI_DECIDE_TOOL_NAME = "kami_decide";
 export const KAMI_EXTRACT_TOOL_NAME = "kami_extract";
@@ -86,6 +86,19 @@ export function normalizeKamiBaseUrl(raw: string): string {
 	}
 	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
 		throw new Error(`Unsupported scheme in PI_KAMI_BASE_URL ("${parsed.protocol}"); use http:// or https://`);
+	}
+	let portState: UrlPortState;
+	if (parsed.port === "") {
+		portState = { $: "UpImplicit" };
+	} else {
+		const portNum = Number(parsed.port);
+		portState =
+			Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535
+				? { $: "UpValid" }
+				: { $: "UpInvalid" };
+	}
+	if (!SystemOneKernel.url_port_allowed(portState)) {
+		throw new Error(`Invalid port in PI_KAMI_BASE_URL: "${raw}"`);
 	}
 
 	let pathname = parsed.pathname.replace(/\/+$/, "");

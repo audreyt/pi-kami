@@ -210,3 +210,14 @@ law true_success_flag_is_accepted:
 
 law absent_success_flag_is_accepted:
   {K.response_success_ok(K.SfAbsent{}) == True{} : Bool}
+
+# --- Base URL explicit port laws ---
+
+law url_port_rejects_invalid:
+  {K.url_port_allowed(K.UpInvalid{}) == False{} : Bool}
+
+law url_port_accepts_implicit:
+  {K.url_port_allowed(K.UpImplicit{}) == True{} : Bool}
+
+law url_port_accepts_valid:
+  {K.url_port_allowed(K.UpValid{}) == True{} : Bool}

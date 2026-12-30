@@ -375,6 +375,16 @@ function $response_success_ok(_flag_0) {
   }
 }
 
+function $url_port_allowed(_state_0) {
+  if (_state_0.$ === "UpImplicit") {
+    return true;
+  } else if (_state_0.$ === "UpValid") {
+    return true;
+  } else {
+    return false;
+  }
+}
+
 function $dec_backend(_n_0) {
   if (_n_0 == 0) {
     return {$: "PbAuto"};
@@ -509,6 +519,20 @@ function $probe_response_success_ok(_flag_0) {
   return $response_success_ok($$dec_success_flag(_flag_0));
 }
 
+function $dec_url_port(_n_0) {
+  if (_n_0 == 0) {
+    return {$: "UpImplicit"};
+  } else if (_n_0 == 1) {
+    return {$: "UpValid"};
+  } else {
+    return {$: "UpInvalid"};
+  }
+}
+
+function $probe_url_port_allowed(_state_0) {
+  return $url_port_allowed($$dec_url_port(_state_0));
+}
+
 const $$dec_backend = $dec_backend;
 const $$dec_slot = $dec_slot;
 const $$pick_port = $pick_port;
@@ -516,7 +540,8 @@ const $$list_span_outcome = $list_span_outcome;
 const $$dec_conf = $dec_conf;
 const $$check_field_spec = $check_field_spec;
 const $$dec_decide_shape = $dec_decide_shape;
-const $$dec_success_flag = $dec_success_flag;export default {
+const $$dec_success_flag = $dec_success_flag;
+const $$dec_url_port = $dec_url_port;export default {
   "pick_ds4_then_splash": run_lib((a0,a1) => run_loop($pick_ds4_then_splash(a0,a1)), 2),
   "pick_splash_then_ds4": run_lib((a0,a1) => run_loop($pick_splash_then_ds4(a0,a1)), 2),
   "pick_yasakani_chain": run_lib((a0,a1,a2) => run_loop($pick_yasakani_chain(a0,a1,a2)), 3),
@@ -529,6 +554,7 @@ const $$dec_success_flag = $dec_success_flag;export default {
   "extract_result_ok": run_lib((a0,a1,a2) => run_loop($extract_result_ok(a0,a1,a2)), 3),
   "decide_answer_ok": run_lib((a0) => run_loop($decide_answer_ok(a0)), 1),
   "response_success_ok": run_lib((a0) => run_loop($response_success_ok(a0)), 1),
+  "url_port_allowed": run_lib((a0) => run_loop($url_port_allowed(a0)), 1),
   "dec_backend": run_lib((a0) => run_loop($dec_backend(nat_in(a0))), 1),
   "dec_slot": run_lib((a0) => run_loop($dec_slot(nat_in(a0))), 1),
   "enc_choice": run_lib((a0) => run_loop($enc_choice(a0)), 1),
@@ -543,4 +569,6 @@ const $$dec_success_flag = $dec_success_flag;export default {
   "probe_decide_answer_ok": run_lib((a0) => run_loop($probe_decide_answer_ok(nat_in(a0))), 1),
   "dec_success_flag": run_lib((a0) => run_loop($dec_success_flag(nat_in(a0))), 1),
   "probe_response_success_ok": run_lib((a0) => run_loop($probe_response_success_ok(nat_in(a0))), 1),
+  "dec_url_port": run_lib((a0) => run_loop($dec_url_port(nat_in(a0))), 1),
+  "probe_url_port_allowed": run_lib((a0) => run_loop($probe_url_port_allowed(nat_in(a0))), 1),
 };

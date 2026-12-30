@@ -55,6 +55,11 @@ type SuccessFlag is Data:
   SfFalse{}
   SfOther{}
 
+type UrlPortState is Data:
+  UpImplicit{}
+  UpValid{}
+  UpInvalid{}
+
 def pick_ds4_then_splash(ds4: PortSlot, splash: PortSlot) -> PortChoice:
   match ds4:
     case PsValid{}: PcUseDs4{}
@@ -180,6 +185,12 @@ def response_success_ok(flag: SuccessFlag) -> Bool:
     case SfFalse{}: False{}
     case SfOther{}: False{}
 
+def url_port_allowed(state: UrlPortState) -> Bool:
+  match state:
+    case UpImplicit{}: True{}
+    case UpValid{}: True{}
+    case UpInvalid{}: False{}
+
 # Cross-backend comparison probes (encode/decode closed ADTs via Nat).
 
 def dec_backend(n: Nat) -> PortBackend:
@@ -286,3 +297,14 @@ def dec_success_flag(n: Nat) -> SuccessFlag:
 
 def probe_response_success_ok(flag: Nat) -> Bool:
   response_success_ok(dec_success_flag(flag))
+
+def dec_url_port(n: Nat) -> UrlPortState:
+  match n:
+    case 0n: UpImplicit{}
+    case 1n+n1:
+      match n1:
+        case 0n: UpValid{}
+        case 1n+_: UpInvalid{}
+
+def probe_url_port_allowed(state: Nat) -> Bool:
+  url_port_allowed(dec_url_port(state))
