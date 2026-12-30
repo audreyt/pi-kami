@@ -196,3 +196,17 @@ law decide_bad_score_rejected:
 
 law decide_valid_answer_accepted:
   {K.decide_answer_ok(K.DasValid{}) == True{} : Bool}
+
+# --- Response success flag laws ---
+
+law non_true_success_flag_is_rejected:
+  {K.response_success_ok(K.SfFalse{}) == False{} : Bool}
+
+law invalid_success_flag_is_rejected:
+  {K.response_success_ok(K.SfOther{}) == False{} : Bool}
+
+law true_success_flag_is_accepted:
+  {K.response_success_ok(K.SfTrue{}) == True{} : Bool}
+
+law absent_success_flag_is_accepted:
+  {K.response_success_ok(K.SfAbsent{}) == True{} : Bool}

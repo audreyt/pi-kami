@@ -20,6 +20,7 @@ export type FieldSpecResult = { $: "FsrAccept" | "FsrRejectSyntax" | "FsrRejectT
 export type DecideAnswerShape = {
 	$: "DasValid" | "DasMissingKey" | "DasBadType" | "DasBadNoul" | "DasBadChoice" | "DasBadScore";
 };
+export type SuccessFlag = { $: "SfAbsent" | "SfTrue" | "SfFalse" | "SfOther" };
 
 declare const systemoneKernel: {
 	pick_port(backend: PortBackend, basalt: PortSlot, yasakani: PortSlot, ds4: PortSlot, splash: PortSlot): PortChoice;
@@ -38,6 +39,7 @@ declare const systemoneKernel: {
 	span_source_valid(has_state_text: boolean, matches_caller_state: boolean): boolean;
 	extract_result_ok(all_spans_ok: boolean, all_fields_present: boolean, state_text_ok: boolean): boolean;
 	decide_answer_ok(shape: DecideAnswerShape): boolean;
+	response_success_ok(flag: SuccessFlag): boolean;
 };
 
 export default systemoneKernel;

@@ -111,3 +111,8 @@ def L.decide_bad_noul_rejected(): {==}
 def L.decide_bad_choice_rejected(): {==}
 def L.decide_bad_score_rejected(): {==}
 def L.decide_valid_answer_accepted(): {==}
+
+def L.non_true_success_flag_is_rejected(): {==}
+def L.invalid_success_flag_is_rejected(): {==}
+def L.true_success_flag_is_accepted(): {==}
+def L.absent_success_flag_is_accepted(): {==}

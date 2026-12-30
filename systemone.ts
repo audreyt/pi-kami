@@ -1,4 +1,4 @@
-// not Bend: existing pi-kami TypeScript HTTP/extension adapter; port-selection, span-source/extract-result/decide-shape validation, confidence-holding and shorthand-spec decisions live in systemone/kernel.bend.
+// not Bend: existing pi-kami TypeScript HTTP/extension adapter; port-selection, response-success/span-source/extract-result/decide-shape validation, confidence-holding and shorthand-spec decisions live in systemone/kernel.bend.
 /**
  * Local System One sampling (kami_decide -> POST /v1/systemone) and typed
  * extraction (kami_extract -> POST /v1/clairic) for pi-kami v0.9.0.
@@ -12,7 +12,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFile } from "node:fs/promises";
 import { extname, isAbsolute, resolve } from "node:path";
-import SystemOneKernel, { type ConfState, type DecideAnswerShape, type PortBackend, type PortSlot } from "./systemone/kernel.mjs";
+import SystemOneKernel, { type ConfState, type DecideAnswerShape, type PortBackend, type PortSlot, type SuccessFlag } from "./systemone/kernel.mjs";
 
 export const KAMI_DECIDE_TOOL_NAME = "kami_decide";
 export const KAMI_EXTRACT_TOOL_NAME = "kami_extract";
@@ -552,6 +552,15 @@ async function loadImagesAsDataUrls(paths: string[], cwd: string) {
 	return objs.map((i) => `data:${i.mediaType};base64,${i.base64}`);
 }
 
+function isResponseSuccessOk(value: unknown): boolean {
+	let flag: SuccessFlag;
+	if (value === undefined) flag = { $: "SfAbsent" };
+	else if (value === true) flag = { $: "SfTrue" };
+	else if (value === false) flag = { $: "SfFalse" };
+	else flag = { $: "SfOther" };
+	return SystemOneKernel.response_success_ok(flag);
+}
+
 function isValidServerStateText(callerState: string, stateText: unknown, truncated: boolean): boolean {
 	const hasStateText = stateText !== undefined;
 	const matchesCaller =
@@ -728,7 +737,23 @@ export async function runKamiDecide(params: any, opts: RunKamiOptions = {}): Pro
 					parsed = false;
 				}
 				if (res.ok) {
-					if (!parsed || typeof json?.answers !== "object" || json.answers === null || Array.isArray(json.answers)) {
+					if (!parsed) {
+						return fail(`${KAMI_DECIDE_TOOL_NAME} returned invalid JSON (no \`answers\` object).`, {
+							kind: "invalid_response",
+							status: res.status,
+							endpoint,
+							body: raw.slice(0, 500),
+						});
+					}
+					if (!isResponseSuccessOk(json?.success)) {
+						return fail(`${KAMI_DECIDE_TOOL_NAME} error (${endpoint}). HTTP ${res.status}: ${extractErrorMessage(json, raw)}`, {
+							kind: "api_error",
+							status: res.status,
+							endpoint,
+							baseUrl,
+						});
+					}
+					if (typeof json?.answers !== "object" || json.answers === null || Array.isArray(json.answers)) {
 						return fail(`${KAMI_DECIDE_TOOL_NAME} returned invalid JSON (no \`answers\` object).`, {
 							kind: "invalid_response",
 							status: res.status,
@@ -879,7 +904,11 @@ export async function runKamiExtract(params: any, opts: RunKamiOptions = {}): Pr
 			try {
 				json = JSON.parse(raw);
 			} catch {}
-			if (res.ok && json?.success !== false) {
+			const successOk =
+				json !== undefined &&
+				isResponseSuccessOk(json?.success) &&
+				(json?.result === undefined || typeof json.result !== "object" || json.result === null || isResponseSuccessOk(json.result.success));
+			if (res.ok && successOk) {
 				result = json?.result ?? json;
 				if (typeof result?.answers !== "object" || result.answers === null || Array.isArray(result.answers)) {
 					return fail(`${KAMI_EXTRACT_TOOL_NAME} returned invalid JSON (no \`answers\` object).`, {

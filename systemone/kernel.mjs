@@ -363,6 +363,18 @@ function $decide_answer_ok(_shape_0) {
   }
 }
 
+function $response_success_ok(_flag_0) {
+  if (_flag_0.$ === "SfAbsent") {
+    return true;
+  } else if (_flag_0.$ === "SfTrue") {
+    return true;
+  } else if (_flag_0.$ === "SfFalse") {
+    return false;
+  } else {
+    return false;
+  }
+}
+
 function $dec_backend(_n_0) {
   if (_n_0 == 0) {
     return {$: "PbAuto"};
@@ -481,13 +493,30 @@ function $probe_decide_answer_ok(_shape_0) {
   return $decide_answer_ok($$dec_decide_shape(_shape_0));
 }
 
+function $dec_success_flag(_n_0) {
+  if (_n_0 == 0) {
+    return {$: "SfAbsent"};
+  } else if (_n_0 == 1) {
+    return {$: "SfTrue"};
+  } else if (_n_0 == 2) {
+    return {$: "SfFalse"};
+  } else {
+    return {$: "SfOther"};
+  }
+}
+
+function $probe_response_success_ok(_flag_0) {
+  return $response_success_ok($$dec_success_flag(_flag_0));
+}
+
 const $$dec_backend = $dec_backend;
 const $$dec_slot = $dec_slot;
 const $$pick_port = $pick_port;
 const $$list_span_outcome = $list_span_outcome;
 const $$dec_conf = $dec_conf;
 const $$check_field_spec = $check_field_spec;
-const $$dec_decide_shape = $dec_decide_shape;export default {
+const $$dec_decide_shape = $dec_decide_shape;
+const $$dec_success_flag = $dec_success_flag;export default {
   "pick_ds4_then_splash": run_lib((a0,a1) => run_loop($pick_ds4_then_splash(a0,a1)), 2),
   "pick_splash_then_ds4": run_lib((a0,a1) => run_loop($pick_splash_then_ds4(a0,a1)), 2),
   "pick_yasakani_chain": run_lib((a0,a1,a2) => run_loop($pick_yasakani_chain(a0,a1,a2)), 3),
@@ -499,6 +528,7 @@ const $$dec_decide_shape = $dec_decide_shape;export default {
   "span_source_valid": run_lib((a0,a1) => run_loop($span_source_valid(a0,a1)), 2),
   "extract_result_ok": run_lib((a0,a1,a2) => run_loop($extract_result_ok(a0,a1,a2)), 3),
   "decide_answer_ok": run_lib((a0) => run_loop($decide_answer_ok(a0)), 1),
+  "response_success_ok": run_lib((a0) => run_loop($response_success_ok(a0)), 1),
   "dec_backend": run_lib((a0) => run_loop($dec_backend(nat_in(a0))), 1),
   "dec_slot": run_lib((a0) => run_loop($dec_slot(nat_in(a0))), 1),
   "enc_choice": run_lib((a0) => run_loop($enc_choice(a0)), 1),
@@ -511,4 +541,6 @@ const $$dec_decide_shape = $dec_decide_shape;export default {
   "probe_field_spec": run_lib((a0,a1,a2,a3) => run_loop($probe_field_spec(a0,a1,a2,a3)), 4),
   "dec_decide_shape": run_lib((a0) => run_loop($dec_decide_shape(nat_in(a0))), 1),
   "probe_decide_answer_ok": run_lib((a0) => run_loop($probe_decide_answer_ok(nat_in(a0))), 1),
+  "dec_success_flag": run_lib((a0) => run_loop($dec_success_flag(nat_in(a0))), 1),
+  "probe_response_success_ok": run_lib((a0) => run_loop($probe_response_success_ok(nat_in(a0))), 1),
 };

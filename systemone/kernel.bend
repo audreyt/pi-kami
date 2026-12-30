@@ -49,6 +49,12 @@ type DecideAnswerShape is Data:
   DasBadChoice{}
   DasBadScore{}
 
+type SuccessFlag is Data:
+  SfAbsent{}
+  SfTrue{}
+  SfFalse{}
+  SfOther{}
+
 def pick_ds4_then_splash(ds4: PortSlot, splash: PortSlot) -> PortChoice:
   match ds4:
     case PsValid{}: PcUseDs4{}
@@ -167,6 +173,13 @@ def decide_answer_ok(shape: DecideAnswerShape) -> Bool:
     case DasBadChoice{}: False{}
     case DasBadScore{}: False{}
 
+def response_success_ok(flag: SuccessFlag) -> Bool:
+  match flag:
+    case SfAbsent{}: True{}
+    case SfTrue{}: True{}
+    case SfFalse{}: False{}
+    case SfOther{}: False{}
+
 # Cross-backend comparison probes (encode/decode closed ADTs via Nat).
 
 def dec_backend(n: Nat) -> PortBackend:
@@ -259,3 +272,17 @@ def dec_decide_shape(n: Nat) -> DecideAnswerShape:
 
 def probe_decide_answer_ok(shape: Nat) -> Bool:
   decide_answer_ok(dec_decide_shape(shape))
+
+def dec_success_flag(n: Nat) -> SuccessFlag:
+  match n:
+    case 0n: SfAbsent{}
+    case 1n+n1:
+      match n1:
+        case 0n: SfTrue{}
+        case 1n+n2:
+          match n2:
+            case 0n: SfFalse{}
+            case 1n+_: SfOther{}
+
+def probe_response_success_ok(flag: Nat) -> Bool:
+  response_success_ok(dec_success_flag(flag))

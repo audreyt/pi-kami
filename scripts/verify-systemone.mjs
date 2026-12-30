@@ -221,6 +221,39 @@ for (const badSpan of [[-4, 10], [6, 9999], [6.9, 10.9], [6, 10, 999]]) {
 		assert.equal(res.isError, true, `expected rejection for ${JSON.stringify(badBody)}`);
 		assert.equal(res.details.kind, "invalid_response");
 	}
+
+	// Both runKamiDecide and runKamiExtract require success to be omitted or boolean true
+	for (const badSuccess of [false, "false", 0, null, "true", 1]) {
+		const decRes = await sys1.runKamiDecide(
+			{ state: "Invoice paid.", questions: { paid: { type: "noul", instructions: "Paid?" } } },
+			{
+				baseUrl: "http://127.0.0.1:9",
+				fetchImpl: async () => jsonRes({ success: badSuccess, answers: { paid: { type: "noul", noul: 0.9 } } }),
+			},
+		);
+		assert.equal(decRes.isError, true, `decide must reject success=${JSON.stringify(badSuccess)}`);
+		const extRes = await sys1.runKamiExtract(
+			{ state: "REAL STATE TEXT", fields: { due: { type: "text" } }, min_confidence: 0 },
+			{
+				baseUrl: "http://127.0.0.1:9",
+				fetchImpl: async () =>
+					jsonRes({
+						success: badSuccess,
+						answers: { due: { type: "text", value: "REAL", span: [0, 4], confidence: 0.9, p_null: 0 } },
+					}),
+			},
+		);
+		assert.equal(extRes.isError, true, `extract must reject success=${JSON.stringify(badSuccess)}`);
+	}
+	for (const okSuccess of [undefined, true]) {
+		const body = { answers: { paid: { type: "noul", noul: 0.9 } } };
+		if (okSuccess !== undefined) body.success = okSuccess;
+		const decOk = await sys1.runKamiDecide(
+			{ state: "Invoice paid.", questions: { paid: { type: "noul", instructions: "Paid?" } } },
+			{ baseUrl: "http://127.0.0.1:9", fetchImpl: async () => jsonRes(body) },
+		);
+		assert.equal(decOk.isError, undefined);
+	}
 }
 
 // 4. Mock HTTP round-trip: patched System One server + unpatched Splash 1.7.7 (404 / 501)

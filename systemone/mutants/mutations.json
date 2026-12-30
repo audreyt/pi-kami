@@ -184,6 +184,30 @@
       "expect": {
         "law": "decide_bad_noul_rejected"
       }
+    },
+    {
+      "name": "response accepts explicit success false",
+      "find": "case SfFalse{}: False{}",
+      "replace": "case SfFalse{}: True{}",
+      "expect": {
+        "law": "non_true_success_flag_is_rejected"
+      }
+    },
+    {
+      "name": "response accepts non-boolean success value",
+      "find": "case SfOther{}: False{}",
+      "replace": "case SfOther{}: True{}",
+      "expect": {
+        "law": "invalid_success_flag_is_rejected"
+      }
+    },
+    {
+      "name": "response rejects explicit success true",
+      "find": "case SfTrue{}: True{}",
+      "replace": "case SfTrue{}: False{}",
+      "expect": {
+        "law": "true_success_flag_is_accepted"
+      }
     }
   ]
 }
