@@ -160,6 +160,22 @@
       "expect": {
         "law": "owned_port_listener_is_healthy"
       }
+    },
+    {
+      "name": "watchdog missing processStart falls back to args hint",
+      "find": "def watchdog_server_matches(\n  pid_ok: Bool,\n  managed_ok: Bool,\n  recorded_known: Bool,\n  live_known: Bool,\n  starts_equal: Bool,\n  args_hint: Bool\n) -> Bool:\n  match recorded_known:\n    case False{}: False{}",
+      "replace": "def watchdog_server_matches(\n  pid_ok: Bool,\n  managed_ok: Bool,\n  recorded_known: Bool,\n  live_known: Bool,\n  starts_equal: Bool,\n  args_hint: Bool\n) -> Bool:\n  match recorded_known:\n    case False{}: args_hint",
+      "expect": {
+        "law": "watchdog_missing_start_ignores_args_hint"
+      }
+    },
+    {
+      "name": "watchdog verified server wrongly requires args hint",
+      "find": "    case True{}: process_identity_matches(pid_ok, managed_ok, True{}, live_known, starts_equal)",
+      "replace": "    case True{}: match args_hint:\n      case False{}: False{}\n      case True{}: process_identity_matches(pid_ok, managed_ok, True{}, live_known, starts_equal)",
+      "expect": {
+        "law": "watchdog_verified_server_matches_regardless_of_args_hint"
+      }
     }
   ]
 }

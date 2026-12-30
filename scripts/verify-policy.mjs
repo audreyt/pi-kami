@@ -75,6 +75,12 @@ assert.equal(mod.processIdentityMatches({ pidAlive: true, managedMatch: true, re
 assert.equal(mod.processIdentityMatches({ pidAlive: true, managedMatch: true, recordedStart: "Tue Dec 29 23:00:00 2026", liveStart: "Tue Dec 29 23:00:00 2026" }), true);
 assert.equal(mod.processIdentityMatches({ pidAlive: true, managedMatch: true, recordedStart: "Tue Dec 29 23:00:00 2026", liveStart: "Tue Dec 29 23:01:00 2026" }), false);
 
+// 4b. Watchdog server identity ignores args hints when processStart is missing
+const policyKernel = (await import("../policy/kernel.mjs")).default;
+assert.equal(policyKernel.watchdog_server_matches(true, true, false, true, false, true), false);
+assert.equal(policyKernel.watchdog_server_matches(true, true, true, false, false, true), false);
+assert.equal(policyKernel.watchdog_server_matches(true, true, true, true, true, false), true);
+
 // 5. Ready timeout parsing
 assert.equal(mod.parseReadyTimeoutMs(undefined), 600_000);
 assert.equal(mod.parseReadyTimeoutMs(""), 600_000);

@@ -414,5 +414,65 @@
       2
     ],
     "expected": false
+  },
+  {
+    "fn": "watchdog_server_matches",
+    "args": [
+      true,
+      true,
+      false,
+      true,
+      false,
+      true
+    ],
+    "expected": false
+  },
+  {
+    "fn": "watchdog_server_matches",
+    "args": [
+      true,
+      true,
+      true,
+      false,
+      false,
+      true
+    ],
+    "expected": false
+  },
+  {
+    "fn": "watchdog_server_matches",
+    "args": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    "expected": true
+  },
+  {
+    "fn": "watchdog_server_matches",
+    "args": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "expected": true
+  },
+  {
+    "fn": "watchdog_server_matches",
+    "args": [
+      true,
+      true,
+      true,
+      true,
+      false,
+      true
+    ],
+    "expected": false
   }
 ]

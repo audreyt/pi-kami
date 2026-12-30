@@ -1,4 +1,5 @@
 #!/bin/sh
+# not Bend: POSIX shell watchdog wrapper for process signalling and socket inspection; server identity, lease validity and stop decisions delegate to policy/kernel.mjs (compiled from policy/kernel.bend).
 set -u
 
 default_managed_by() {
@@ -48,34 +49,77 @@ process_start() {
   LC_ALL=C ps -p "$1" -o lstart= 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' || true
 }
 
+script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+kernel_mjs="$script_dir/policy/kernel.mjs"
+js_runtime=""
+for candidate in "${PI_KAMI_JS_RUNTIME:-}" "$(command -v bun 2>/dev/null || true)" "$(command -v node 2>/dev/null || true)"; do
+  if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+    js_runtime=$candidate
+    break
+  fi
+done
+
 json_string_field() {
   key=$1
   file=$2
   sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$file" 2>/dev/null | head -1
 }
 
-looks_like_kami_server() {
-  process_args "$1" | grep -Eq '(^|[/[:space:]])ds4-server([[:space:]]|$)|(^|[/[:space:]])(yasakani|splash|launcher\.py)([[:space:]]|$).*serve([[:space:]]|$)|(^|[/[:space:]])splash([[:space:]]|$)'
-}
-
-looks_like_splash_server() {
-  looks_like_kami_server "$1"
-}
-
 state_pid() {
   sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$state_file" 2>/dev/null | head -1
 }
 
+is_known_start() {
+  [ -n "${1:-}" ] && [ "$1" != "unknown" ]
+}
+
+kernel_watchdog_server_matches() {
+  pid_ok=$1
+  managed_ok=$2
+  rec_known=$3
+  live_known=$4
+  starts_eq=$5
+  if [ -n "$js_runtime" ] && [ -r "$kernel_mjs" ]; then
+    out=$("$js_runtime" -e '
+      const b = (v) => v === "1";
+      import("node:url")
+        .then(({ pathToFileURL }) => import(pathToFileURL(process.argv[1]).href))
+        .then(({ default: k }) => {
+          process.stdout.write(k.watchdog_server_matches(b(process.argv[2]), b(process.argv[3]), b(process.argv[4]), b(process.argv[5]), b(process.argv[6]), false) ? "1" : "0");
+        });
+    ' -- "$kernel_mjs" "$pid_ok" "$managed_ok" "$rec_known" "$live_known" "$starts_eq" 2>/dev/null || true)
+    if [ "$out" = "1" ]; then return 0; fi
+    if [ "$out" = "0" ]; then return 1; fi
+  fi
+  [ "$pid_ok" = "1" ] && [ "$managed_ok" = "1" ] && [ "$rec_known" = "1" ] && [ "$live_known" = "1" ] && [ "$starts_eq" = "1" ]
+}
+
 state_matches_pid() {
   pid=$1
-  [ -n "$pid" ] && pid_alive "$pid" || return 1
-  rec_start=$(json_string_field processStart "$state_file")
-  if [ -n "$rec_start" ]; then
-    cur_start=$(process_start "$pid")
-    [ "$cur_start" = "$rec_start" ] && return 0
-    return 1
+  pid_ok=0
+  case "$pid" in
+    ''|*[!0-9]*) pid_ok=0 ;;
+    *) pid_alive "$pid" && pid_ok=1 || pid_ok=0 ;;
+  esac
+  rec_managed=$(json_string_field managedBy "$state_file")
+  managed_ok=1
+  if [ -n "$rec_managed" ] && [ "$rec_managed" != "$managed_by" ]; then
+    managed_ok=0
   fi
-  looks_like_splash_server "$pid"
+  rec_start=$(json_string_field processStart "$state_file")
+  rec_known=0
+  is_known_start "$rec_start" && rec_known=1 || rec_known=0
+  cur_start=""
+  live_known=0
+  if [ "$pid_ok" = "1" ] && [ "$rec_known" = "1" ]; then
+    cur_start=$(process_start "$pid")
+    is_known_start "$cur_start" && live_known=1 || live_known=0
+  fi
+  starts_eq=0
+  if [ "$rec_known" = "1" ] && [ "$live_known" = "1" ] && [ "$cur_start" = "$rec_start" ]; then
+    starts_eq=1
+  fi
+  kernel_watchdog_server_matches "$pid_ok" "$managed_ok" "$rec_known" "$live_known" "$starts_eq"
 }
 
 active_lease_count() {

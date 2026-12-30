@@ -1931,6 +1931,7 @@ async function ensureWatchdog(): Promise<void> {
 			stdio: ["ignore", logFd, logFd],
 			env: {
 				...process.env,
+				PI_KAMI_JS_RUNTIME: process.execPath,
 				PI_KAMI_MANAGED_BY: MANAGED_BY,
 				PI_KAMI_SERVER_DIR: SERVER_DIR,
 				PI_KAMI_SERVER_CLIENT_DIR: SPLASH_CLIENT_DIR,

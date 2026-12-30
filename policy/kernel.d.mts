@@ -23,6 +23,14 @@ declare const policyKernel: {
 	ready_timeout_action(kind: TimeoutKind): TimeoutAction;
 	managed_port_owned(lp: ListenerProbe): boolean;
 	managed_session_healthy(probe_ok: boolean, state_ok: boolean, lp: ListenerProbe): boolean;
+	watchdog_server_matches(
+		pid_ok: boolean,
+		managed_ok: boolean,
+		recorded_known: boolean,
+		live_known: boolean,
+		starts_equal: boolean,
+		args_hint: boolean,
+	): boolean;
 };
 
 export default policyKernel;

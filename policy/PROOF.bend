@@ -80,3 +80,7 @@ def L.missing_state_never_healthy_session(probe_ok, lp):
     case True{}: {==}
 
 def L.owned_port_listener_is_healthy(): {==}
+
+def L.watchdog_missing_start_ignores_args_hint(p, m, l, e): {==}
+
+def L.watchdog_verified_server_matches_regardless_of_args_hint(h): {==}

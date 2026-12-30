@@ -305,6 +305,14 @@ function $managed_session_healthy(_probe_ok_0, _state_ok_0, _lp_0) {
   }
 }
 
+function $watchdog_server_matches(_pid_ok_0, _managed_ok_0, _recorded_known_0, _live_known_0, _starts_equal_0, _args_hint_0) {
+  if (!_recorded_known_0) {
+    return false;
+  } else {
+    return $process_identity_matches(_pid_ok_0, _managed_ok_0, true, _live_known_0, _starts_equal_0);
+  }
+}
+
 function $dec_backend(_n_0) {
   if (_n_0 == 0) {
     return {$: "BkDs4"};
@@ -426,6 +434,7 @@ const $$dec_listener_probe = $dec_listener_probe;export default {
   "ready_timeout_action": run_lib((a0) => run_loop($ready_timeout_action(a0)), 1),
   "managed_port_owned": run_lib((a0) => run_loop($managed_port_owned(a0)), 1),
   "managed_session_healthy": run_lib((a0,a1,a2) => run_loop($managed_session_healthy(a0,a1,a2)), 3),
+  "watchdog_server_matches": run_lib((a0,a1,a2,a3,a4,a5) => run_loop($watchdog_server_matches(a0,a1,a2,a3,a4,a5)), 6),
   "dec_backend": run_lib((a0) => run_loop($dec_backend(nat_in(a0))), 1),
   "dec_tri": run_lib((a0) => run_loop($dec_tri(nat_in(a0))), 1),
   "dec_seed_kind": run_lib((a0) => run_loop($dec_seed_kind(nat_in(a0))), 1),

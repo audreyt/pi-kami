@@ -117,6 +117,18 @@ def managed_session_healthy(probe_ok: Bool, state_ok: Bool, lp: ListenerProbe) -
         case False{}: False{}
         case True{}: managed_port_owned(lp)
 
+def watchdog_server_matches(
+  pid_ok: Bool,
+  managed_ok: Bool,
+  recorded_known: Bool,
+  live_known: Bool,
+  starts_equal: Bool,
+  args_hint: Bool
+) -> Bool:
+  match recorded_known:
+    case False{}: False{}
+    case True{}: process_identity_matches(pid_ok, managed_ok, True{}, live_known, starts_equal)
+
 def dec_backend(n: Nat) -> Backend:
   match n:
     case 0n: BkDs4{}

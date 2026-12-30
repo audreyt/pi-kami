@@ -158,3 +158,15 @@ law missing_state_never_healthy_session:
 
 law owned_port_listener_is_healthy:
   {K.managed_session_healthy(True{}, True{}, K.LpOwned{}) == True{} : Bool}
+
+# Watchdog server identity laws (no args-hint fallback when processStart is missing)
+law watchdog_missing_start_ignores_args_hint:
+  for +p: Bool
+  for +m: Bool
+  for +l: Bool
+  for +e: Bool
+  {K.watchdog_server_matches(p, m, False{}, l, e, True{}) == False{} : Bool}
+
+law watchdog_verified_server_matches_regardless_of_args_hint:
+  for +h: Bool
+  {K.watchdog_server_matches(True{}, True{}, True{}, True{}, True{}, h) == True{} : Bool}
