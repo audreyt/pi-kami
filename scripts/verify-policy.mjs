@@ -114,6 +114,14 @@ assert.equal(mod.modelIdMatchesExpected("QWEN4-MAX-ASTRA-35B", "basalt", "qwen4-
 assert.equal(mod.modelIdMatchesExpected("qwen4-35b-a3b-yskn", "yasakani", "qwen4-35b-a3b-yskn", ""), true);
 assert.equal(mod.modelIdMatchesExpected("qwen4-35b-a3b-yskn-4bit", "yasakani", "qwen4-35b-a3b-yskn", ""), false);
 
+// 4d. Lease entry validation laws
+assert.equal(policyKernel.lease_entry_valid(false, true, true, true, true), false);
+assert.equal(policyKernel.lease_entry_valid(true, false, true, true, true), false);
+assert.equal(policyKernel.lease_entry_valid(true, true, false, true, true), false);
+assert.equal(policyKernel.lease_entry_valid(true, true, true, false, true), false);
+assert.equal(policyKernel.lease_entry_valid(true, true, true, true, false), false);
+assert.equal(policyKernel.lease_entry_valid(true, true, true, true, true), true);
+
 // 5. Ready timeout parsing
 assert.equal(mod.parseReadyTimeoutMs(undefined), 600_000);
 assert.equal(mod.parseReadyTimeoutMs(""), 600_000);

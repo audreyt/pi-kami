@@ -63,14 +63,81 @@ for candidate in "${PI_KAMI_JS_RUNTIME:-}" "$(command -v bun 2>/dev/null || true
   fi
 done
 
-json_string_field() {
-  key=$1
+read_json_record() {
+  kind=$1
   file=$2
-  sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$file" 2>/dev/null | head -1
-}
-
-state_pid() {
-  sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$state_file" 2>/dev/null | head -1
+  [ -r "$file" ] || { echo "INVALID"; return 0; }
+  if [ -n "$js_runtime" ]; then
+    "$js_runtime" -e '
+      const kind = process.argv[1];
+      const path = process.argv[2];
+      import("node:fs").then(({ readFileSync }) => {
+        let data;
+        try {
+          data = JSON.parse(readFileSync(path, "utf8"));
+        } catch {
+          process.stdout.write("INVALID\n");
+          return;
+        }
+        if (!data || typeof data !== "object" || Array.isArray(data)) {
+          process.stdout.write("INVALID\n");
+          return;
+        }
+        const pid = typeof data.pid === "number" && Number.isSafeInteger(data.pid) && data.pid > 0 ? String(data.pid) : "";
+        const clean = (v) => (typeof v === "string" ? v.replace(/[\r\n]/g, "") : "");
+        const mb = clean(data.managedBy);
+        const ps = clean(data.processStart);
+        if (kind === "server") {
+          process.stdout.write(["OK", pid, mb, ps].join("\n") + "\n");
+        } else {
+          const uses = data.usesServer === true || data.usesSplash === true ? "1" : "0";
+          process.stdout.write(["OK", pid, mb, uses, ps].join("\n") + "\n");
+        }
+      });
+    ' -- "$kind" "$file" 2>/dev/null || echo "INVALID"
+    return 0
+  fi
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$kind" "$file" 2>/dev/null <<'PY' || echo "INVALID"
+import json, sys
+kind, path = sys.argv[1], sys.argv[2]
+try:
+    with open(path, "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+except Exception:
+    print("INVALID")
+    raise SystemExit(0)
+if not isinstance(data, dict):
+    print("INVALID")
+    raise SystemExit(0)
+pid = data.get("pid")
+pid_s = str(pid) if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0 else ""
+def clean(v):
+    return v.replace("\r", "").replace("\n", "") if isinstance(v, str) else ""
+mb = clean(data.get("managedBy"))
+ps = clean(data.get("processStart"))
+if kind == "server":
+    print("OK\n" + pid_s + "\n" + mb + "\n" + ps)
+else:
+    uses = "1" if (data.get("usesServer") is True or data.get("usesSplash") is True) else "0"
+    print("OK\n" + pid_s + "\n" + mb + "\n" + uses + "\n" + ps)
+PY
+    return 0
+  fi
+  if command -v jq >/dev/null 2>&1; then
+    jq -r --arg kind "$kind" '
+      if type != "object" then "INVALID"
+      else
+        "OK",
+        (if (.pid | type == "number" and floor == . and . > 0) then (.pid | tostring) else "" end),
+        (if (.managedBy | type == "string") then (.managedBy | gsub("[\\r\\n]"; "")) else "" end),
+        (if $kind == "lease" then (if (.usesServer == true or .usesSplash == true) then "1" else "0" end) else empty end),
+        (if (.processStart | type == "string") then (.processStart | gsub("[\\r\\n]"; "")) else "" end)
+      end
+    ' "$file" 2>/dev/null || echo "INVALID"
+    return 0
+  fi
+  echo "NO_PARSER"
 }
 
 is_known_start() {
@@ -98,32 +165,77 @@ kernel_watchdog_server_matches() {
   [ "$pid_ok" = "1" ] && [ "$managed_ok" = "1" ] && [ "$rec_known" = "1" ] && [ "$live_known" = "1" ] && [ "$starts_eq" = "1" ]
 }
 
-state_matches_pid() {
-  pid=$1
+kernel_lease_entry_valid() {
+  json_ok=$1
+  fn_pid_ok=$2
+  uses_ok=$3
+  fresh_ok=$4
+  id_ok=$5
+  if [ -n "$js_runtime" ] && [ -r "$kernel_mjs" ]; then
+    out=$("$js_runtime" -e '
+      const b = (v) => v === "1";
+      import("node:url")
+        .then(({ pathToFileURL }) => import(pathToFileURL(process.argv[1]).href))
+        .then(({ default: k }) => {
+          process.stdout.write(k.lease_entry_valid(b(process.argv[2]), b(process.argv[3]), b(process.argv[4]), b(process.argv[5]), b(process.argv[6])) ? "1" : "0");
+        });
+    ' -- "$kernel_mjs" "$json_ok" "$fn_pid_ok" "$uses_ok" "$fresh_ok" "$id_ok" 2>/dev/null || true)
+    if [ "$out" = "1" ]; then return 0; fi
+    if [ "$out" = "0" ]; then return 1; fi
+  fi
+  [ "$json_ok" = "1" ] && [ "$fn_pid_ok" = "1" ] && [ "$uses_ok" = "1" ] && [ "$fresh_ok" = "1" ] && [ "$id_ok" = "1" ]
+}
+
+inspect_server_state() {
+  [ -r "$state_file" ] || { echo "NONE"; return 0; }
+  parsed=$(read_json_record server "$state_file")
+  status=$(printf '%s\n' "$parsed" | sed -n '1p')
+  if [ "$status" = "NO_PARSER" ]; then
+    echo "UNDECIDABLE"
+    return 0
+  fi
+  if [ "$status" != "OK" ]; then
+    echo "NONE"
+    return 0
+  fi
+  pid=$(printf '%s\n' "$parsed" | sed -n '2p')
+  rec_managed=$(printf '%s\n' "$parsed" | sed -n '3p')
+  rec_start=$(printf '%s\n' "$parsed" | sed -n '4p')
+
   pid_ok=0
   case "$pid" in
     ''|*[!0-9]*) pid_ok=0 ;;
     *) pid_alive "$pid" && pid_ok=1 || pid_ok=0 ;;
   esac
-  rec_managed=$(json_string_field managedBy "$state_file")
   managed_ok=1
   if [ -n "$rec_managed" ] && [ "$rec_managed" != "$managed_by" ]; then
     managed_ok=0
   fi
-  rec_start=$(json_string_field processStart "$state_file")
   rec_known=0
   is_known_start "$rec_start" && rec_known=1 || rec_known=0
   cur_start=""
   live_known=0
   if [ "$pid_ok" = "1" ] && [ "$rec_known" = "1" ]; then
     cur_start=$(process_start "$pid")
-    is_known_start "$cur_start" && live_known=1 || live_known=0
+    if [ -z "$cur_start" ]; then
+      if pid_alive "$pid"; then
+        echo "UNDECIDABLE"
+        return 0
+      fi
+      pid_ok=0
+    else
+      is_known_start "$cur_start" && live_known=1 || live_known=0
+    fi
   fi
   starts_eq=0
   if [ "$rec_known" = "1" ] && [ "$live_known" = "1" ] && [ "$cur_start" = "$rec_start" ]; then
     starts_eq=1
   fi
-  kernel_watchdog_server_matches "$pid_ok" "$managed_ok" "$rec_known" "$live_known" "$starts_eq"
+  if kernel_watchdog_server_matches "$pid_ok" "$managed_ok" "$rec_known" "$live_known" "$starts_eq"; then
+    printf 'VERIFIED\n%s\n%s\n' "$pid" "$rec_start"
+  else
+    echo "NONE"
+  fi
 }
 
 active_lease_count() {
@@ -134,28 +246,72 @@ active_lease_count() {
   for file in "$client_dir"/*.json; do
     [ -e "$file" ] || continue
     name=${file##*/}
-    pid=${name%.json}
-    stale=0
+    file_pid=${name%.json}
 
-    grep -q "\"managedBy\"[[:space:]]*:[[:space:]]*\"$managed_by\"" "$file" 2>/dev/null || stale=1
-    grep -Eq '"uses(Server|Splash)"[[:space:]]*:[[:space:]]*true' "$file" 2>/dev/null || stale=1
-    pid_alive "$pid" || stale=1
-
-    lease_start=$(json_string_field processStart "$file")
-    proc_start=$(process_start "$pid")
-    [ -n "$lease_start" ] || stale=1
-    [ -n "$proc_start" ] || stale=1
-    [ "$lease_start" = "$proc_start" ] || stale=1
-
-    mt=$(mtime_sec "$file")
-    if [ $((now - mt)) -gt "$lease_ttl_s" ]; then
-      stale=1
+    parsed=$(read_json_record lease "$file")
+    status=$(printf '%s\n' "$parsed" | sed -n '1p')
+    if [ "$status" = "NO_PARSER" ]; then
+      echo "unknown"
+      return 0
+    fi
+    if [ "$status" != "OK" ]; then
+      # Match parent otherLiveLeases(): skip invalid non-JSON files without counting or deleting them.
+      continue
     fi
 
-    if [ "$stale" -eq 1 ]; then
-      rm -f "$file" 2>/dev/null || true
-    else
+    lease_pid=$(printf '%s\n' "$parsed" | sed -n '2p')
+    lease_managed=$(printf '%s\n' "$parsed" | sed -n '3p')
+    lease_uses=$(printf '%s\n' "$parsed" | sed -n '4p')
+    lease_start=$(printf '%s\n' "$parsed" | sed -n '5p')
+
+    fn_pid_ok=0
+    case "$file_pid" in
+      ''|*[!0-9]*) fn_pid_ok=0 ;;
+      *) [ -n "$lease_pid" ] && [ "$file_pid" = "$lease_pid" ] && fn_pid_ok=1 || fn_pid_ok=0 ;;
+    esac
+
+    pid_ok=0
+    if [ -n "$lease_pid" ] && pid_alive "$lease_pid"; then
+      pid_ok=1
+    fi
+    managed_ok=0
+    [ "$lease_managed" = "$managed_by" ] && managed_ok=1 || managed_ok=0
+    rec_known=0
+    is_known_start "$lease_start" && rec_known=1 || rec_known=0
+    proc_start=""
+    live_known=0
+    if [ "$pid_ok" = "1" ] && [ "$rec_known" = "1" ]; then
+      proc_start=$(process_start "$lease_pid")
+      if [ -z "$proc_start" ]; then
+        if pid_alive "$lease_pid"; then
+          echo "unknown"
+          return 0
+        fi
+        pid_ok=0
+      else
+        is_known_start "$proc_start" && live_known=1 || live_known=0
+      fi
+    fi
+    starts_eq=0
+    if [ "$rec_known" = "1" ] && [ "$live_known" = "1" ] && [ "$lease_start" = "$proc_start" ]; then
+      starts_eq=1
+    fi
+
+    id_ok=0
+    if kernel_watchdog_server_matches "$pid_ok" "$managed_ok" "$rec_known" "$live_known" "$starts_eq"; then
+      id_ok=1
+    fi
+
+    mt=$(mtime_sec "$file")
+    fresh_ok=1
+    if [ $((now - mt)) -gt "$lease_ttl_s" ]; then
+      fresh_ok=0
+    fi
+
+    if kernel_lease_entry_valid 1 "$fn_pid_ok" "$lease_uses" "$fresh_ok" "$id_ok"; then
       count=$((count + 1))
+    else
+      rm -f "$file" 2>/dev/null || true
     fi
   done
 
@@ -164,10 +320,11 @@ active_lease_count() {
 
 mark_stopping() {
   pid=$1
-  rec_start=$(json_string_field processStart "$state_file")
+  rec_start=$2
+  safe_start=$(printf '%s' "$rec_start" | tr -d '"\\')
   mkdir -p "$server_dir" 2>/dev/null || true
   printf '{\n  "managedBy": "%s",\n  "pid": %s,\n  "processStart": "%s",\n  "baseUrl": "%s",\n  "stopping": true,\n  "stoppingAt": %s000,\n  "stoppingAtIso": "%s"\n}\n' \
-    "$managed_by" "$pid" "$rec_start" "$base_url" "$(date +%s)" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" > "$state_file"
+    "$managed_by" "$pid" "$safe_start" "$base_url" "$(date +%s)" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" > "$state_file"
 }
 
 clear_state_if_dead() {
@@ -178,10 +335,10 @@ clear_state_if_dead() {
 }
 
 managed_server_pid() {
-  [ -r "$state_file" ] || return 1
-  pid=$(state_pid)
-  if state_matches_pid "$pid"; then
-    echo "$pid"
+  inspected=$(inspect_server_state)
+  st=$(printf '%s\n' "$inspected" | sed -n '1p')
+  if [ "$st" = "VERIFIED" ]; then
+    printf '%s\n' "$inspected" | sed -n '2p'
     return 0
   fi
   return 1
@@ -391,15 +548,21 @@ kernel_watchdog_should_stop() {
 }
 
 stop_server() {
-  pid=$(managed_server_pid || true)
-
-  if [ -z "$pid" ]; then
+  inspected=$(inspect_server_state)
+  st=$(printf '%s\n' "$inspected" | sed -n '1p')
+  if [ "$st" = "UNDECIDABLE" ]; then
+    log "cannot verify managed server state; leaving server alone"
+    return 1
+  fi
+  if [ "$st" != "VERIFIED" ]; then
     rm -f "$state_file" 2>/dev/null || true
     log "no active managed server"
     return 0
   fi
+  pid=$(printf '%s\n' "$inspected" | sed -n '2p')
+  rec_start=$(printf '%s\n' "$inspected" | sed -n '3p')
 
-  mark_stopping "$pid"
+  mark_stopping "$pid" "$rec_start"
   if kill -TERM "$pid" 2>/dev/null; then
     log "sent SIGTERM to server pid=$pid"
   else
@@ -452,30 +615,33 @@ while :; do
     continue
   fi
 
-  pid=$(managed_server_pid || true)
-  if [ -z "$pid" ]; then
-    raw_pid=$([ -r "$state_file" ] && state_pid || true)
-    rec_start=$([ -r "$state_file" ] && json_string_field processStart "$state_file" || true)
-    if [ -n "$raw_pid" ] && pid_alive "$raw_pid" && is_known_start "$rec_start" && [ -z "$(process_start "$raw_pid")" ]; then
-      if [ "$waiting_unknown" -eq 0 ]; then
-        log "cannot inspect start time for server pid=$raw_pid; leaving server alone"
-        waiting_unknown=1
-      fi
-      sleep "$poll_s"
-      continue
+  inspected=$(inspect_server_state)
+  srv_status=$(printf '%s\n' "$inspected" | sed -n '1p')
+  if [ "$srv_status" = "UNDECIDABLE" ]; then
+    if [ "$waiting_unknown" -eq 0 ]; then
+      log "cannot verify server state; leaving server alone"
+      waiting_unknown=1
     fi
+    sleep "$poll_s"
+    continue
+  fi
+  if [ "$srv_status" != "VERIFIED" ]; then
     rm -f "$state_file" 2>/dev/null || true
     log "no active managed server"
     log "exiting"
     exit 0
   fi
+  pid=$(printf '%s\n' "$inspected" | sed -n '2p')
 
   client_state=$(probe_server_clients "$pid")
   if kernel_watchdog_should_stop 1 "$lease_state" "$client_state"; then
     log "no active pi-kami leases; stopping server"
-    stop_server
-    log "exiting"
-    exit 0
+    if stop_server; then
+      log "exiting"
+      exit 0
+    fi
+    sleep "$poll_s"
+    continue
   fi
 
   if [ "$client_state" = "active" ]; then

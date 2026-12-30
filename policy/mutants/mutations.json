@@ -272,6 +272,38 @@
       "expect": {
         "law": "splash_accepts_quantized_model_id"
       }
+    },
+    {
+      "name": "lease accepts non-JSON text via grep",
+      "find": "match json_ok:\n    case False{}: False{}",
+      "replace": "match json_ok:\n    case False{}: identity_ok",
+      "expect": {
+        "law": "lease_rejects_invalid_json"
+      }
+    },
+    {
+      "name": "lease ignores filename PID mismatch",
+      "find": "match filename_pid_matches:\n        case False{}: False{}",
+      "replace": "match filename_pid_matches:\n        case False{}: identity_ok",
+      "expect": {
+        "law": "lease_rejects_filename_pid_mismatch"
+      }
+    },
+    {
+      "name": "lease accepts false usesServer flag",
+      "find": "match uses_server:\n            case False{}: False{}",
+      "replace": "match uses_server:\n            case False{}: identity_ok",
+      "expect": {
+        "law": "lease_rejects_inactive_uses_flag"
+      }
+    },
+    {
+      "name": "lease rejects valid entry",
+      "find": "case True{}: identity_ok",
+      "replace": "case True{}: False{}",
+      "expect": {
+        "law": "lease_accepts_valid_entry"
+      }
     }
   ]
 }

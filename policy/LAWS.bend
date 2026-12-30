@@ -258,3 +258,42 @@ law splash_accepts_repo_model_id:
 
 law splash_accepts_quantized_model_id:
   {K.model_id_matches(K.BkSplash{}, K.MidQuantized{}) == True{} : Bool}
+
+# Lease entry validation laws (strict JSON, filename PID parity, boolean uses flag, TTL, identity)
+law lease_rejects_invalid_json:
+  for +fp: Bool
+  for +u: Bool
+  for +f: Bool
+  for +id: Bool
+  {K.lease_entry_valid(False{}, fp, u, f, id) == False{} : Bool}
+
+law lease_rejects_filename_pid_mismatch:
+  for +j: Bool
+  for +u: Bool
+  for +f: Bool
+  for +id: Bool
+  {K.lease_entry_valid(j, False{}, u, f, id) == False{} : Bool}
+
+law lease_rejects_inactive_uses_flag:
+  for +j: Bool
+  for +fp: Bool
+  for +f: Bool
+  for +id: Bool
+  {K.lease_entry_valid(j, fp, False{}, f, id) == False{} : Bool}
+
+law lease_rejects_stale_mtime:
+  for +j: Bool
+  for +fp: Bool
+  for +u: Bool
+  for +id: Bool
+  {K.lease_entry_valid(j, fp, u, False{}, id) == False{} : Bool}
+
+law lease_rejects_unverified_identity:
+  for +j: Bool
+  for +fp: Bool
+  for +u: Bool
+  for +f: Bool
+  {K.lease_entry_valid(j, fp, u, f, False{}) == False{} : Bool}
+
+law lease_accepts_valid_entry:
+  {K.lease_entry_valid(True{}, True{}, True{}, True{}, True{}) == True{} : Bool}

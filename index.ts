@@ -1,4 +1,4 @@
-// not Bend: pi extension host integration, pinned-binary download/launch, node:fs/child_process/fetch runtime shell and CLI argument builders; external-mode isolation, unpinned fallback, payload seed sanitization, process-start identity, port-listener ownership, canonical model-ID matching and ready-timeout policy live in policy/kernel.bend.
+// not Bend: pi extension host integration, pinned-binary download/launch, node:fs/child_process/fetch runtime shell and CLI argument builders; external-mode isolation, unpinned fallback, payload seed sanitization, process-start identity, port-listener ownership, canonical model-ID matching, lease validation and ready-timeout policy live in policy/kernel.bend.
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { execSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -1979,17 +1979,21 @@ async function otherLiveLeases(): Promise<number> {
 		const file = join(SPLASH_CLIENT_DIR, entry);
 		const lease = await readJson<SplashLease>(file);
 		if (!lease || lease.pid === process.pid) continue;
+		const filenamePidMatches =
+			typeof lease.pid === "number" &&
+			Number.isSafeInteger(lease.pid) &&
+			lease.pid > 0 &&
+			entry === `${lease.pid}.json`;
 		const alive = isPidAlive(lease.pid);
 		const liveStart = alive ? await processStart(lease.pid) : undefined;
-		const managedMatch = lease.managedBy === MANAGED_BY && (lease.usesServer === true || lease.usesSplash === true);
-		if (
-			processIdentityMatches({
-				pidAlive: alive,
-				managedMatch,
-				recordedStart: lease.processStart,
-				liveStart,
-			})
-		) {
+		const usesServer = lease.usesServer === true || lease.usesSplash === true;
+		const identityOk = processIdentityMatches({
+			pidAlive: alive,
+			managedMatch: lease.managedBy === MANAGED_BY,
+			recordedStart: lease.processStart,
+			liveStart,
+		});
+		if (policyKernel.lease_entry_valid(true, filenamePidMatches, usesServer, true, identityOk)) {
 			live++;
 		} else {
 			await removeFile(file);

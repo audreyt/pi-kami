@@ -149,3 +149,45 @@ def L.ds4_accepts_repo_model_id(): {==}
 def L.ds4_accepts_quantized_model_id(): {==}
 def L.splash_accepts_repo_model_id(): {==}
 def L.splash_accepts_quantized_model_id(): {==}
+
+def L.lease_rejects_invalid_json(fp, u, f, id): {==}
+
+def L.lease_rejects_filename_pid_mismatch(j, u, f, id):
+  match j:
+    case False{}: {==}
+    case True{}: {==}
+
+def L.lease_rejects_inactive_uses_flag(j, fp, f, id):
+  match j:
+    case False{}: {==}
+    case True{}:
+      match fp:
+        case False{}: {==}
+        case True{}: {==}
+
+def L.lease_rejects_stale_mtime(j, fp, u, id):
+  match j:
+    case False{}: {==}
+    case True{}:
+      match fp:
+        case False{}: {==}
+        case True{}:
+          match u:
+            case False{}: {==}
+            case True{}: {==}
+
+def L.lease_rejects_unverified_identity(j, fp, u, f):
+  match j:
+    case False{}: {==}
+    case True{}:
+      match fp:
+        case False{}: {==}
+        case True{}:
+          match u:
+            case False{}: {==}
+            case True{}:
+              match f:
+                case False{}: {==}
+                case True{}: {==}
+
+def L.lease_accepts_valid_entry(): {==}

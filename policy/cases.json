@@ -656,5 +656,71 @@
       1
     ],
     "expected": true
+  },
+  {
+    "fn": "lease_entry_valid",
+    "args": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "expected": true
+  },
+  {
+    "fn": "lease_entry_valid",
+    "args": [
+      false,
+      true,
+      true,
+      true,
+      true
+    ],
+    "expected": false
+  },
+  {
+    "fn": "lease_entry_valid",
+    "args": [
+      true,
+      false,
+      true,
+      true,
+      true
+    ],
+    "expected": false
+  },
+  {
+    "fn": "lease_entry_valid",
+    "args": [
+      true,
+      true,
+      false,
+      true,
+      true
+    ],
+    "expected": false
+  },
+  {
+    "fn": "lease_entry_valid",
+    "args": [
+      true,
+      true,
+      true,
+      false,
+      true
+    ],
+    "expected": false
+  },
+  {
+    "fn": "lease_entry_valid",
+    "args": [
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    "expected": false
   }
 ]

@@ -230,6 +230,26 @@ def model_id_matches(b: Backend, m: ModelIdMatch) -> Bool:
         case MidSubstringOnly{}: False{}
         case MidNone{}: False{}
 
+def lease_entry_valid(
+  json_ok: Bool,
+  filename_pid_matches: Bool,
+  uses_server: Bool,
+  fresh: Bool,
+  identity_ok: Bool
+) -> Bool:
+  match json_ok:
+    case False{}: False{}
+    case True{}:
+      match filename_pid_matches:
+        case False{}: False{}
+        case True{}:
+          match uses_server:
+            case False{}: False{}
+            case True{}:
+              match fresh:
+                case False{}: False{}
+                case True{}: identity_ok
+
 def dec_backend(n: Nat) -> Backend:
   match n:
     case 0n: BkDs4{}

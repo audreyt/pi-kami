@@ -42,6 +42,13 @@ declare const policyKernel: {
 	watchdog_should_stop(server_verified: boolean, leases: LeaseProbe, clients: ClientProbe): boolean;
 	lsof_client_probe(code: LsofExit, out: LsofStdout, err: LsofStderr): ClientProbe;
 	model_id_matches(b: Backend, m: ModelIdMatch): boolean;
+	lease_entry_valid(
+		json_ok: boolean,
+		filename_pid_matches: boolean,
+		uses_server: boolean,
+		fresh: boolean,
+		identity_ok: boolean,
+	): boolean;
 };
 
 export default policyKernel;
