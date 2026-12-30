@@ -41,6 +41,14 @@ type FieldSpecResult is Data:
   FsrRejectType{}
   FsrRejectDuplicate{}
 
+type DecideAnswerShape is Data:
+  DasValid{}
+  DasMissingKey{}
+  DasBadType{}
+  DasBadNoul{}
+  DasBadChoice{}
+  DasBadScore{}
+
 def pick_ds4_then_splash(ds4: PortSlot, splash: PortSlot) -> PortChoice:
   match ds4:
     case PsValid{}: PcUseDs4{}
@@ -131,6 +139,28 @@ def check_field_spec(colon_ok: Bool, name_ok: Bool, type_ok: Bool, duplicate: Bo
                 case True{}: FsrRejectDuplicate{}
                 case False{}: FsrAccept{}
 
+def span_source_valid(has_state_text: Bool, matches_caller_state: Bool) -> Bool:
+  match has_state_text:
+    case False{}: True{}
+    case True{}: matches_caller_state
+
+def extract_result_ok(all_spans_ok: Bool, all_fields_present: Bool, state_text_ok: Bool) -> Bool:
+  match all_spans_ok:
+    case False{}: False{}
+    case True{}:
+      match all_fields_present:
+        case False{}: False{}
+        case True{}: state_text_ok
+
+def decide_answer_ok(shape: DecideAnswerShape) -> Bool:
+  match shape:
+    case DasValid{}: True{}
+    case DasMissingKey{}: False{}
+    case DasBadType{}: False{}
+    case DasBadNoul{}: False{}
+    case DasBadChoice{}: False{}
+    case DasBadScore{}: False{}
+
 # Cross-backend comparison probes (encode/decode closed ADTs via Nat).
 
 def dec_backend(n: Nat) -> PortBackend:
@@ -203,3 +233,23 @@ def enc_field_spec(r: FieldSpecResult) -> Nat:
 
 def probe_field_spec(colon_ok: Bool, name_ok: Bool, type_ok: Bool, dup: Bool) -> Nat:
   enc_field_spec(check_field_spec(colon_ok, name_ok, type_ok, dup))
+
+def dec_decide_shape(n: Nat) -> DecideAnswerShape:
+  match n:
+    case 0n: DasValid{}
+    case 1n+n1:
+      match n1:
+        case 0n: DasMissingKey{}
+        case 1n+n2:
+          match n2:
+            case 0n: DasBadType{}
+            case 1n+n3:
+              match n3:
+                case 0n: DasBadNoul{}
+                case 1n+n4:
+                  match n4:
+                    case 0n: DasBadChoice{}
+                    case 1n+_: DasBadScore{}
+
+def probe_decide_answer_ok(shape: Nat) -> Bool:
+  decide_answer_ok(dec_decide_shape(shape))

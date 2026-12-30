@@ -120,6 +120,46 @@
       "expect": {
         "law": "duplicate_field_rejected"
       }
+    },
+    {
+      "name": "mismatched state_text overrides caller state",
+      "find": "def span_source_valid(has_state_text: Bool, matches_caller_state: Bool) -> Bool:\n  match has_state_text:\n    case False{}: True{}\n    case True{}: matches_caller_state",
+      "replace": "def span_source_valid(has_state_text: Bool, matches_caller_state: Bool) -> Bool:\n  match has_state_text:\n    case False{}: True{}\n    case True{}: True{}",
+      "expect": {
+        "law": "state_text_cannot_override_caller_state"
+      }
+    },
+    {
+      "name": "span mismatch returns success",
+      "find": "def extract_result_ok(all_spans_ok: Bool, all_fields_present: Bool, state_text_ok: Bool) -> Bool:\n  match all_spans_ok:\n    case False{}: False{}",
+      "replace": "def extract_result_ok(all_spans_ok: Bool, all_fields_present: Bool, state_text_ok: Bool) -> Bool:\n  match all_spans_ok:\n    case False{}: True{}",
+      "expect": {
+        "law": "span_mismatch_never_succeeds"
+      }
+    },
+    {
+      "name": "missing extract field returns success",
+      "find": "      match all_fields_present:\n        case False{}: False{}\n        case True{}: state_text_ok",
+      "replace": "      match all_fields_present:\n        case False{}: state_text_ok\n        case True{}: state_text_ok",
+      "expect": {
+        "law": "missing_extract_field_never_succeeds"
+      }
+    },
+    {
+      "name": "decide accepts missing asked key",
+      "find": "case DasMissingKey{}: False{}",
+      "replace": "case DasMissingKey{}: True{}",
+      "expect": {
+        "law": "decide_missing_key_rejected"
+      }
+    },
+    {
+      "name": "decide accepts out-of-range noul",
+      "find": "case DasBadNoul{}: False{}",
+      "replace": "case DasBadNoul{}: True{}",
+      "expect": {
+        "law": "decide_bad_noul_rejected"
+      }
     }
   ]
 }

@@ -1,4 +1,4 @@
-// not Bend: existing pi-kami TypeScript HTTP/extension adapter; port-selection, span-validation, confidence-holding and shorthand-spec decisions live in systemone/kernel.bend.
+// not Bend: existing pi-kami TypeScript HTTP/extension adapter; port-selection, span-source/extract-result/decide-shape validation, confidence-holding and shorthand-spec decisions live in systemone/kernel.bend.
 /**
  * Local System One sampling (kami_decide -> POST /v1/systemone) and typed
  * extraction (kami_extract -> POST /v1/clairic) for pi-kami v0.9.0.
@@ -12,7 +12,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFile } from "node:fs/promises";
 import { extname, isAbsolute, resolve } from "node:path";
-import SystemOneKernel, { type ConfState, type PortBackend, type PortSlot } from "./systemone/kernel.mjs";
+import SystemOneKernel, { type ConfState, type DecideAnswerShape, type PortBackend, type PortSlot } from "./systemone/kernel.mjs";
 
 export const KAMI_DECIDE_TOOL_NAME = "kami_decide";
 export const KAMI_EXTRACT_TOOL_NAME = "kami_extract";
@@ -480,8 +480,9 @@ export function renderDecideAnswer(name: string, a: any): string {
 	}
 }
 
-export function renderExtractAnswer(name: string, a: any, minConfidence: number, state: string, stateText?: string): string {
-	const chars = [...(stateText ?? state)];
+export function renderExtractAnswer(name: string, a: any, minConfidence: number, state: string, _stateText?: string): string {
+	// Always verify spans against the caller's own state text, never a server-supplied state_text override.
+	const chars = [...state];
 	if (a?.type === "estimate") {
 		return `${name}: estimate ${val(a.value)} (median ${val(a.median)}, 80% ${val(a.p10)}..${val(a.p90)}, p_below ${fmt(a.p_below)}, p_above ${fmt(a.p_above)})`;
 	}
@@ -543,6 +544,44 @@ async function loadImagesAsObjects(paths: string[], cwd: string) {
 async function loadImagesAsDataUrls(paths: string[], cwd: string) {
 	const objs = await loadImagesAsObjects(paths, cwd);
 	return objs.map((i) => `data:${i.mediaType};base64,${i.base64}`);
+}
+
+function isValidServerStateText(callerState: string, stateText: unknown, truncated: boolean): boolean {
+	const hasStateText = stateText !== undefined;
+	const matchesCaller =
+		typeof stateText === "string" &&
+		(truncated ? (stateText.length > 0 || callerState.length === 0) && callerState.startsWith(stateText) : stateText === callerState);
+	return SystemOneKernel.span_source_valid(hasStateText, matchesCaller);
+}
+
+function classifyDecideAnswer(question: any, answers: Record<string, unknown>, qid: string): DecideAnswerShape {
+	if (!Object.prototype.hasOwnProperty.call(answers, qid)) return { $: "DasMissingKey" };
+	const a = answers[qid] as any;
+	if (!a || typeof a !== "object" || Array.isArray(a)) return { $: "DasBadType" };
+	const expectedType = typeof question?.type === "string" ? question.type : undefined;
+	if (expectedType && a.type !== expectedType) return { $: "DasBadType" };
+	const confOk =
+		a.confidence === undefined ||
+		(typeof a.confidence === "number" && Number.isFinite(a.confidence) && a.confidence >= 0 && a.confidence <= 1);
+	switch (a.type) {
+		case "noul":
+			return typeof a.noul === "number" && Number.isFinite(a.noul) && a.noul >= 0 && a.noul <= 1
+				? { $: "DasValid" }
+				: { $: "DasBadNoul" };
+		case "choice": {
+			if (typeof a.choice !== "string" || !a.choice.length || !confOk) return { $: "DasBadChoice" };
+			if (question?.criteria && typeof question.criteria === "object" && !Array.isArray(question.criteria)) {
+				if (!Object.prototype.hasOwnProperty.call(question.criteria, a.choice)) return { $: "DasBadChoice" };
+			}
+			return { $: "DasValid" };
+		}
+		case "score":
+			return typeof a.score === "number" && Number.isFinite(a.score) && confOk
+				? { $: "DasValid" }
+				: { $: "DasBadScore" };
+		default:
+			return { $: "DasBadType" };
+	}
 }
 
 export async function runKamiDecide(params: any, opts: RunKamiOptions = {}): Promise<ToolResult> {
@@ -625,7 +664,7 @@ export async function runKamiDecide(params: any, opts: RunKamiOptions = {}): Pro
 		const body: Record<string, unknown> = { state: params.state, questions, debias };
 		if (typeof params.model === "string" && params.model.trim()) body.model = params.model.trim();
 		if (images) body.images = images;
-		const one = await postChunk(JSON.stringify(body));
+		const one = await postChunk(JSON.stringify(body), questions);
 		if ("content" in one) return one;
 		Object.assign(merged.answers, one.answers);
 		merged.input_tokens += Number(one.usage?.input_tokens ?? 0);
@@ -658,6 +697,7 @@ export async function runKamiDecide(params: any, opts: RunKamiOptions = {}): Pro
 
 	async function postChunk(
 		payload: string,
+		askedQuestions: Record<string, unknown>,
 	): Promise<ToolResult | { model?: string; answers: Record<string, unknown>; usage?: { input_tokens?: number; output_tokens?: number }; requestId?: string }> {
 		let lastError = "";
 		let lastStatus: number | undefined;
@@ -682,13 +722,25 @@ export async function runKamiDecide(params: any, opts: RunKamiOptions = {}): Pro
 					parsed = false;
 				}
 				if (res.ok) {
-					if (!parsed || typeof json?.answers !== "object" || json.answers === null) {
+					if (!parsed || typeof json?.answers !== "object" || json.answers === null || Array.isArray(json.answers)) {
 						return fail(`${KAMI_DECIDE_TOOL_NAME} returned invalid JSON (no \`answers\` object).`, {
 							kind: "invalid_response",
 							status: res.status,
 							endpoint,
 							body: raw.slice(0, 500),
 						});
+					}
+					for (const [qid, q] of Object.entries(askedQuestions)) {
+						const shape = classifyDecideAnswer(q, json.answers, qid);
+						if (!SystemOneKernel.decide_answer_ok(shape)) {
+							return fail(`${KAMI_DECIDE_TOOL_NAME} returned an invalid or missing answer for "${qid}" (${shape.$}).`, {
+								kind: "invalid_response",
+								status: res.status,
+								endpoint,
+								question: qid,
+								reason: shape.$,
+							});
+						}
 					}
 					return {
 						model: json.model,
@@ -823,7 +875,7 @@ export async function runKamiExtract(params: any, opts: RunKamiOptions = {}): Pr
 			} catch {}
 			if (res.ok && json?.success !== false) {
 				result = json?.result ?? json;
-				if (typeof result?.answers !== "object" || result.answers === null) {
+				if (typeof result?.answers !== "object" || result.answers === null || Array.isArray(result.answers)) {
 					return fail(`${KAMI_EXTRACT_TOOL_NAME} returned invalid JSON (no \`answers\` object).`, {
 						kind: "invalid_response",
 						status: res.status,
@@ -868,8 +920,9 @@ export async function runKamiExtract(params: any, opts: RunKamiOptions = {}): Pr
 
 	const minConfidence = typeof params.min_confidence === "number" ? params.min_confidence : DEFAULT_MIN_CONFIDENCE;
 	const latencyMs = Date.now() - started;
+	const callerState = typeof body.state === "string" ? body.state : JSON.stringify(body.state);
 	const lines = Object.entries(result.answers).map(([name, a]) =>
-		renderExtractAnswer(name, a, minConfidence, body.state as string, result.state_text),
+		renderExtractAnswer(name, a, minConfidence, callerState),
 	);
 	if (result.truncated) {
 		lines.unshift("WARNING: state was truncated to fit the context window; answers cover only the start of the input.");
@@ -878,19 +931,38 @@ export async function runKamiExtract(params: any, opts: RunKamiOptions = {}): Pr
 	lines.push(
 		`usage.input_tokens=${usage.input_tokens ?? "?"} passes=${usage.passes ?? "?"} latency=${(latencyMs / 1000).toFixed(2)}s endpoint=${endpoint}`,
 	);
+	const missingFields = Object.keys(params.fields).filter(
+		(name) => !Object.prototype.hasOwnProperty.call(result.answers, name),
+	);
+	const allFieldsPresent = missingFields.length === 0;
+	const allSpansOk = Object.values(result.answers).every((a: any) => a?.span_ok !== false);
+	const stateTextOk = isValidServerStateText(callerState, result.state_text, Boolean(result.truncated));
+	const details = {
+		endpoint,
+		baseUrl,
+		model: result.model,
+		answers: result.answers,
+		truncated: !!result.truncated,
+		usage,
+		latencyMs,
+		minConfidence,
+		state_text: result.state_text,
+	};
+	if (!SystemOneKernel.extract_result_ok(allSpansOk, allFieldsPresent, stateTextOk)) {
+		const reasons: string[] = [];
+		if (!stateTextOk) reasons.push("server state_text did not match caller state");
+		if (!allFieldsPresent) reasons.push(`missing requested field(s): ${missingFields.join(", ")}`);
+		if (!allSpansOk) reasons.push("span verification failed (SPAN MISMATCH)");
+		return fail(`${KAMI_EXTRACT_TOOL_NAME} verification failed (${reasons.join("; ")}).\n${lines.join("\n")}`, {
+			...details,
+			kind: !allSpansOk || !stateTextOk ? "span_mismatch" : "invalid_response",
+			missingFields,
+			stateTextOk,
+		});
+	}
 	return {
 		content: [{ type: "text", text: lines.join("\n") }],
-		details: {
-			endpoint,
-			baseUrl,
-			model: result.model,
-			answers: result.answers,
-			truncated: !!result.truncated,
-			usage,
-			latencyMs,
-			minConfidence,
-			state_text: result.state_text,
-		},
+		details,
 	};
 }
 

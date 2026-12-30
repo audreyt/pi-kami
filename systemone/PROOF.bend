@@ -61,3 +61,30 @@ def L.disabled_threshold_never_holds(conf): {==}
 def L.extra_colon_rejected(name_ok, type_ok, dup): {==}
 def L.duplicate_field_rejected(): {==}
 def L.valid_field_accepted(): {==}
+
+def L.state_text_cannot_override_caller_state(): {==}
+def L.matching_state_text_is_valid(): {==}
+def L.absent_state_text_is_valid(matches): {==}
+
+def L.span_mismatch_never_succeeds(fields_ok, st_ok): {==}
+
+def L.missing_extract_field_never_succeeds(spans_ok, st_ok):
+  match spans_ok:
+    case False{}: {==}
+    case True{}: {==}
+
+def L.invalid_state_text_never_succeeds(spans_ok, fields_ok):
+  match spans_ok:
+    case False{}: {==}
+    case True{}:
+      match fields_ok:
+        case False{}: {==}
+        case True{}: {==}
+def L.verified_extract_result_succeeds(): {==}
+
+def L.decide_missing_key_rejected(): {==}
+def L.decide_bad_type_rejected(): {==}
+def L.decide_bad_noul_rejected(): {==}
+def L.decide_bad_choice_rejected(): {==}
+def L.decide_bad_score_rejected(): {==}
+def L.decide_valid_answer_accepted(): {==}

@@ -32,5 +32,18 @@
   {"fn":"probe_field_spec","args":[false,true,true,false],"expected":1},
   {"fn":"probe_field_spec","args":[true,false,true,false],"expected":1},
   {"fn":"probe_field_spec","args":[true,true,false,false],"expected":2},
-  {"fn":"probe_field_spec","args":[true,true,true,true],"expected":3}
+  {"fn":"probe_field_spec","args":[true,true,true,true],"expected":3},
+  {"fn":"span_source_valid","args":[false,false],"expected":true},
+  {"fn":"span_source_valid","args":[true,true],"expected":true},
+  {"fn":"span_source_valid","args":[true,false],"expected":false},
+  {"fn":"extract_result_ok","args":[true,true,true],"expected":true},
+  {"fn":"extract_result_ok","args":[false,true,true],"expected":false},
+  {"fn":"extract_result_ok","args":[true,false,true],"expected":false},
+  {"fn":"extract_result_ok","args":[true,true,false],"expected":false},
+  {"fn":"probe_decide_answer_ok","args":[0],"expected":true},
+  {"fn":"probe_decide_answer_ok","args":[1],"expected":false},
+  {"fn":"probe_decide_answer_ok","args":[2],"expected":false},
+  {"fn":"probe_decide_answer_ok","args":[3],"expected":false},
+  {"fn":"probe_decide_answer_ok","args":[4],"expected":false},
+  {"fn":"probe_decide_answer_ok","args":[5],"expected":false}
 ]

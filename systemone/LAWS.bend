@@ -127,3 +127,51 @@ law duplicate_field_rejected:
 
 law valid_field_accepted:
   {K.check_field_spec(True{}, True{}, True{}, False{}) == K.FsrAccept{} : K.FieldSpecResult}
+
+# --- Extract span source, overall extract verification, and decide answer laws ---
+
+law state_text_cannot_override_caller_state:
+  {K.span_source_valid(True{}, False{}) == False{} : Bool}
+
+law matching_state_text_is_valid:
+  {K.span_source_valid(True{}, True{}) == True{} : Bool}
+
+law absent_state_text_is_valid:
+  for +matches: Bool
+  {K.span_source_valid(False{}, matches) == True{} : Bool}
+
+law span_mismatch_never_succeeds:
+  for +fields_ok: Bool
+  for +st_ok: Bool
+  {K.extract_result_ok(False{}, fields_ok, st_ok) == False{} : Bool}
+
+law missing_extract_field_never_succeeds:
+  for +spans_ok: Bool
+  for +st_ok: Bool
+  {K.extract_result_ok(spans_ok, False{}, st_ok) == False{} : Bool}
+
+law invalid_state_text_never_succeeds:
+  for +spans_ok: Bool
+  for +fields_ok: Bool
+  {K.extract_result_ok(spans_ok, fields_ok, False{}) == False{} : Bool}
+
+law verified_extract_result_succeeds:
+  {K.extract_result_ok(True{}, True{}, True{}) == True{} : Bool}
+
+law decide_missing_key_rejected:
+  {K.decide_answer_ok(K.DasMissingKey{}) == False{} : Bool}
+
+law decide_bad_type_rejected:
+  {K.decide_answer_ok(K.DasBadType{}) == False{} : Bool}
+
+law decide_bad_noul_rejected:
+  {K.decide_answer_ok(K.DasBadNoul{}) == False{} : Bool}
+
+law decide_bad_choice_rejected:
+  {K.decide_answer_ok(K.DasBadChoice{}) == False{} : Bool}
+
+law decide_bad_score_rejected:
+  {K.decide_answer_ok(K.DasBadScore{}) == False{} : Bool}
+
+law decide_valid_answer_accepted:
+  {K.decide_answer_ok(K.DasValid{}) == True{} : Bool}

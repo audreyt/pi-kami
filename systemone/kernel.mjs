@@ -319,6 +319,42 @@ function $check_field_spec(_colon_ok_0, _name_ok_0, _type_ok_0, _duplicate_0) {
   }
 }
 
+function $span_source_valid(_has_state_text_0, _matches_caller_state_0) {
+  if (!_has_state_text_0) {
+    return true;
+  } else {
+    return _matches_caller_state_0;
+  }
+}
+
+function $extract_result_ok(_all_spans_ok_0, _all_fields_present_0, _state_text_ok_0) {
+  if (!_all_spans_ok_0) {
+    return false;
+  } else {
+    if (!_all_fields_present_0) {
+      return false;
+    } else {
+      return _state_text_ok_0;
+    }
+  }
+}
+
+function $decide_answer_ok(_shape_0) {
+  if (_shape_0.$ === "DasValid") {
+    return true;
+  } else if (_shape_0.$ === "DasMissingKey") {
+    return false;
+  } else if (_shape_0.$ === "DasBadType") {
+    return false;
+  } else if (_shape_0.$ === "DasBadNoul") {
+    return false;
+  } else if (_shape_0.$ === "DasBadChoice") {
+    return false;
+  } else {
+    return false;
+  }
+}
+
 function $dec_backend(_n_0) {
   if (_n_0 == 0) {
     return {$: "PbAuto"};
@@ -417,12 +453,33 @@ function $probe_field_spec(_colon_ok_0, _name_ok_0, _type_ok_0, _dup_0) {
   return $enc_field_spec($$check_field_spec(_colon_ok_0, _name_ok_0, _type_ok_0, _dup_0));
 }
 
+function $dec_decide_shape(_n_0) {
+  if (_n_0 == 0) {
+    return {$: "DasValid"};
+  } else if (_n_0 == 1) {
+    return {$: "DasMissingKey"};
+  } else if (_n_0 == 2) {
+    return {$: "DasBadType"};
+  } else if (_n_0 == 3) {
+    return {$: "DasBadNoul"};
+  } else if (_n_0 == 4) {
+    return {$: "DasBadChoice"};
+  } else {
+    return {$: "DasBadScore"};
+  }
+}
+
+function $probe_decide_answer_ok(_shape_0) {
+  return $decide_answer_ok($$dec_decide_shape(_shape_0));
+}
+
 const $$dec_backend = $dec_backend;
 const $$dec_slot = $dec_slot;
 const $$pick_port = $pick_port;
 const $$list_span_outcome = $list_span_outcome;
 const $$dec_conf = $dec_conf;
-const $$check_field_spec = $check_field_spec;export default {
+const $$check_field_spec = $check_field_spec;
+const $$dec_decide_shape = $dec_decide_shape;export default {
   "pick_ds4_then_splash": run_lib((a0,a1) => run_loop($pick_ds4_then_splash(a0,a1)), 2),
   "pick_splash_then_ds4": run_lib((a0,a1) => run_loop($pick_splash_then_ds4(a0,a1)), 2),
   "pick_yasakani_chain": run_lib((a0,a1,a2) => run_loop($pick_yasakani_chain(a0,a1,a2)), 3),
@@ -431,6 +488,9 @@ const $$check_field_spec = $check_field_spec;export default {
   "list_span_outcome": run_lib((a0,a1,a2) => run_loop($list_span_outcome(a0,a1,a2)), 3),
   "should_hold": run_lib((a0,a1) => run_loop($should_hold(a0,a1)), 2),
   "check_field_spec": run_lib((a0,a1,a2,a3) => run_loop($check_field_spec(a0,a1,a2,a3)), 4),
+  "span_source_valid": run_lib((a0,a1) => run_loop($span_source_valid(a0,a1)), 2),
+  "extract_result_ok": run_lib((a0,a1,a2) => run_loop($extract_result_ok(a0,a1,a2)), 3),
+  "decide_answer_ok": run_lib((a0) => run_loop($decide_answer_ok(a0)), 1),
   "dec_backend": run_lib((a0) => run_loop($dec_backend(nat_in(a0))), 1),
   "dec_slot": run_lib((a0) => run_loop($dec_slot(nat_in(a0))), 1),
   "enc_choice": run_lib((a0) => run_loop($enc_choice(a0)), 1),
@@ -441,4 +501,6 @@ const $$check_field_spec = $check_field_spec;export default {
   "probe_should_hold": run_lib((a0,a1) => run_loop($probe_should_hold(a0,nat_in(a1))), 2),
   "enc_field_spec": run_lib((a0) => run_loop($enc_field_spec(a0)), 1),
   "probe_field_spec": run_lib((a0,a1,a2,a3) => run_loop($probe_field_spec(a0,a1,a2,a3)), 4),
+  "dec_decide_shape": run_lib((a0) => run_loop($dec_decide_shape(nat_in(a0))), 1),
+  "probe_decide_answer_ok": run_lib((a0) => run_loop($probe_decide_answer_ok(nat_in(a0))), 1),
 };

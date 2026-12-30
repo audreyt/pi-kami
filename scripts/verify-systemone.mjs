@@ -141,6 +141,74 @@ for (const badSpan of [[-4, 10], [6, 9999], [6.9, 10.9], [6, 10, 999]]) {
 	);
 	assert.equal(badMinConf.isError, true);
 	assert.equal(badMinConf.details.kind, "invalid_params");
+
+	// Server state_text cannot override caller state, and span mismatch fails the tool call
+	const jsonRes = (obj) => new Response(JSON.stringify(obj), { status: 200, headers: { "content-type": "application/json" } });
+	const swappedState = await sys1.runKamiExtract(
+		{ state: "REAL STATE TEXT", fields: { amount: { type: "text" } }, min_confidence: 0 },
+		{
+			baseUrl: "http://127.0.0.1:9",
+			fetchImpl: async () =>
+				jsonRes({
+					answers: { amount: { type: "text", value: "FAKE", confidence: 0.99, p_null: 0, span: [0, 4] } },
+					state_text: "FAKE STATE",
+				}),
+		},
+	);
+	assert.equal(swappedState.isError, true);
+	assert.equal(swappedState.details.kind, "span_mismatch");
+	assert.equal(swappedState.details.answers.amount.span_ok, false);
+
+	const truncPrefix = await sys1.runKamiExtract(
+		{ state: "REAL STATE TEXT", fields: { amount: { type: "text" } }, min_confidence: 0 },
+		{
+			baseUrl: "http://127.0.0.1:9",
+			fetchImpl: async () =>
+				jsonRes({
+					truncated: true,
+					state_text: "REAL STATE",
+					answers: { amount: { type: "text", value: "REAL", confidence: 0.99, p_null: 0, span: [0, 4] } },
+				}),
+		},
+	);
+	assert.equal(truncPrefix.isError, undefined);
+	assert.equal(truncPrefix.details.answers.amount.span_ok, true);
+
+	const plainMismatch = await sys1.runKamiExtract(
+		{ state: "REAL STATE TEXT", fields: { amount: { type: "text" } }, min_confidence: 0 },
+		{
+			baseUrl: "http://127.0.0.1:9",
+			fetchImpl: async () =>
+				jsonRes({
+					answers: { amount: { type: "text", value: "FAKE", confidence: 0.99, p_null: 0, span: [0, 4] } },
+				}),
+		},
+	);
+	assert.equal(plainMismatch.isError, true);
+	assert.equal(plainMismatch.details.kind, "span_mismatch");
+
+	const missingExtractField = await sys1.runKamiExtract(
+		{ state: "REAL STATE TEXT", fields: { amount: { type: "text" } }, min_confidence: 0 },
+		{ baseUrl: "http://127.0.0.1:9", fetchImpl: async () => jsonRes({ answers: {} }) },
+	);
+	assert.equal(missingExtractField.isError, true);
+	assert.equal(missingExtractField.details.kind, "invalid_response");
+
+	// runKamiDecide rejects missing asked keys and malformed/out-of-range answers
+	for (const badBody of [
+		{ answers: {} },
+		{ answers: { paid: { type: "noul", noul: 2.5 } } },
+		{ answers: { paid: { type: "noul", noul: -0.1 } } },
+		{ answers: { paid: { type: "noul", noul: "0.9" } } },
+		{ answers: { paid: { type: "choice", choice: "yes" } } },
+	]) {
+		const res = await sys1.runKamiDecide(
+			{ state: "Invoice paid.", questions: { paid: { type: "noul", instructions: "Paid?" } } },
+			{ baseUrl: "http://127.0.0.1:9", fetchImpl: async () => jsonRes(badBody) },
+		);
+		assert.equal(res.isError, true, `expected rejection for ${JSON.stringify(badBody)}`);
+		assert.equal(res.details.kind, "invalid_response");
+	}
 }
 
 // 4. Mock HTTP round-trip: patched System One server + unpatched Splash 1.7.7 (404 / 501)

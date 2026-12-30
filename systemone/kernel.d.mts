@@ -17,6 +17,9 @@ export type PortChoice = {
 export type ListSpanOutcome = { $: "LsoNone" | "LsoOk" | "LsoMismatch" };
 export type ConfState = { $: "CsMissing" | "CsNonFinite" | "CsBelow" | "CsAtOrAbove" };
 export type FieldSpecResult = { $: "FsrAccept" | "FsrRejectSyntax" | "FsrRejectType" | "FsrRejectDuplicate" };
+export type DecideAnswerShape = {
+	$: "DasValid" | "DasMissingKey" | "DasBadType" | "DasBadNoul" | "DasBadChoice" | "DasBadScore";
+};
 
 declare const systemoneKernel: {
 	pick_port(backend: PortBackend, basalt: PortSlot, yasakani: PortSlot, ds4: PortSlot, splash: PortSlot): PortChoice;
@@ -24,6 +27,9 @@ declare const systemoneKernel: {
 	list_span_outcome(has_any_span: boolean, arity_match: boolean, all_items_ok: boolean): ListSpanOutcome;
 	should_hold(threshold_active: boolean, conf: ConfState): boolean;
 	check_field_spec(colon_ok: boolean, name_ok: boolean, type_ok: boolean, duplicate: boolean): FieldSpecResult;
+	span_source_valid(has_state_text: boolean, matches_caller_state: boolean): boolean;
+	extract_result_ok(all_spans_ok: boolean, all_fields_present: boolean, state_text_ok: boolean): boolean;
+	decide_answer_ok(shape: DecideAnswerShape): boolean;
 };
 
 export default systemoneKernel;
